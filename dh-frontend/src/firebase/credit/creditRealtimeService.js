@@ -4,7 +4,7 @@ import { userDocumentSubscriptionManager } from '../user/userDocumentSubscriptio
 
 export const listenToUserCredit = (userId, callback) => {
   if (!userId) {
-    callback({ balance: 0, tier: getUserTier(0), totalAccumulated: 0, pendingCredits: 0 });
+    callback({ balance: 0, tier: getUserTier(0), totalAccumulated: 0, pendingCredits: 0, lastMonthlyCreditClaimMonth: null });
     return () => {};
   }
 
@@ -13,14 +13,16 @@ export const listenToUserCredit = (userId, callback) => {
       const balance = Number(data.creditPoints || 0);
       const totalAccumulated = Number(data.totalAccumulatedPoints || data.creditPoints || 0);
       const pendingCredits = Number(data.pendingCredits || 0);
+      const lastMonthlyCreditClaimMonth = data.lastMonthlyCreditClaimMonth || null;
       callback({
         balance,
         tier: getUserTier(totalAccumulated),
         totalAccumulated,
-        pendingCredits
+        pendingCredits,
+        lastMonthlyCreditClaimMonth
       });
     } else {
-      callback({ balance: 0, tier: getUserTier(0), totalAccumulated: 0, pendingCredits: 0 });
+      callback({ balance: 0, tier: getUserTier(0), totalAccumulated: 0, pendingCredits: 0, lastMonthlyCreditClaimMonth: null });
     }
   });
 };
@@ -31,6 +33,7 @@ export const useUserCredit = (userId) => {
     tier: getUserTier(0),
     totalAccumulated: 0,
     pendingCredits: 0,
+    lastMonthlyCreditClaimMonth: null,
     loading: true,
     error: false
   });

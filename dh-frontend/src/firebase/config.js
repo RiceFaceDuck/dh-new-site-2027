@@ -3,6 +3,7 @@ import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore, enableMultiTabIndexedDbPersistence } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
+import { getFunctions } from "firebase/functions";
 import { getAnalytics } from "firebase/analytics";
 import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
 
@@ -53,6 +54,7 @@ if (typeof window !== "undefined") {
 }
 
 export const storage = getStorage(app);
+export const functions = getFunctions(app, "asia-southeast1");
 
 // Analytics (จะทำงานได้ดีเมื่ออยู่บน Production)
 let analytics;

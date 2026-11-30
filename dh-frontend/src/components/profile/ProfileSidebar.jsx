@@ -19,27 +19,24 @@ import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 const MenuButton = ({ icon, label, active, onClick, badge, highlight }) => (
   <button 
     onClick={onClick}
-    className={`w-full flex items-center justify-between p-3.5 md:p-4 text-xs font-bold uppercase tracking-widest transition-all border-l-[3px] rounded-r-md mb-1 ${
+    className={`w-full flex items-center justify-between px-3 py-2.5 text-[12.5px] font-medium rounded-[7px] transition-colors cursor-pointer ${
       active 
-        ? 'bg-linear-to-r from-indigo-50/90 to-indigo-50/20 text-indigo-700 border-indigo-600 shadow-[inset_4px_0_0_rgba(79,70,229,0.2)]' 
-        : 'bg-transparent text-slate-600 hover:bg-slate-100/70 hover:text-slate-900 border-transparent hover:border-slate-300'
+        ? 'bg-[#EDF4FB] text-[#0870B8] font-semibold' 
+        : 'bg-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-900'
     }`}
   >
-    <div className={`flex items-center gap-3 ${active ? 'text-indigo-600' : 'text-slate-500'} ${highlight && !active ? 'text-amber-500' : ''}`}>
+    <div className={`flex items-center gap-2.5 ${active ? 'text-[#0870B8]' : 'text-slate-500'} ${highlight && !active ? 'text-amber-500' : ''}`}>
       {icon} 
-      <span className="mt-0.5 tracking-wide flex items-center gap-2">
+      <span className="flex items-center gap-2">
         {label}
-        {highlight && !active && <Sparkles size={12} className="text-amber-400 animate-pulse" />}
+        {highlight && !active && <Sparkles size={12} className="text-amber-400" />}
       </span>
     </div>
     <div className="flex items-center gap-2">
       {badge && (
-        <span className="relative flex h-2 w-2">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-        </span>
+        <span className="inline-flex rounded-full h-2 w-2 bg-amber-500" />
       )}
-      {active && <ChevronRight size={16} className="text-indigo-600 stroke-[3]" />}
+      {active && <ChevronRight size={15} className="text-[#0870B8] stroke-[2.5]" />}
     </div>
   </button>
 );
@@ -75,9 +72,9 @@ const ProfileSidebar = ({ user, activeTab, setActiveTab, handleLogout }) => {
   return (
     <div className="space-y-4 md:space-y-6 sticky top-6">
       
-      {/* 1. Partner ID Badge (Profile Card Summary) - ดีไซน์ Deep Luxury */}
+      {/* 1. Partner ID Badge (Profile Card Summary) */}
       <div className="relative">
-        <div className="bg-slate-900 rounded-md shadow-xl border border-slate-700/50 p-5 text-center relative overflow-hidden group">
+        <div className="bg-[#132642] rounded-[10px] shadow-sm border border-slate-800/80 p-5 text-center relative overflow-hidden group">
           
           {/* ✨ Background Premium Effects */}
           <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 pointer-events-none transition-transform group-hover:scale-110 duration-700"></div>
@@ -179,68 +176,68 @@ const ProfileSidebar = ({ user, activeTab, setActiveTab, handleLogout }) => {
       </div>
 
       {/* 2. Control Menu Navigation */}
-      <div className="bg-white rounded-md shadow-md border border-slate-200/90 overflow-hidden flex flex-col">
+      <div className="bg-white rounded-[10px] shadow-xs border border-slate-200 p-1.5 flex flex-col gap-0.5">
         <MenuButton 
-          icon={<Store size={18} strokeWidth={2.5} />} 
-          label="Overview" 
+          icon={<Store size={16} strokeWidth={2} />} 
+          label="OVERVIEW" 
           active={activeTab === 'overview'} 
           onClick={() => setActiveTab('overview')} 
         />
 
         <MenuButton 
-          icon={<History size={18} strokeWidth={2.5} />} 
-          label="Order History" 
+          icon={<History size={16} strokeWidth={2} />} 
+          label="ORDER HISTORY" 
           active={activeTab === 'history'} 
           onClick={() => setActiveTab('history')} 
         />
 
         <MenuButton 
-          icon={<ShoppingCart size={18} strokeWidth={2.5} />} 
-          label="Active Cart" 
+          icon={<ShoppingCart size={16} strokeWidth={2} />} 
+          label="ACTIVE CART" 
           active={false} 
           onClick={() => navigate('/cart')} 
         />
 
         <MenuButton 
-          icon={<Heart size={18} strokeWidth={2.5} />} 
-          label="Favorites" 
+          icon={<Heart size={16} strokeWidth={2} />} 
+          label="FAVORITES" 
           active={activeTab === 'favorites'} 
           onClick={() => setActiveTab('favorites')} 
         />
 
         <MenuButton 
-          icon={<Wrench size={18} strokeWidth={2.5} />} 
-          label="Claims & Returns" 
+          icon={<Wrench size={16} strokeWidth={2} />} 
+          label="CLAIMS & RETURNS" 
           active={activeTab === 'claims'} 
           onClick={() => setActiveTab('claims')} 
         />
 
-        {/* 🚀 [UPGRADED]: เปลี่ยนชื่อเป็น Ads & Marketing เพื่อให้ครอบคลุม 3 ระบบ */}
+        {/* 🚀 [UPGRADED]: เปลี่ยนชื่อเมนูเป็น จัดการร้านของฉัน พร้อมไอคอน Store */}
         <MenuButton 
-          icon={<Megaphone size={18} strokeWidth={2.5} />} 
-          label="Ads & Marketing" 
+          icon={<Store size={16} strokeWidth={2} />} 
+          label="จัดการร้านของฉัน" 
           active={activeTab === 'ads'} 
           onClick={() => setActiveTab('ads')} 
-          highlight={true} 
+          highlight={false} 
         />
         
         <MenuButton 
-          icon={<ShieldCheck size={18} strokeWidth={2.5} />} 
-          label="Privacy & Security" 
+          icon={<ShieldCheck size={16} strokeWidth={2} />} 
+          label="PRIVACY & SECURITY" 
           active={activeTab === 'privacy'} 
           onClick={() => setActiveTab('privacy')} 
         />
 
         {/* Divider & Action Buttons */}
-        <div className="border-t border-slate-200 my-1 mx-4"></div>
+        <div className="border-t border-slate-200 my-1 mx-2"></div>
 
         <button 
           onClick={handleLogout} 
-          className="w-full flex items-center p-3.5 md:p-4 text-xs font-bold uppercase tracking-widest transition-all bg-transparent text-slate-500 hover:bg-rose-50 hover:text-rose-600 group"
+          className="w-full flex items-center px-3 py-2.5 text-[12.5px] font-medium rounded-[7px] transition-colors bg-transparent text-rose-600 hover:bg-rose-50 cursor-pointer group"
         >
-          <div className="flex items-center gap-3">
-            <LogOut size={18} strokeWidth={2.5} className="group-hover:-translate-x-1 transition-transform" /> 
-            <span className="mt-0.5">Logout</span>
+          <div className="flex items-center gap-2.5">
+            <LogOut size={16} strokeWidth={2} className="group-hover:-translate-x-0.5 transition-transform" /> 
+            <span>LOGOUT</span>
           </div>
         </button>
       </div>

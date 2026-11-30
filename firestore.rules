@@ -107,12 +107,14 @@ service cloud.firestore {
             request.resource.data.get('isActive', false) == false &&
             !request.resource.data.diff(resource.data).affectedKeys().hasAny([
               'creditPoints', 'totalAccumulatedPoints', 'walletBalance', 'pendingWithdrawal',
+              'lastMonthlyCreditClaimMonth', 'lastMonthlyCreditClaimAt',
               'rank', 'accountId', 'customerCode', 'roles', 'userType', 'status', 'stats'
             ])
           ) ||
           (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny([
               'role', 'isStaff', 'isApproved', 'uid', 'email', 'creditPoints', 'totalAccumulatedPoints', 
+              'lastMonthlyCreditClaimMonth', 'lastMonthlyCreditClaimAt',
               'rank', 'accountId', 'customerCode', 'isActive', 'status', 'roles', 'userType', 'permissions'
             ]) &&
             (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['stats']) || (
@@ -780,11 +782,13 @@ service cloud.firestore {
         docId == 'inventory_meta' ||
         (docId == 'credit_config' && 
           !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-            'adClickCost', 'adImpressionCost', 'adImpressionCount', 'adMinBudget', 'rules'
+            'adClickCost', 'adImpressionCost', 'adImpressionCount', 'adMinBudget', 'rules',
+            'monthlyClaimEnabled', 'monthlyClaimAmount'
           ]) &&
           (!request.resource.data.keys().hasAll(['config']) || 
            !request.resource.data.config.diff(resource.data.config).affectedKeys().hasAny([
-            'adClickCost', 'adImpressionCost', 'adImpressionCount', 'adMinBudget', 'rules'
+            'adClickCost', 'adImpressionCost', 'adImpressionCount', 'adMinBudget', 'rules',
+            'monthlyClaimEnabled', 'monthlyClaimAmount'
           ]))
         )
       ));

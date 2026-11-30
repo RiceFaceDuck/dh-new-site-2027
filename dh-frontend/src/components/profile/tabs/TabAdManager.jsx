@@ -1,15 +1,15 @@
 import React from 'react';
-import { Megaphone, Loader2, Store, Activity, Sparkles } from 'lucide-react';
-import AdStatsOverview from './ad-manager/AdStatsOverview';
+import { Megaphone, Loader2, Store, Activity, ExternalLink } from 'lucide-react';
 import AdListTable from './ad-manager/AdListTable';
 import AdFormModal from './ad-manager/AdFormModal';
+import MonthlyCreditClaimBar from './ad-manager/MonthlyCreditClaimBar';
 import StoreProfileForm from './store-profile/StoreProfileForm';
 import { useAdManager } from './hooks/useAdManager';
+import { useMonthlyCreditClaim } from './hooks/useMonthlyCreditClaim';
 
 /**
  * 📦 TabAdManager (Pure Presentation Component)
- * Delegating all state management, real-time listeners, and data transactions
- * to the custom hook `useAdManager` in adherence to Clean Architecture and SRP.
+ * Unified Command Bench UI — delegates state & transactions to `useAdManager` and `useMonthlyCreditClaim`.
  */
 const TabAdManager = ({ user }) => {
   const {
@@ -33,6 +33,7 @@ const TabAdManager = ({ user }) => {
     isUnlimited,
     setIsUnlimited,
     userCredit,
+    lastMonthlyCreditClaimMonth,
     appId,
     COST_PER_IMPRESSION,
     fetchMyAds,
@@ -50,110 +51,166 @@ const TabAdManager = ({ user }) => {
     commitSavedData
   } = useAdManager(user);
 
+  const {
+    claimEnabled,
+    claimAmount,
+    isEligiblePartner,
+    isClaimed,
+    isOutOfCredit,
+    claiming,
+    nextResetLabel,
+    handleClaim
+  } = useMonthlyCreditClaim({
+    user,
+    businessCardAd,
+    lastMonthlyCreditClaimMonth,
+    userCredit
+  });
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-slate-400">
-        <Loader2 size={32} className="animate-spin mb-3 text-indigo-500 drop-shadow-md" />
-        <p className="text-sm font-tech tracking-widest uppercase">INITIALIZING AD MANAGER...</p>
+        <Loader2 size={32} className="animate-spin mb-3 text-[#0870B8]" />
+        <p className="text-sm font-medium text-slate-500">กำลังโหลดข้อมูลร้านค้าและโฆษณา...</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 animate-fade-in relative z-10">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-slate-900 border border-slate-800 rounded-md p-5 shadow-sm">
-        <div>
-          <h2 className="text-xl md:text-2xl font-semibold text-white flex items-center gap-3 tracking-normal">
-            <Megaphone className="text-indigo-400 drop-shadow-xs" size={26} /> ศูนย์จัดการโฆษณาและร้านค้า
-          </h2>
-          <p className="text-xs text-slate-400 mt-1.5 flex items-center gap-1.5 font-normal tracking-wide">
-            <Sparkles size={13} className="text-amber-400" />ศูนย์รวมการโปรโมทร้านค้าและสินค้าแบบครบวงจร
-          </p>
+    <div className="space-y-4 sm:space-y-5 animate-fade-in relative z-10">
+      {/* 🏛️ Unified Command Header (DH Navy #132642) */}
+      <div className="bg-[#132642] text-white rounded-[10px] overflow-hidden shadow-xs border border-slate-800/80">
+        {/* Top Row: Title + Credit & Monthly Claim Capsule */}
+        <div className="p-4 sm:px-5 sm:py-4.5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div className="min-w-0">
+            <h2 className="text-lg sm:text-xl font-semibold text-white flex items-center gap-2.5 leading-snug">
+              <Megaphone className="text-sky-400 shrink-0" size={22} />
+              <span>ศูนย์จัดการโฆษณาและร้านค้า</span>
+            </h2>
+            <p className="text-xs text-slate-300 mt-1 font-normal">
+              จัดการหน้าร้านพาร์ทเนอร์ นามบัตรโฆษณา และแคมเปญสินค้าได้ในหน้าเดียว
+            </p>
+          </div>
+
+          <MonthlyCreditClaimBar
+            userCredit={userCredit}
+            claimEnabled={claimEnabled}
+            claimAmount={claimAmount}
+            isEligiblePartner={isEligiblePartner}
+            isClaimed={isClaimed}
+            isOutOfCredit={isOutOfCredit}
+            claiming={claiming}
+            nextResetLabel={nextResetLabel}
+            onClaim={handleClaim}
+          />
         </div>
-        <div className="flex bg-slate-950/80 p-1.5 rounded-md border border-slate-700/80 shadow-inner gap-2">
-          <button
-            onClick={() => setActiveSubTab('store')}
-            className={`px-4 py-2 text-xs md:text-sm font-medium tracking-wide rounded-lg flex items-center gap-2 transition-all duration-200 cursor-pointer ${
-              activeSubTab === 'store'
-                ? 'bg-amber-400 text-slate-950 shadow-md font-semibold hover:bg-amber-300 active:scale-95'
-                : 'text-slate-300 bg-slate-800/80 border border-slate-700/60 hover:text-white hover:bg-slate-700 hover:border-slate-600 active:scale-95'
-            }`}
-          >
-            <Store size={15} /> ข้อมูลร้านซ่อม
-            {Number(storeData?.viewCount || 0) > 0 && (
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${activeSubTab === 'store' ? 'bg-slate-900 text-amber-300' : 'bg-slate-700/80 text-indigo-300 border border-indigo-500/30'}`} title="ยอดเข้าชมหน้าร้านพาร์ทเนอร์">
-                {Number(storeData.viewCount).toLocaleString()} วิว
+
+        {/* Bottom Sub-Tab Bar + High-Contrast Storefront Link */}
+        <div className="bg-[#0D1B30] border-t border-white/10 px-4 sm:px-5 py-2.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+          <div className="grid grid-cols-2 sm:inline-flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('store')}
+              className={`px-3 sm:px-4 py-2 text-xs sm:text-[13.5px] font-medium rounded-lg flex items-center justify-center gap-1.5 sm:gap-2 min-h-[40px] transition-colors cursor-pointer ${
+                activeSubTab === 'store'
+                  ? 'bg-white text-[#132642] font-semibold shadow-xs'
+                  : 'text-slate-300 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              <Store size={15} className="shrink-0" />
+              <span className="truncate">ข้อมูลร้านซ่อม</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('ads')}
+              className={`px-3 sm:px-4 py-2 text-xs sm:text-[13.5px] font-medium rounded-lg flex items-center justify-center gap-1.5 sm:gap-2 min-h-[40px] transition-colors cursor-pointer ${
+                activeSubTab === 'ads'
+                  ? 'bg-white text-[#132642] font-semibold shadow-xs'
+                  : 'text-slate-300 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              <Activity size={15} className="shrink-0" />
+              <span className="truncate">โฆษณาสินค้า/แบนเนอร์</span>
+              <span
+                className={`text-[11px] px-1.5 py-0.5 rounded-full tabular-nums ${
+                  activeSubTab === 'ads'
+                    ? 'bg-[#EDF4FB] text-[#0870B8] font-semibold'
+                    : 'bg-white/15 text-slate-200'
+                }`}
+              >
+                {ads.length}
               </span>
-            )}
-          </button>
-          <button
-            onClick={() => setActiveSubTab('ads')}
-            className={`px-4 py-2 text-xs md:text-sm font-medium tracking-wide rounded-lg flex items-center gap-2 transition-all duration-200 cursor-pointer ${
-              activeSubTab === 'ads'
-                ? 'bg-amber-400 text-slate-950 shadow-md font-semibold hover:bg-amber-300 active:scale-95'
-                : 'text-slate-300 bg-slate-800/80 border border-slate-700/60 hover:text-white hover:bg-slate-700 hover:border-slate-600 active:scale-95'
-            }`}
-          >
-            <Activity size={15} /> โฆษณาสินค้า/แบนเนอร์ ({ads.length})
-          </button>
+            </button>
+          </div>
+
+          {user?.uid && (
+            <a
+              href={`/store/${user.uid}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="เปิดดูหน้าร้านของคุณในมุมมองลูกค้า (แท็บใหม่)"
+              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 min-h-[40px] rounded-lg bg-[#0870B8] hover:bg-[#065A96] border border-sky-400/80 text-white text-xs sm:text-[13px] font-semibold shadow-sm transition-all active:scale-[0.98] shrink-0"
+            >
+              <Store size={14} className="shrink-0" />
+              <span>ดูหน้าร้านของคุณ</span>
+              <ExternalLink size={13} className="shrink-0" />
+            </a>
+          )}
         </div>
       </div>
 
+      {/* Sub-Tab 1: Store Profile */}
       {activeSubTab === 'store' && (
-        <StoreProfileForm 
-          storeData={storeData} 
-          setStoreData={setStoreData} 
-          user={user} 
-          appId={appId} 
-          businessCardAd={businessCardAd} 
-          fetchMyAds={fetchMyAds} 
+        <StoreProfileForm
+          storeData={storeData}
+          setStoreData={setStoreData}
+          user={user}
+          appId={appId}
+          businessCardAd={businessCardAd}
+          fetchMyAds={fetchMyAds}
           userCredit={userCredit}
           hasDraft={hasDraft}
           isDraftSaving={isDraftSaving}
           discardDraft={discardDraft}
           commitSavedData={commitSavedData}
+          claimAmount={claimAmount}
+          canClaimMonthly={Boolean(claimEnabled && isEligiblePartner && !isClaimed)}
         />
       )}
 
+      {/* Sub-Tab 2: Ad Campaigns */}
       {activeSubTab === 'ads' && (
-        <div className="space-y-6 animate-in fade-in duration-300">
-          {!isFormOpen && (
-            <AdStatsOverview 
-              userCredit={userCredit} 
-              onOpenForm={() => { 
-                setIsEditMode(false); 
-                setIsFormOpen(true); 
-              }} 
-            />
-          )}
-          
-          {isFormOpen && (
-            <AdFormModal 
-              formData={formData} 
-              setFormData={setFormData} 
-              storeData={storeData} 
+        <div className="space-y-5 animate-in fade-in duration-300">
+          {isFormOpen ? (
+            <AdFormModal
+              formData={formData}
+              setFormData={setFormData}
+              storeData={storeData}
               handleSubmitAd={handleSubmitAd}
-              onCloseForm={handleCloseForm} 
-              handleLinkChange={handleLinkChange} 
+              onCloseForm={handleCloseForm}
+              handleLinkChange={handleLinkChange}
               handleImageUpload={handleImageUpload}
-              uploadingImage={uploadingImage} 
-              submittingAd={submittingAd} 
-              creditLimit={creditLimit} 
-              setCreditLimit={setCreditLimit} 
-              isUnlimited={isUnlimited} 
-              setIsUnlimited={setIsUnlimited} 
-              remainingCredit={isUnlimited ? 9999 : (userCredit - creditLimit)} 
+              uploadingImage={uploadingImage}
+              submittingAd={submittingAd}
+              creditLimit={creditLimit}
+              setCreditLimit={setCreditLimit}
+              isUnlimited={isUnlimited}
+              setIsUnlimited={setIsUnlimited}
+              remainingCredit={isUnlimited ? 9999 : (userCredit - creditLimit)}
               targetImpressions={isUnlimited ? '∞' : Math.floor(creditLimit / COST_PER_IMPRESSION)}
               isEditMode={isEditMode}
             />
-          )}
-
-          {!isFormOpen && (
-            <AdListTable 
-              ads={ads} 
-              onEditAd={handleEditAd} 
-              onDeleteAd={handleDeleteAd} 
-              onToggleStatus={handleToggleAdStatus} 
+          ) : (
+            <AdListTable
+              ads={ads}
+              userCredit={userCredit}
+              onOpenForm={() => {
+                setIsEditMode(false);
+                setIsFormOpen(true);
+              }}
+              onEditAd={handleEditAd}
+              onDeleteAd={handleDeleteAd}
+              onToggleStatus={handleToggleAdStatus}
               onResubmitAd={handleResubmitAd}
             />
           )}

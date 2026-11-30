@@ -15,6 +15,8 @@ export const unwrapCreditConfig = (docData) => {
     adImpressionCost: innerConfig.adImpressionCost ?? docData.adImpressionCost ?? 0.1,
     adImpressionCount: innerConfig.adImpressionCount ?? docData.adImpressionCount ?? 1000,
     partnerRankingCost: innerConfig.partnerRankingCost ?? docData.partnerRankingCost ?? 50,
+    monthlyClaimEnabled: innerConfig.monthlyClaimEnabled ?? docData.monthlyClaimEnabled ?? true,
+    monthlyClaimAmount: Number(innerConfig.monthlyClaimAmount ?? docData.monthlyClaimAmount ?? 35),
     tiers: innerConfig.tiers || docData.tiers || null
   };
 };

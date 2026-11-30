@@ -25,7 +25,7 @@ export const useAdManager = (user) => {
   const [loading, setLoading] = useState(true);
 
   // Use the global realtime credit hook
-  const { balance: userCredit } = useUserCredit(user?.uid);
+  const { balance: userCredit, lastMonthlyCreditClaimMonth } = useUserCredit(user?.uid);
 
   const [ads, setAds] = useState([]);
   const [businessCardAd, setBusinessCardAd] = useState(null); 
@@ -331,7 +331,7 @@ export const useAdManager = (user) => {
     setCreditLimit,
     isUnlimited,
     setIsUnlimited,
-    userCredit,
+    userCredit, lastMonthlyCreditClaimMonth,
     appId,
     COST_PER_IMPRESSION,
     fetchMyAds,

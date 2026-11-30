@@ -19,7 +19,9 @@ export const useCreditSettingsState = () => {
     adClickCost: 2,
     partnerRankingCost: 50,
     skuBonusRules: '',
-    compatibleCreditReward: 2
+    compatibleCreditReward: 2,
+    monthlyClaimEnabled: true,
+    monthlyClaimAmount: 35
   });
 
   const [isLoading, setIsLoading] = useState(true);

@@ -238,6 +238,38 @@ export default function CreditSettingsForm({
                   </div>
                 </div>
               </section>
+
+              <section>
+                <h4 className="text-sm font-bold text-slate-700 uppercase tracking-widest border-b border-slate-300 pb-2 mb-3 flex items-center gap-2">
+                  <Lock size={14} className="text-slate-500" /> Monthly Free Credit Claim
+                </h4>
+                <div className="bg-white border border-slate-300 rounded-xs">
+                  <FlatToggle
+                    label="เปิดรับเครดิตฟรีประจำเดือน"
+                    description="อนุญาตให้ร้านค้าพาร์ทเนอร์ที่ผ่านการอนุมัติแล้วกดรับเครดิตโฆษณาฟรีเดือนละ 1 ครั้ง (รีเซ็ต 00:00 วันที่ 1)"
+                    checked={settings.monthlyClaimEnabled !== false}
+                    onChange={() => handleToggle('monthlyClaimEnabled')}
+                  />
+                  <div className={`p-4 border-t border-slate-200 ${settings.monthlyClaimEnabled === false ? 'opacity-50 pointer-events-none' : ''}`}>
+                    <label className="block text-sm font-bold text-slate-700 uppercase tracking-wide mb-1.5">
+                      Monthly Free Credit (Points)
+                    </label>
+                    <p className="text-xs text-slate-500 mb-2">จำนวนแต้มโฆษณาที่แจกฟรีต่อร้านต่อเดือน (ไม่นับรวมยอดสะสมอัป Tier)</p>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={(settings.monthlyClaimAmount ?? 35).toLocaleString('th-TH')}
+                        onChange={(e) => handleChange(e, 'monthlyClaimAmount')}
+                        className="w-full pl-3 pr-10 py-2 bg-slate-50 border border-slate-300 rounded-xs text-sm font-bold text-slate-800 focus:border-slate-800 focus:bg-white outline-hidden transition-none text-right font-mono"
+                      />
+                      <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold pointer-events-none">PT</span>
+                    </div>
+                    <p className="text-[11px] text-indigo-600 font-semibold mt-2 bg-indigo-50/70 p-2 rounded-xs border border-indigo-100">
+                      🎁 แจกฟรี +{Number(settings.monthlyClaimAmount ?? 35).toLocaleString('th-TH')} Pts / เดือน · รีเซ็ตอัตโนมัติ 00:00 น. วันที่ 1 ของทุกเดือน (0 Cron)
+                    </p>
+                  </div>
+                </div>
+              </section>
             </div>
           </div>
         )}

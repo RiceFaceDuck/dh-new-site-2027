@@ -10,6 +10,7 @@ const walletFunctions = require('./inventory/walletFunctions');
 const ga4AdSync = require('./marketing/ga4AdSyncCron');
 const partnerVisibilitySync = require('./marketing/partnerVisibilitySync');
 const recordAdTelemetry = require('./marketing/recordAdTelemetry');
+const claimMonthlyCredit = require('./marketing/claimMonthlyCredit');
 const userClaimsTrigger = require('./auth/userClaimsTrigger');
 
 module.exports = {
@@ -20,5 +21,6 @@ module.exports = {
   ...ga4AdSync,
   ...partnerVisibilitySync,
   ...recordAdTelemetry,
+  ...claimMonthlyCredit,
   syncUserClaims: userClaimsTrigger.syncUserClaims
 };

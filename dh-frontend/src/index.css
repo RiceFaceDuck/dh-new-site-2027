@@ -6,7 +6,7 @@
   --color-brand-light: var(--color-brand-light);
   --color-brand-accent: var(--color-brand-accent);
   --color-brand-silver: #e0e0e0;
-  --font-sans: "Mitr", "Sarabun", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Prompt", "Sarabun", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-heading: "Prompt", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mitr: "Mitr", system-ui, -apple-system, sans-serif;
   --font-prompt: "Prompt", system-ui, -apple-system, sans-serif;

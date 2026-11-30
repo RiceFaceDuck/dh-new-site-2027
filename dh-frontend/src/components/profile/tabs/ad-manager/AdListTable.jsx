@@ -1,4 +1,4 @@
-import { Trash2, ExternalLink, Activity, Image as ImageIcon, CheckCircle2, Clock, XCircle, Edit, Power, RotateCw } from 'lucide-react';
+import { Trash2, ExternalLink, Activity, Image as ImageIcon, CheckCircle2, Clock, XCircle, Edit, Power, RotateCw, Plus } from 'lucide-react';
 import LazyImage from '../../../common/LazyImage';
 
 const getSafeUrl = (url) => {
@@ -8,13 +8,23 @@ const getSafeUrl = (url) => {
   return `https://${trimmed}`;
 };
 
-const AdListTable = ({ ads, onEditAd, onDeleteAd, onToggleStatus, onResubmitAd }) => {
+const AdListTable = ({ ads, onOpenForm, onEditAd, onDeleteAd, onToggleStatus, onResubmitAd }) => {
   if (!ads || ads.length === 0) {
     return (
-      <div className="bg-slate-50 border border-slate-200 rounded-md p-12 text-center flex flex-col items-center justify-center h-64 shadow-[inset_0_2px_10px_rgba(0,0,0,0.02)]">
-        <Activity size={48} className="text-slate-300 mb-4" />
-        <h3 className="text-lg font-bold text-slate-600 mb-1">ยังไม่มีประวัติการลงโฆษณา</h3>
-        <p className="text-sm text-slate-400 max-w-md">เมื่อคุณสร้างแคมเปญโฆษณาสำเร็จ ประวัติและสถิติการมองเห็นจะแสดงผลที่นี่แบบ Real-time</p>
+      <div className="bg-white border border-slate-200 rounded-[10px] p-10 text-center flex flex-col items-center justify-center min-h-[260px] shadow-xs">
+        <Activity size={44} className="text-slate-300 mb-3" />
+        <h3 className="text-base font-semibold text-slate-700 mb-1">ยังไม่มีประวัติการลงโฆษณา</h3>
+        <p className="text-xs sm:text-sm text-slate-500 max-w-md mb-5">เมื่อคุณสร้างแคมเปญโฆษณาสำเร็จ ประวัติและสถิติการมองเห็นจะแสดงผลที่นี่แบบ Real-time</p>
+        {onOpenForm && (
+          <button
+            type="button"
+            onClick={onOpenForm}
+            className="px-5 py-2.5 min-h-[44px] bg-[#0870B8] hover:bg-[#065A96] text-white text-sm font-semibold rounded-lg shadow-xs transition-all inline-flex items-center gap-2 cursor-pointer active:scale-[0.98]"
+          >
+            <Plus size={18} />
+            <span>สร้างแคมเปญโฆษณา</span>
+          </button>
+        )}
       </div>
     );
   }
@@ -41,14 +51,27 @@ const AdListTable = ({ ads, onEditAd, onDeleteAd, onToggleStatus, onResubmitAd }
   };
 
   return (
-    <div className="bg-white border border-slate-200/90 rounded-md shadow-md overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="p-4 md:p-5 border-b border-slate-200/80 bg-slate-50/90 flex items-center justify-between">
-        <h3 className="font-bold text-slate-800 flex items-center gap-2 text-sm md:text-base">
-          <Activity className="text-indigo-600" size={18}/> ประวัติโฆษณาของคุณ (My Campaigns)
-        </h3>
-        <span className="text-[10px] font-bold bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-full border border-indigo-200 shadow-xs">
-          {ads.length} แคมเปญ
-        </span>
+    <div className="bg-white border border-slate-200 rounded-[10px] shadow-xs overflow-hidden animate-in fade-in duration-300">
+      <div className="px-4 sm:px-5 py-4 border-b border-slate-200 bg-slate-50/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 className="font-semibold text-slate-800 flex items-center gap-2 text-sm sm:text-base">
+            <Activity className="text-[#0870B8]" size={18} />
+            <span>แคมเปญโฆษณาของคุณ ({ads.length} รายการ)</span>
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            หักเหมาล่วงหน้าตามรอบโควต้าวิว · คลิกเข้าชมหักตามอัตราในระบบ
+          </p>
+        </div>
+        {onOpenForm && (
+          <button
+            type="button"
+            onClick={onOpenForm}
+            className="w-full sm:w-auto px-4 py-2.5 min-h-[42px] bg-[#0870B8] hover:bg-[#065A96] text-white text-xs sm:text-sm font-semibold rounded-lg shadow-xs transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-[0.98]"
+          >
+            <Plus size={17} />
+            <span>สร้างแคมเปญโฆษณา</span>
+          </button>
+        )}
       </div>
 
       {/* 📱 1. Mobile Card View (แสดงบนมือถือ < md) */}
