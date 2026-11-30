@@ -1,13 +1,31 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import ClaimActionForm from './ClaimActionForm';
 import AfterSalesServiceBottomPanel from './AfterSalesServiceBottomPanel';
 import { useOrderClaims } from '../../hooks/useOrderClaims';
-import { ChevronDown, ChevronUp, Wrench, RefreshCw, ArrowLeftRight } from 'lucide-react';
+import { ChevronDown, ChevronUp, Wrench, RefreshCw, ArrowLeftRight, Copy, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import toast from 'react-hot-toast';
 import { inventoryQueryService } from '../../../../firebase/inventory/inventoryQueryService';
 
 import { safeJsonParse } from 'dh-shared';
-const FreebieName = ({ item }) => {
+
+const CopyNameButton = ({ isCopied, onCopy }) => (
+    <button
+        type="button"
+        onClick={onCopy}
+        title={isCopied ? 'คัดลอกชื่อสินค้าแล้ว' : 'คัดลอกชื่อสินค้า'}
+        aria-label="คัดลอกชื่อสินค้า"
+        className={`inline-flex items-center justify-center p-1 rounded-xs transition-colors shrink-0 cursor-pointer ${
+            isCopied
+                ? 'text-emerald-600 bg-emerald-500/10'
+                : 'text-(--dh-text-muted) hover:text-blue-600 hover:bg-blue-500/10'
+        }`}
+    >
+        {isCopied ? <Check size={12} strokeWidth={2.5} /> : <Copy size={11} />}
+    </button>
+);
+
+const FreebieName = ({ item, isCopied, onCopy }) => {
     const [name, setName] = useState(item.name);
     
     useEffect(() => {
@@ -40,9 +58,17 @@ const FreebieName = ({ item }) => {
     }, [item.sku, item.isFreebie]);
 
     return (
-        <span className="font-bold text-[11px] text-(--dh-text-main) group-hover:text-(--dh-accent) truncate max-w-[150px] lg:max-w-xs" title={name}>
-            {name}
-        </span>
+        <>
+            <span className="font-bold text-[11px] text-(--dh-text-main) group-hover:text-(--dh-accent) truncate max-w-[150px] lg:max-w-xs" title={name}>
+                {name}
+            </span>
+            {name && (
+                <CopyNameButton
+                    isCopied={isCopied}
+                    onCopy={(e) => onCopy(e, name)}
+                />
+            )}
+        </>
     );
 };
 
@@ -61,8 +87,44 @@ const getClaimStatusThai = (status) => {
 
 export default function OrderSummaryItems({ selectedOrder, isClaimable }) {
     const [expandedRowIdx, setExpandedRowIdx] = useState(null);
+    const [copiedIdx, setCopiedIdx] = useState(null);
+    const copyTimerRef = useRef(null);
     const orderId = selectedOrder?.orderId || selectedOrder?.id;
     const { activeClaims } = useOrderClaims(orderId);
+
+    useEffect(() => {
+        return () => {
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        };
+    }, []);
+
+    const handleCopyProductName = async (e, rawName, idx) => {
+        e.stopPropagation();
+        const cleanName = String(rawName || '').replace(/^\[แถมฟรี\]\s*/, '').trim();
+        if (!cleanName) return;
+
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(cleanName);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = cleanName;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            }
+            setCopiedIdx(idx);
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+            copyTimerRef.current = setTimeout(() => setCopiedIdx(null), 1500);
+            toast.success('คัดลอกชื่อสินค้าแล้ว', { id: 'copy-order-item-name', duration: 1500 });
+        } catch (err) {
+            console.error('Failed to copy product name:', err);
+            toast.error('ไม่สามารถคัดลอกชื่อสินค้าได้');
+        }
+    };
 
     if (!selectedOrder?.items?.length) {
         return (
@@ -131,11 +193,23 @@ export default function OrderSummaryItems({ selectedOrder, isClaimable }) {
                                         <td className="px-3 py-1.5 align-middle">
                                             <div className="flex items-center gap-1.5 flex-wrap">
                                                 {isFreebie ? (
-                                                    <FreebieName item={item} />
+                                                    <FreebieName
+                                                        item={item}
+                                                        isCopied={copiedIdx === idx}
+                                                        onCopy={(e, resolvedName) => handleCopyProductName(e, resolvedName, idx)}
+                                                    />
                                                 ) : (
-                                                    <span className="font-bold text-[11px] text-(--dh-text-main) group-hover:text-(--dh-accent) truncate max-w-[150px] lg:max-w-xs" title={item.name}>
-                                                        {item.name}
-                                                    </span>
+                                                    <>
+                                                        <span className="font-bold text-[11px] text-(--dh-text-main) group-hover:text-(--dh-accent) truncate max-w-[150px] lg:max-w-xs" title={item.name}>
+                                                            {item.name}
+                                                        </span>
+                                                        {item.name && (
+                                                            <CopyNameButton
+                                                                isCopied={copiedIdx === idx}
+                                                                onCopy={(e) => handleCopyProductName(e, item.name, idx)}
+                                                            />
+                                                        )}
+                                                    </>
                                                 )}
                                                 {isFreebie && (
                                                     <span className="bg-emerald-500/10 text-emerald-600 px-1 py-0.5 rounded-sm text-[8px] font-black border border-emerald-500/20 shrink-0">ของแถม</span>
