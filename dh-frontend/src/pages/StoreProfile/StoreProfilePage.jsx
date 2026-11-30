@@ -4,6 +4,7 @@ import PartnerAds from './components/PartnerAds';
 import StoreProfileHero from './components/StoreProfileHero';
 import StoreProfileInfo from './components/StoreProfileInfo';
 import StoreRecommendedProducts from './components/StoreRecommendedProducts';
+import StoreMobileStickyBar from './components/StoreMobileStickyBar';
 import useStoreProfilePage from './hooks/useStoreProfilePage';
 
 /**
@@ -49,13 +50,14 @@ const StoreProfilePage = () => {
   }
 
   return (
-    <div className="min-h-screen pb-20">
+    <div className="min-h-screen pb-24 md:pb-20">
       <StoreProfileHero partner={partner} />
       <div className="max-w-4xl lg:max-w-6xl xl:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 pb-8">
         <StoreProfileInfo partner={partner} currentUser={currentUser} />
         <PartnerAds partnerId={partner.id} partner={partner} />
         <StoreRecommendedProducts excludePartnerId={partner?.id || id} />
       </div>
+      <StoreMobileStickyBar partner={partner} />
     </div>
   );
 };

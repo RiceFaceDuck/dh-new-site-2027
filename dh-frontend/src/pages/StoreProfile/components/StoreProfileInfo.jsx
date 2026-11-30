@@ -13,7 +13,7 @@ const StoreProfileInfo = ({ partner, currentUser }) => {
 
   return (
     <>
-      <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
+      <div className="mt-5 md:mt-6 grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-6">
         {/* 1. Service Details & Gallery Preview */}
         <div className="md:col-span-2">
           <StoreProfileDetails
@@ -22,8 +22,8 @@ const StoreProfileInfo = ({ partner, currentUser }) => {
           />
         </div>
 
-        {/* 2. Contact, Location & Certifications (Middle on Mobile, Right Column on Desktop) */}
-        <div className="space-y-6 md:col-start-3 md:row-start-1 md:row-span-2 self-start">
+        {/* 2. Contact, Location & Certifications (Sticky Right Rail on Desktop) */}
+        <div className="space-y-5 md:col-start-3 md:row-start-1 md:row-span-2 self-start md:sticky md:top-6">
           <StoreContactChannels partner={partner} />
           <StoreLocationCard partner={partner} />
           <StoreCertifications partner={partner} />

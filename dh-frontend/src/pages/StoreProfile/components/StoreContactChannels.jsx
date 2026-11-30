@@ -1,71 +1,52 @@
 import React from 'react';
+import { Link2, ArrowUpRight } from 'lucide-react';
 import { resolveSocialLinks } from '../utils/storeUrlUtils';
 
-const StoreContactChannels = ({ partner = {} }) => {
-  const {
-    lineUrl,
-    messengerUrl,
-    websiteUrl,
-    youtubeUrl,
-    tiktokUrl,
-    shopeeUrl,
-    lazadaUrl,
-    hasSocialLinks
-  } = resolveSocialLinks(partner);
+const CHANNEL_ITEMS = [
+  { key: 'lineUrl', label: 'LINE Official', img: '/images/line_logo.png', hoverText: 'group-hover:text-emerald-700' },
+  { key: 'messengerUrl', label: 'Messenger', img: '/images/messenger_logo.png', hoverText: 'group-hover:text-blue-700' },
+  { key: 'websiteUrl', label: 'เว็บไซต์ร้าน', img: '/images/website_logo.png', hoverText: 'group-hover:text-slate-900' },
+  { key: 'youtubeUrl', label: 'YouTube', img: '/images/youtube_logo.png', hoverText: 'group-hover:text-rose-700' },
+  { key: 'tiktokUrl', label: 'TikTok', img: '/images/tiktok_logo.png', hoverText: 'group-hover:text-slate-900' },
+  { key: 'shopeeUrl', label: 'Shopee', img: '/images/shopee_logo.png', hoverText: 'group-hover:text-orange-700' },
+  { key: 'lazadaUrl', label: 'Lazada', img: '/images/lazada_logo.png', hoverText: 'group-hover:text-indigo-700' }
+];
 
-  if (!hasSocialLinks) return null;
+const StoreContactChannels = ({ partner = {} }) => {
+  const links = resolveSocialLinks(partner);
+  if (!links.hasSocialLinks) return null;
 
   return (
-    <div className="bg-white rounded-[2px] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.12),0_2px_4px_-1px_rgba(15,23,42,0.06)] border border-slate-200/80 p-6 md:p-8">
-      <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center">
-        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-blue-500 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-        </svg>
-        ช่องทางการติดต่อ
-      </h3>
-      <div className="flex flex-col gap-3">
-        {lineUrl && (
-          <a href={lineUrl} target="_blank" rel="noopener noreferrer" className="flex items-center p-2 rounded-lg hover:bg-green-50 transition-colors group">
-            <img src="/images/line_logo.png" alt="LINE" className="w-8 h-8 object-contain mr-3 shrink-0" />
-            <span className="text-sm text-slate-600 font-medium group-hover:text-green-700">LINE Official</span>
-          </a>
-        )}
-        {messengerUrl && (
-          <a href={messengerUrl} target="_blank" rel="noopener noreferrer" className="flex items-center p-2 rounded-lg hover:bg-blue-50 transition-colors group">
-            <img src="/images/messenger_logo.png" alt="Messenger" className="w-8 h-8 object-contain mr-3 shrink-0" />
-            <span className="text-sm text-slate-600 font-medium group-hover:text-blue-700">Messenger</span>
-          </a>
-        )}
-        {websiteUrl && (
-          <a href={websiteUrl} target="_blank" rel="noopener noreferrer" className="flex items-center p-2 rounded-lg hover:bg-slate-50 transition-colors group">
-            <img src="/images/website_logo.png" alt="Website" className="w-8 h-8 object-contain mr-3 shrink-0" />
-            <span className="text-sm text-slate-600 font-medium group-hover:text-slate-800">เว็บไซต์ร้าน</span>
-          </a>
-        )}
-        {youtubeUrl && (
-          <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" className="flex items-center p-2 rounded-lg hover:bg-red-50 transition-colors group">
-            <img src="/images/youtube_logo.png" alt="YouTube" className="w-8 h-8 object-contain mr-3 shrink-0" />
-            <span className="text-sm text-slate-600 font-medium group-hover:text-red-700">YouTube</span>
-          </a>
-        )}
-        {tiktokUrl && (
-          <a href={tiktokUrl} target="_blank" rel="noopener noreferrer" className="flex items-center p-2 rounded-lg hover:bg-slate-100 transition-colors group">
-            <img src="/images/tiktok_logo.png" alt="TikTok" className="w-8 h-8 object-contain mr-3 shrink-0" />
-            <span className="text-sm text-slate-600 font-medium group-hover:text-black">TikTok</span>
-          </a>
-        )}
-        {shopeeUrl && (
-          <a href={shopeeUrl} target="_blank" rel="noopener noreferrer" className="flex items-center p-2 rounded-lg hover:bg-orange-50 transition-colors group">
-            <img src="/images/shopee_logo.png" alt="Shopee" className="w-8 h-8 object-contain mr-3 shrink-0" />
-            <span className="text-sm text-slate-600 font-medium group-hover:text-orange-700">Shopee</span>
-          </a>
-        )}
-        {lazadaUrl && (
-          <a href={lazadaUrl} target="_blank" rel="noopener noreferrer" className="flex items-center p-2 rounded-lg hover:bg-indigo-50 transition-colors group">
-            <img src="/images/lazada_logo.png" alt="Lazada" className="w-8 h-8 object-contain mr-3 shrink-0" />
-            <span className="text-sm text-slate-600 font-medium group-hover:text-indigo-800">Lazada</span>
-          </a>
-        )}
+    <div className="bg-white rounded-[10px] shadow-xs border border-slate-200 p-5 sm:p-6">
+      <div className="pb-3 mb-3.5 border-b border-slate-200">
+        <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+          <Link2 size={17} className="text-[#0870B8] shrink-0" />
+          <span>ช่องทางการติดต่อ</span>
+        </h3>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        {CHANNEL_ITEMS.map(({ key, label, img, hoverText }) => {
+          const url = links[key];
+          if (!url) return null;
+          return (
+            <a
+              key={key}
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between px-3 py-2.5 rounded-lg border border-transparent hover:bg-slate-50 hover:border-slate-200 transition-colors group"
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <img src={img} alt={label} className="w-7 h-7 object-contain shrink-0" />
+                <span className={`text-[13.5px] text-slate-700 font-medium truncate ${hoverText}`}>
+                  {label}
+                </span>
+              </span>
+              <ArrowUpRight size={15} className="text-slate-400 group-hover:text-[#0870B8] shrink-0 transition-colors" />
+            </a>
+          );
+        })}
       </div>
     </div>
   );
