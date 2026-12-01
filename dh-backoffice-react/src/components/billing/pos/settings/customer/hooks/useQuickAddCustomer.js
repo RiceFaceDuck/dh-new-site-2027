@@ -366,34 +366,30 @@ export function useQuickAddCustomer({
     const handleCreateNewCustomer = async () => {
         if (isSaving) return;
 
-        // Smart Transition: หากกำลังแสดงหน้าตรวจพบบัญชีเดิม (isShowingDetected)
-        // และข้อมูลจำเป็น (เช่น เบอร์โทรศัพท์ หรือ ชื่อร้าน) ยังไม่ครบถ้วนสมบูรณ์
-        // ให้หุบหน้าตรวจจับลง แล้วสลับมาเปิด NewCustomerPreviewSheet ทันที โดยไม่บันทึกลงฐานข้อมูล
-        const phone = parsedData.phone || parsedData.phoneNumber || '';
-        const hasValidPhone = isPhoneValid(phone);
-        const hasValidName = Boolean(parsedData.accountName && parsedData.accountName.trim());
+        const isPlaceholderName = (n) => {
+            const trimmed = (n || '').trim();
+            return !trimmed || trimmed === 'ลูกค้าใหม่';
+        };
 
-        if (isShowingDetected && (!hasValidPhone || !hasValidName)) {
-            // ดึงชื่อร้านจาก matched candidate มาเติมให้อัตโนมัติ หากใน parsedData ยังไม่มีชื่อร้าน
-            if (!hasValidName && matchedCustomer?.candidate) {
-                const autoName = matchedCustomer.candidate.storeName || 
-                                 matchedCustomer.candidate.accountName || 
-                                 matchedCustomer.candidate.displayName || '';
-                if (autoName) {
-                    setParsedData(prev => ({
-                        ...prev,
-                        accountName: autoName,
-                        storeName: autoName
-                    }));
-                }
+        // Smart Transition: หากกำลังแสดงหน้าตรวจพบบัญชีเดิม (isShowingDetected)
+        // ให้หุบหน้าตรวจจับลง แล้วสลับมาเปิด NewCustomerPreviewSheet เสมอ เพื่อให้พนักงานตรวจทาน/แก้ไขข้อมูลก่อนบันทึกจริง
+        if (isShowingDetected) {
+            // หากชื่อที่พาร์สได้เป็นค่าว่างหรือ 'ลูกค้าใหม่' ให้เคลียร์ช่องชื่อเป็นค่าว่างเพื่อบังคับกรอกชื่อจริง
+            if (isPlaceholderName(parsedData.accountName)) {
+                setParsedData(prev => ({
+                    ...prev,
+                    accountName: '',
+                    storeName: prev.storeName === 'ลูกค้าใหม่' ? '' : prev.storeName,
+                    contactName: prev.contactName === 'ลูกค้าใหม่' ? '' : prev.contactName
+                }));
             }
             setDismissedMatchedCustomer(matchedCustomer);
-            toast('กรุณากรอกเบอร์โทรศัพท์และตรวจทานข้อมูลลูกค้าใหม่', { icon: '📝' });
+            toast('กรุณาตรวจทานข้อมูลลูกค้าใหม่ก่อนกดสร้างอีกครั้ง', { icon: '📝' });
             return;
         }
 
-        if (!parsedData.accountName || !parsedData.accountName.trim()) {
-            toast.error('⚠️ กรุณาระบุชื่อลูกค้าหรือชื่อร้านค้า');
+        if (isPlaceholderName(parsedData.accountName)) {
+            toast.error('⚠️ กรุณาระบุชื่อลูกค้าหรือชื่อร้านค้าจริง (ห้ามใช้คำว่า "ลูกค้าใหม่")');
             return;
         }
 

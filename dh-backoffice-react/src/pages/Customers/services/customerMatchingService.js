@@ -107,17 +107,22 @@ export function calculateCustomerMatchScore(parsed = {}, candidate = {}) {
   const GENERIC_SHOP_WORDS = new Set([
     'คอม', 'ไอที', 'การช่าง', 'เซอร์วิส', 'เทรดดิ้ง', 'ช็อป', 'shop', 'service', 'computer', 'store', 'mobile', 'phone'
   ]);
+  // Guard: Placeholder / default fallback names must NEVER trigger cross-customer matches
+  const PLACEHOLDER_NAMES = new Set([
+    'ลูกค้าใหม่', 'ไม่ระบุชื่อ', 'ลูกค้าไม่ระบุชื่อ', 'ลูกค้าทั่วไป', 'unknown', 'newcustomer', 'customer', 'guest'
+  ]);
+  const isRealName = (n) => Boolean(n && n.length >= 2 && !PLACEHOLDER_NAMES.has(n));
 
   const parsedNames = [
     normalizeThaiText(parsed.storeName),
     normalizeThaiText(parsed.customerName),
     normalizeThaiText(parsed.name),
     normalizeThaiText(parsed.accountName)
-  ].filter(Boolean);
+  ].filter(isRealName);
 
   const candStoreName = normalizeThaiText(candidate.storeName);
   const candAdStoreTitle = normalizeThaiText(candidate.adStoreTitle);
-  const targetStoreTokens = [candStoreName, candAdStoreTitle].filter(s => s && s.length >= 3 && !GENERIC_SHOP_WORDS.has(s));
+  const targetStoreTokens = [candStoreName, candAdStoreTitle].filter(s => isRealName(s) && s.length >= 3 && !GENERIC_SHOP_WORDS.has(s));
 
   const candNames = [
     candStoreName,
@@ -126,7 +131,7 @@ export function calculateCustomerMatchScore(parsed = {}, candidate = {}) {
     normalizeThaiText(candidate.accountName),
     normalizeThaiText(candidate.contactName),
     normalizeThaiText(candidate.firstName)
-  ].filter(Boolean);
+  ].filter(isRealName);
 
   let nameScore = 0;
   let nameMatchedStr = '';
@@ -397,10 +402,10 @@ export function computeSafeGapFilling(candidate = {}, parsed = {}) {
     hasUpdates = true;
   }
 
-  // 2. Contact Name Dual-Key Parity
+  // 2. Contact Name Dual-Key Parity (never auto-fill with fallback placeholder 'ลูกค้าใหม่')
   const currentContact = candidate.contactName || candidate.firstName;
   const newContact = parsed.contactName || parsed.firstName || parsed.customerName;
-  if (isEmpty(currentContact) && !isEmpty(newContact)) {
+  if (isEmpty(currentContact) && !isEmpty(newContact) && String(newContact).trim() !== 'ลูกค้าใหม่') {
     payload.contactName = String(newContact).trim();
     payload.firstName = String(newContact).trim();
     hasUpdates = true;

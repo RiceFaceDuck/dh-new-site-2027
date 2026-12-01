@@ -74,8 +74,10 @@ export const parseCustomerAddress = (rawInput) => {
             for (const p of phoneMatches) {
                 workingText = workingText.replace(p, ' ');
             }
-            workingText = workingText.replace(/(?:เบอร์โทรศัพท์|เบอร์โทร|เบอร์|โทร|tel|phone|mobile)\s*:?/gi, ' ');
-            workingText = workingText.replace(/[\/\,\;]/g, ' ');
+            workingText = workingText.replace(/(?:เบอร์โทรศัพท์|เบอร์โทร|เบอร์|โทร|tel|phone|mobile)\.?\s*:?/gi, ' ');
+            // Only strip standalone slashes (e.g. phone separators "081... / 082...") — preserve house numbers like "466/227"
+            workingText = workingText.replace(/(?<!\d)\/(?!\d)/g, ' ');
+            workingText = workingText.replace(/[\,\;]/g, ' ');
         }
     }
 
@@ -203,9 +205,9 @@ export const parseCustomerAddress = (rawInput) => {
 
     // 7. Separation of Store Name, Contact Person, and Address Line
     const addressPrefixRegex = /(?:^|\s+)(บ้านเลขที่|เลขที่|\d+\/\d+|ม\.|หมู่|ถ\.|ถนน|ซ\.|ซอย|อาคาร|ตึก|ชั้น|โครงการ|ห้อง|\d+\s*(?:ม\.|หมู่))/i;
-    const personHonorificRegex = /^(?:นาย|นาง|น\.ส\.|นางสาว|คุณ|ช่าง|อ\.|ดร\.|ทพ\.|พญ\.|นพ\.|พ\.ต\.|ด\.ต\.|ร\.ต\.|ร\.อ\.|ว่าที่ร้อยตรี|ม\.ล\.|ม\.ร\.ว\.)/i;
+    const personHonorificRegex = /^(?:นาย|นาง|น\.ส\.|นางสาว|คุณ|ช่าง|อ\.|ดร\.|ทพ\.|พญ\.|นพ\.|พ\.ต\.|ด\.ต\.|ร\.ต\.|ร\.อ\.|ว่าที่ร้อยตรี|ม\.ล\.|ม\.ร\.ว\.|Mr\.|Mrs\.|Ms\.|Miss\b|Dr\.|Khun\b)/i;
     const storePrefixRegex = /^(?:ร้าน|บจก\.|บริษัท|หจก\.|ห้างหุ้นส่วนจำกัด|คลินิก|อู่|ฟาร์ม|ศูนย์|สำนักงาน|เพจ|กลุ่ม|สตูดิโอ|บมจ\.)/i;
-    const personHonorificInTextRegex = /(?:^|\s+)(?:นาย|นาง|น\.ส\.|นางสาว|คุณ|ช่าง|อ\.|ดร\.|ทพ\.|พญ\.|นพ\.|พ\.ต\.|ด\.ต\.|ร\.ต\.|ร\.อ\.|ว่าที่ร้อยตรี|ม\.ล\.|ม\.ร\.ว\.)(?:\s+|$)/i;
+    const personHonorificInTextRegex = /(?:^|\s+)(?:นาย|นาง|น\.ส\.|นางสาว|คุณ|ช่าง|อ\.|ดร\.|ทพ\.|พญ\.|นพ\.|พ\.ต\.|ด\.ต\.|ร\.ต\.|ร\.อ\.|ว่าที่ร้อยตรี|ม\.ล\.|ม\.ร\.ว\.|Mr\.|Mrs\.|Ms\.|Miss|Dr\.|Khun)(?:\s+|$)/i;
     const storePrefixInTextRegex = /(?:^|\s+)(?:ร้าน|บจก\.|บริษัท|หจก\.|ห้างหุ้นส่วนจำกัด|คลินิก|อู่|ฟาร์ม|ศูนย์|สำนักงาน|เพจ|กลุ่ม|สตูดิโอ|บมจ\.)(?:\s+|$)/i;
 
     const splitCompoundName = (text) => {
@@ -252,8 +254,16 @@ export const parseCustomerAddress = (rawInput) => {
 
         if (addrMatch) {
             const splitIdx = addrMatch.index;
-            const beforeAddr = line.substring(0, splitIdx).trim();
-            const fromAddr = line.substring(splitIdx).trim();
+            let beforeAddr = line.substring(0, splitIdx).trim();
+            let fromAddr = line.substring(splitIdx).trim();
+
+            // If beforeAddr ends with a trailing house number (e.g. "Mr.Kyaw Thu Zin 466" before "ถนน ..."),
+            // move that house number into fromAddr so the customer name stays clean.
+            const trailingHouseNumMatch = beforeAddr.match(/^([^\d]+?)\s+(\d+(?:\/\d+)?)$/);
+            if (trailingHouseNumMatch && trailingHouseNumMatch[1].trim().length >= 2) {
+                beforeAddr = trailingHouseNumMatch[1].trim();
+                fromAddr = `${trailingHouseNumMatch[2]} ${fromAddr}`.trim();
+            }
 
             if (beforeAddr) {
                 const compound = splitCompoundName(beforeAddr);
