@@ -298,11 +298,6 @@ export const usePosActions = ({
         );
 
         const preCustUid = activeTab.customer?.uid || activeTab.customer?.id || '';
-        const preResolvedAddress = activeTab.customer
-            ? (typeof activeTab.customer.address === 'object'
-                ? (activeTab.customer.address?.fullAddress || activeTab.customer.legacyAddress || '')
-                : (activeTab.customer.address || activeTab.customer.legacyAddress || ''))
-            : '';
         const rawTaxIdVal = activeTab.customer?.taxId || activeTab.customer?.taxInvoice?.taxId || '';
         const cleanTaxId = (typeof rawTaxIdVal === 'object' ? (rawTaxIdVal.taxId || rawTaxIdVal.number || '') : String(rawTaxIdVal || '')).replace(/\D/g, '');
 
@@ -316,12 +311,6 @@ export const usePosActions = ({
             return;
         }
         if (isPhoneMissing && status !== 'Draft') { toast.error('กรุณาระบุเบอร์โทรศัพท์ลูกค้า'); return; }
-        if (status !== 'Draft' && activeTab.receiptFormat === 'full' && activeTab.vatType !== 'exempt') {
-            if (cleanTaxId.length !== 13 || !String(preResolvedAddress || '').trim()) {
-                toast.error('ใบกำกับภาษีเต็มรูป กรุณาระบุเลขผู้เสียภาษี 13 หลักและที่อยู่ลูกค้าให้ครบถ้วน');
-                return;
-            }
-        }
         if (status === 'Paid' && activeTab.paymentMethod === 'Cash' && sanitizeNum(activeTab.cashReceived) < remainingToPay) { toast.error('รับเงินมาไม่ครบ'); return; }
         if (netTotal < 0) { toast.error('ยอดสุทธิติดลบ'); return; }
         
