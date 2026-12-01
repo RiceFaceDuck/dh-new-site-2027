@@ -1,3 +1,4 @@
+/* global __APP_BUILD_ID__ */
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { QueryClient } from '@tanstack/react-query'
@@ -10,6 +11,22 @@ import './index.css'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { registerSW } from 'virtual:pwa-register'
 
+const APP_BUILD_ID = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : 'dev';
+
+// Detect hard/normal browser refresh (F5 / Reload button)
+const isPageReload = (() => {
+  if (typeof window === 'undefined' || typeof performance === 'undefined') return false;
+  try {
+    const navEntries = performance.getEntriesByType?.('navigation');
+    if (Array.isArray(navEntries) && navEntries.length > 0) {
+      return navEntries[0].type === 'reload';
+    }
+    return performance.navigation?.type === 1;
+  } catch {
+    return false;
+  }
+})();
+
 // 🔄 Auto-Refresh PWA when a new version is deployed (0 Firestore Reads — checks sw.js on Hosting)
 if (typeof window !== 'undefined' && import.meta.env.PROD) {
   let swRegistration = null;
@@ -20,6 +37,8 @@ if (typeof window !== 'undefined' && import.meta.env.PROD) {
     onRegisteredSW(_swUrl, registration) {
       swRegistration = registration || null;
       if (!swRegistration) return;
+      // Check immediately on page load / F5 reload
+      swRegistration.update().catch(() => {});
       // Check for new version every 5 minutes
       setInterval(() => {
         swRegistration?.update().catch(() => {});
@@ -69,7 +88,15 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <PersistQueryClientProvider 
       client={queryClient}
-      persistOptions={{ persister: indexedDBPersister }}
+      persistOptions={{
+        persister: indexedDBPersister,
+        buster: APP_BUILD_ID,
+      }}
+      onSuccess={() => {
+        if (isPageReload) {
+          queryClient.invalidateQueries({ refetchType: 'active' });
+        }
+      }}
     >
       <ErrorBoundary>
         <App />

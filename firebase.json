@@ -43,7 +43,13 @@
           ]
         },
         {
-          "source": "**/*.@(js|css|png|jpg|jpeg|gif|webp|svg|woff|woff2|ttf|otf)",
+          "source": "**/@(sw.js|registerSW.js|manifest.webmanifest|workbox-*.js)",
+          "headers": [
+            { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+          ]
+        },
+        {
+          "source": "assets/**/*.@(js|css|png|jpg|jpeg|gif|webp|svg|woff|woff2|ttf|otf)",
           "headers": [
             { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
           ]
@@ -83,7 +89,13 @@
           ]
         },
         {
-          "source": "**/*.@(js|css|png|jpg|jpeg|gif|webp|svg|woff|woff2|ttf|otf)",
+          "source": "**/@(sw.js|registerSW.js|manifest.webmanifest|workbox-*.js)",
+          "headers": [
+            { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+          ]
+        },
+        {
+          "source": "assets/**/*.@(js|css|png|jpg|jpeg|gif|webp|svg|woff|woff2|ttf|otf)",
           "headers": [
             { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
           ]
@@ -123,7 +135,13 @@
           ]
         },
         {
-          "source": "**/*.@(js|css|png|jpg|jpeg|gif|webp|svg|woff|woff2|ttf|otf)",
+          "source": "**/@(sw.js|registerSW.js|manifest.webmanifest|workbox-*.js)",
+          "headers": [
+            { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+          ]
+        },
+        {
+          "source": "assets/**/*.@(js|css|png|jpg|jpeg|gif|webp|svg|woff|woff2|ttf|otf)",
           "headers": [
             { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
           ]

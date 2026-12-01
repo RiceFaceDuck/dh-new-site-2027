@@ -7,6 +7,9 @@ import { visualizer } from 'rollup-plugin-visualizer';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(({ mode }) => ({
+  define: {
+    __APP_BUILD_ID__: JSON.stringify(Date.now().toString())
+  },
   server: {
     port: 3168,
     strictPort: true
