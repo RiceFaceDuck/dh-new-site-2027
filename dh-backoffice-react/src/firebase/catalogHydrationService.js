@@ -26,7 +26,8 @@ export const normalizeProduct = (p) => {
 
   const wholesale = Number(p.Price !== undefined ? p.Price : (p.wholesalePrice !== undefined ? p.wholesalePrice : (p.retailPrice || 0))) || 0;
   const retail = Number(p.retailPrice !== undefined ? p.retailPrice : (p.Price || wholesale || 0)) || 0;
-  const stock = Number(p.stockQuantity !== undefined ? p.stockQuantity : (p.stock !== undefined ? p.stock : 0)) || 0;
+  const rawStock = p.stockQuantity ?? p.stock ?? p.availableStock ?? p.quantity ?? 0;
+  const stock = Number(rawStock) || 0;
   const image = p.image || p.imageUrl || (Array.isArray(p.images) && p.images[0]) || null;
   const barcode = p.barcode ? String(p.barcode).trim() : sku;
 

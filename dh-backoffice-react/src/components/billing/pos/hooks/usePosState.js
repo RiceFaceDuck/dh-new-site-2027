@@ -284,9 +284,12 @@ export default function usePosState(products, customers, initialDraft, onDraftHa
                     const resolvedPrice = Math.max(0, Number(item.price ?? item.priceAtPurchase ?? item.retailPrice ?? 0));
                     const baseWholesale = Number(item.baseWholesale ?? matchedProd?.Price ?? matchedProd?.retailPrice ?? resolvedPrice);
                     const baseRetail = Number(item.baseRetail ?? matchedProd?.retailPrice ?? matchedProd?.Price ?? resolvedPrice);
-                    const resolvedStock = item.stock !== undefined && item.stock !== null
-                        ? Number(item.stock)
-                        : Number(matchedProd?.stockQuantity ?? 0);
+                    const liveStock = matchedProd
+                        ? Number(matchedProd.stockQuantity ?? matchedProd.stock ?? matchedProd.availableStock ?? 0)
+                        : null;
+                    const resolvedStock = liveStock !== null
+                        ? liveStock
+                        : Number(item.stock ?? 0);
                     return {
                         ...item,
                         sku: itemSku,

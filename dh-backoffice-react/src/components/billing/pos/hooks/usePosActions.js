@@ -40,7 +40,8 @@ export const usePosActions = ({
         else {
             const baseWholesale = product.Price || product.retailPrice || 0; const baseRetail = product.retailPrice || product.Price || 0;
             const targetPrice = activeTab.priceMode === 'wholesale' ? baseWholesale : baseRetail;
-            updateActiveTab({ items: [{ sku: product.sku, name: product.name, type: product.type || '', category: product.category || '', baseWholesale, baseRetail, price: targetPrice, qty: 1, discount: 0, stock: product.stockQuantity, note: '', noteColor: 'slate' }, ...activeTab.items] });
+            const resolvedStock = Number(product.stockQuantity ?? product.stock ?? product.availableStock ?? product.quantity ?? 0);
+            updateActiveTab({ items: [{ sku: product.sku, name: product.name, type: product.type || '', category: product.category || '', baseWholesale, baseRetail, price: targetPrice, qty: 1, discount: 0, stock: resolvedStock, note: '', noteColor: 'slate' }, ...activeTab.items] });
         }
         setSearchQuery(''); setShowDropdown(false);
         setTimeout(() => searchRef.current?.querySelector('input')?.focus(), 10);

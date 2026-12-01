@@ -336,9 +336,21 @@ export const parseCustomerAddress = (rawInput) => {
             const potentialName = addressLines.shift();
             finalAccountName = potentialName;
             finalContactName = potentialName;
+        } else if (addressLines.length > 0) {
+            // Try extracting leading name before house number on single-line input (e.g. "Mr.Kyaw Thu Zin 466/227 ...")
+            const leadingNameMatch = addressLines[0].match(/^([^\d]{2,}?)\s+(\d+(?:\/\d+)?\b.*)$/);
+            if (leadingNameMatch && !addressPrefixRegex.test(leadingNameMatch[1].trim())) {
+                finalAccountName = leadingNameMatch[1].trim();
+                finalContactName = finalAccountName;
+                addressLines[0] = leadingNameMatch[2].trim();
+            } else {
+                // Never fabricate placeholder text 'ลูกค้าใหม่' — leave empty so user/UI prompts cleanly
+                finalAccountName = '';
+                finalContactName = '';
+            }
         } else {
-            finalAccountName = 'ลูกค้าใหม่';
-            finalContactName = 'ลูกค้าใหม่';
+            finalAccountName = '';
+            finalContactName = '';
         }
     }
 

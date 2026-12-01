@@ -123,6 +123,24 @@ export default function OrderDetailModal(props) {
     const isOnAccount = !isCancelled && !isPaid && (orderStat === 'on_account' || paymentStat === 'on_account');
     const isAwaitingSlip = isWebOrder && !isPaid && !isCancelled && !isOnAccount && (hasSlip || paymentStat === 'pending_verification' || orderStat === 'pending_payment_verification');
     const isDraft = !isCancelled && !isPaid && !isOnAccount && !isAwaitingSlip && (orderStat === 'draft' || paymentStat === 'draft' || selectedOrder.isDraft === true || (!isWebOrder && String(selectedOrder.orderId || '').startsWith('DH-TEMP-')));
+    const hasVatOrTaxInvoice = Boolean(
+        selectedOrder.hasPendingTax ||
+        selectedOrder.taxInvoiceStatus === 'pending' ||
+        selectedOrder.taxInvoiceStatus === 'issued' ||
+        selectedOrder.taxInvoiceStatus === 'need_customer_info' ||
+        selectedOrder.taxInvoiceNeedInfo ||
+        selectedOrder.taxInvoiceRequested ||
+        selectedOrder.requestTaxInvoice ||
+        selectedOrder.isTaxRequested ||
+        selectedOrder.customer?.isTaxRequested ||
+        selectedOrder.taxInvoiceUrl ||
+        selectedOrder.taxInvoice ||
+        selectedOrder.taxData ||
+        selectedOrder.vatType === 'include' ||
+        selectedOrder.vatType === 'exclude' ||
+        Number(selectedOrder.vatAmount || selectedOrder.totals?.vatAmount || 0) > 0
+    );
+    const modalTaxStatus = selectedOrder.taxInvoiceStatus || (selectedOrder.taxInvoiceUrl ? 'issued' : (hasVatOrTaxInvoice ? 'pending' : null));
 
     return (
         <div 
@@ -158,6 +176,20 @@ export default function OrderDetailModal(props) {
                                                 {Boolean(selectedOrder.isWebOrder || selectedOrder.channel === 'storefront' || selectedOrder.source === 'storefront') && (
                                                     <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-xs bg-cyan-600 text-white font-black text-[9.5px] tracking-wide shadow-xs border border-cyan-700 shrink-0" title="ออเดอร์สั่งซื้อผ่านระบบหน้าเว็บไซต์">
                                                         <Globe size={10} strokeWidth={2.5}/> หน้าเว็บ
+                                                    </span>
+                                                )}
+                                                {hasVatOrTaxInvoice && (
+                                                    <span
+                                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xs font-black text-[10px] tracking-wide border shrink-0 ${
+                                                            (modalTaxStatus === 'need_customer_info' || selectedOrder.taxInvoiceNeedInfo)
+                                                                ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                                                : modalTaxStatus === 'issued'
+                                                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                                                    : 'bg-teal-100 text-teal-800 border-teal-300'
+                                                        }`}
+                                                        title="บิลนี้มีการออกใบกำกับภาษี"
+                                                    >
+                                                        🧾 {modalTaxStatus === 'issued' ? 'ออกใบกำกับภาษีแล้ว' : (modalTaxStatus === 'need_customer_info' || selectedOrder.taxInvoiceNeedInfo ? 'รอข้อมูลใบกำกับภาษี' : 'ออกใบกำกับภาษี')}
                                                     </span>
                                                 )}
                                                 <button onClick={(e) => handleCopyId(e, selectedOrder.orderId)} className="text-[10px] text-blue-500 hover:text-blue-600 font-bold flex items-center gap-0.5">

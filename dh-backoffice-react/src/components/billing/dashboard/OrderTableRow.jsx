@@ -68,15 +68,25 @@ const OrderTableRow = React.memo(function OrderTableRow({ order, setSelectedOrde
     const isAwaitingSlip = isWebOrder && !isPaid && !isCancelled && !isOnAccount && (hasSlip || payStatLower === 'pending_verification' || statLower === 'pending_payment_verification');
     const isDraft = !isCancelled && !isPaid && !isOnAccount && !isAwaitingSlip && (statLower === 'draft' || payStatLower === 'draft' || order.isDraft === true || (!isWebOrder && String(order.orderId || '').startsWith('DH-TEMP-')));
 
-    // Check actual tax invoice request/issuance status (do NOT mislabel normal POS VAT bills as pending tax invoice)
-    const hasExplicitPendingTax = Boolean(
+    // Check tax invoice / VAT status across both POS and Web orders
+    const hasVatOrTaxInvoice = Boolean(
         order.hasPendingTax ||
         order.taxInvoiceStatus === 'pending' ||
+        order.taxInvoiceStatus === 'issued' ||
+        order.taxInvoiceStatus === 'need_customer_info' ||
+        order.taxInvoiceNeedInfo ||
         order.taxInvoiceRequested ||
         order.requestTaxInvoice ||
-        (isWebOrder && (order.taxInvoice || order.taxData) && order.taxInvoiceStatus !== 'issued' && !order.taxInvoiceUrl)
+        order.isTaxRequested ||
+        order.customer?.isTaxRequested ||
+        order.taxInvoiceUrl ||
+        order.taxInvoice ||
+        order.taxData ||
+        order.vatType === 'include' ||
+        order.vatType === 'exclude' ||
+        Number(order.vatAmount || order.totals?.vatAmount || 0) > 0
     );
-    const taxStatus = order.taxInvoiceStatus || (order.taxInvoiceUrl ? 'issued' : (hasExplicitPendingTax ? 'pending' : null));
+    const taxStatus = order.taxInvoiceStatus || (order.taxInvoiceUrl ? 'issued' : (hasVatOrTaxInvoice ? 'pending' : null));
 
     const hasTracking = Boolean(order.trackingNumber || order.trackingNo || order.shippingTracking);
     const isShipped = statLower === 'shipped' || statLower === 'completed' || hasTracking;
@@ -95,6 +105,20 @@ const OrderTableRow = React.memo(function OrderTableRow({ order, setSelectedOrde
                     {isWebOrder && (
                         <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-xs bg-cyan-600 text-white font-black text-[9.5px] tracking-wide shadow-xs border border-cyan-700 shrink-0" title="ออเดอร์สั่งซื้อผ่านระบบหน้าเว็บไซต์">
                             <Globe size={10} strokeWidth={2.5}/> หน้าเว็บ
+                        </span>
+                    )}
+                    {hasVatOrTaxInvoice && (
+                        <span
+                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-xs font-black text-[9.5px] tracking-wide border shrink-0 ${
+                                (taxStatus === 'need_customer_info' || order.taxInvoiceNeedInfo)
+                                    ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                    : taxStatus === 'issued'
+                                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                        : 'bg-teal-100 text-teal-800 border-teal-300'
+                            }`}
+                            title={taxStatus === 'issued' ? 'ออกใบกำกับภาษีแล้ว' : 'บิลนี้มีการออกใบกำกับภาษี'}
+                        >
+                            🧾 ใบกำกับภาษี
                         </span>
                     )}
                 </div>

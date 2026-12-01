@@ -28,7 +28,7 @@ export default function CartTableRow({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [isActive, setActionBoxItem]);
 
-    const isOutOfStock = !isFreebie && item.stock < item.qty;
+    const isOutOfStock = !isFreebie && item.stock !== undefined && item.stock !== null && Number(item.stock) < Number(item.qty || 1);
     
     // Zebra striping + Freebie styling
     let rowBg = index % 2 === 0 ? 'bg-white' : 'bg-slate-50/60';

@@ -1,11 +1,51 @@
-import React, { useState, useEffect } from 'react';
-import { Search, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Search, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import { TableVirtuoso } from 'react-virtuoso';
 import OrderTableRow from './OrderTableRow';
+
+const getOrderTimestamp = (order) => {
+    const src = order?.createdAt || order?.updatedAt || order?.date;
+    if (!src) return 0;
+    if (typeof src.toDate === 'function') return src.toDate().getTime();
+    if (typeof src.seconds === 'number') return src.seconds * 1000;
+    const ms = new Date(src).getTime();
+    return Number.isNaN(ms) ? 0 : ms;
+};
 
 export default function OrderListTable({ orders, rawOrdersCount, loading, isSearching, limitAmount, setLimitAmount, setSelectedOrder }) {
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(21);
+    const [sortConfig, setSortConfig] = useState({ key: 'createdAt', dir: 'desc' });
+
+    const handleToggleSort = (key) => {
+        setSortConfig(prev => (
+            prev.key === key
+                ? { key, dir: prev.dir === 'desc' ? 'asc' : 'desc' }
+                : { key, dir: 'desc' }
+        ));
+        setCurrentPage(1);
+    };
+
+    const sortedOrders = useMemo(() => {
+        if (!Array.isArray(orders) || orders.length <= 1) return orders || [];
+        const mult = sortConfig.dir === 'asc' ? 1 : -1;
+        return [...orders].sort((a, b) => {
+            if (sortConfig.key === 'orderId') {
+                const idA = String(a?.orderId || a?.id || '');
+                const idB = String(b?.orderId || b?.id || '');
+                return idA.localeCompare(idB, undefined, { numeric: true, sensitivity: 'base' }) * mult;
+            }
+            const tA = getOrderTimestamp(a);
+            const tB = getOrderTimestamp(b);
+            if (tA !== tB) return (tA - tB) * mult;
+            return String(a?.orderId || '').localeCompare(String(b?.orderId || ''), undefined, { numeric: true }) * mult;
+        });
+    }, [orders, sortConfig]);
+
+    const renderSortIcon = (key) => {
+        if (sortConfig.key !== key) return <ArrowUpDown size={11} className="opacity-50" />;
+        return sortConfig.dir === 'asc' ? <ArrowUp size={11} className="text-amber-300" /> : <ArrowDown size={11} className="text-amber-300" />;
+    };
 
     // 🚀 Performance Optimization: Memoize Table Components to prevent full unmount on re-render
     const virtuosoComponents = React.useMemo(() => ({
@@ -54,15 +94,15 @@ export default function OrderListTable({ orders, rawOrdersCount, loading, isSear
         setCurrentPage(1);
     }, [isSearching]);
 
-    const totalItems = orders.length;
+    const totalItems = sortedOrders.length;
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
     const validPage = Math.min(Math.max(1, currentPage), totalPages);
-    const effectiveRawCount = typeof rawOrdersCount === 'number' ? rawOrdersCount : orders.length;
+    const effectiveRawCount = typeof rawOrdersCount === 'number' ? rawOrdersCount : sortedOrders.length;
     const hasMoreFromServer = !isSearching && effectiveRawCount >= limitAmount && typeof setLimitAmount === 'function';
 
     const startIndex = (validPage - 1) * pageSize;
     const endIndex = Math.min(startIndex + pageSize, totalItems);
-    const paginatedOrders = orders.slice(startIndex, endIndex);
+    const paginatedOrders = sortedOrders.slice(startIndex, endIndex);
 
     const handleNextPage = () => {
         if (validPage < totalPages) {
@@ -114,7 +154,29 @@ export default function OrderListTable({ orders, rawOrdersCount, loading, isSear
                         components={virtuosoComponents}
                         fixedHeaderContent={() => (
                             <tr className="border-b-4 border-(--dh-accent) text-(--dh-bg-base)">
-                                <th className="py-3 px-6 text-[12px] font-black uppercase tracking-wider w-[18%]">เลขที่บิล / วันที่</th>
+                                <th className="py-3 px-6 text-[12px] font-black uppercase tracking-wider w-[18%]">
+                                    <div className="inline-flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleToggleSort('orderId')}
+                                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xs transition-colors hover:bg-white/15 cursor-pointer ${sortConfig.key === 'orderId' ? 'bg-white/15 text-amber-200' : ''}`}
+                                            title="คลิกเพื่อจัดเรียงตามเลขที่บิล"
+                                        >
+                                            <span>เลขที่บิล</span>
+                                            {renderSortIcon('orderId')}
+                                        </button>
+                                        <span className="opacity-40">/</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleToggleSort('createdAt')}
+                                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xs transition-colors hover:bg-white/15 cursor-pointer ${sortConfig.key === 'createdAt' ? 'bg-white/15 text-amber-200' : ''}`}
+                                            title="คลิกเพื่อจัดเรียงตามวันที่"
+                                        >
+                                            <span>วันที่</span>
+                                            {renderSortIcon('createdAt')}
+                                        </button>
+                                    </div>
+                                </th>
                                 <th className="py-3 px-4 text-[12px] font-black uppercase tracking-wider text-center w-[12%]">สถานะ</th>
                                 <th className="py-3 px-4 text-[12px] font-black uppercase tracking-wider w-[20%]">ชื่อร้าน / ลูกค้า</th>
                                 <th className="py-3 px-4 text-[12px] font-black uppercase tracking-wider w-[13%]">เจ้าหน้าที่</th>
