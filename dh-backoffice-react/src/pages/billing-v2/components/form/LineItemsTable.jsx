@@ -51,15 +51,15 @@ function getRankedProductMatches(products = [], rawQuery = '') {
     if (!tokens.every((t) => haystack.includes(t))) continue;
 
     let score = 0;
-    if (sku === q || barcode === q) score += 1000;
-    else if (sku.startsWith(q)) score += 500;
-    else if (sku.includes(q)) score += 260;
+    if (sku === q || barcode === q) score += 2000;
+    else if (sku.startsWith(q)) score += 600;
+    else if (sku.includes(q)) score += 300;
 
-    if (name.startsWith(q)) score += 220;
-    else if (name.includes(q)) score += 120;
+    if (name.startsWith(q)) score += 180;
+    else if (name.includes(q)) score += 80;
 
     const stk = resolveStockNum(p);
-    if (stk > 0) score += 80;
+    if (stk > 0) score += 250;
 
     scored.push({ product: p, score, stock: stk, sku });
   }

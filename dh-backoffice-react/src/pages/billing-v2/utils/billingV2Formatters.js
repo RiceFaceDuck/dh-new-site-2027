@@ -170,6 +170,7 @@ export async function snipA5ElementToClipboard(element, filename = 'DH-Receipt.p
     pixelRatio: 2,
     backgroundColor: '#ffffff',
     cacheBust: true,
+    fontEmbedCSS: '',
     style: {
       transform: 'none',
       margin: '0'

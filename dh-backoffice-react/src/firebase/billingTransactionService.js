@@ -487,6 +487,7 @@ export const billingTransactionService = {
           ));
 
           const isPaidOrApproved = (statusLower === 'paid' || statusLower === 'approved');
+          const isOfficialOrder = isPaidOrApproved || isOnAccount;
           const shouldDeductWalletNow = isPaidOrApproved && walletToUse > 0 && !alreadyWalletDeducted;
           const isWalletDeducted = alreadyWalletDeducted || shouldDeductWalletNow;
           const validCustomerUid = (customerUid && customerUid !== 'WALK-IN') ? customerUid : null;
@@ -514,7 +515,7 @@ export const billingTransactionService = {
               : (dataToSave.fulfillmentStatus || 'pending_payment_verification'),
             earnedPoints: isPaidOrApproved ? earnedPoints : 0, 
             walletUsedAmount: walletToUse, 
-            isStockDeducted: isOfficialOrder || alreadyStockDeducted, 
+            isStockDeducted: (isOfficialOrder && !skipStockDeduction) || alreadyStockDeducted, 
             isPromoQuotaDeducted: isOfficialOrder || alreadyQuotaDeducted,
             isWalletDeducted: isWalletDeducted,
             updatedAt: serverTimestamp(), 

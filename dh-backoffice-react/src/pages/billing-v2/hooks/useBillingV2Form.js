@@ -214,10 +214,12 @@ function hydrateDraftFromOrder(order, customersList, fallbackStaffNickname) {
     bankAccount,
     transactionRef: order.transactionRef || order.trackingNumber || '',
     cashReceived: order.cashReceived != null ? String(order.cashReceived) : '',
-    slipImage: order.slipImage || order.slipUrl || null,
-    slipUrl: order.slipUrl || order.slipImage || null,
+    slipImage: order.paymentSlipUrl || order.slipImage || order.slipUrl || order.paymentProofUrl || null,
+    slipUrl: order.paymentSlipUrl || order.slipUrl || order.slipImage || order.paymentProofUrl || null,
     slipStoragePath: order.slipStoragePath || null,
-    slipVerificationStatus: order.slipVerificationStatus || (order.slipUrl || order.slipImage ? 'unverified' : 'none'),
+    slipVerificationStatus:
+      order.slipVerificationStatus ||
+      (order.paymentSlipUrl || order.slipUrl || order.slipImage || order.paymentProofUrl ? 'unverified' : 'none'),
     ocrResult: order.ocrResult || null,
     billNote: String(order.billNote || order.notes || '').replace(/\n?\[บันทึกโดยระบบอัตโนมัติ\]/g, '').trim(),
     receiptFormat: order.receiptFormat || 'short',
@@ -832,6 +834,7 @@ export function useBillingV2Form({
           transactionRef: draft.transactionRef || '',
           slipUrl: isTransfer ? draft.slipUrl || draft.slipImage || null : null,
           slipImage: isTransfer ? draft.slipImage || draft.slipUrl || null : null,
+          paymentSlipUrl: isTransfer ? draft.slipUrl || draft.slipImage || null : null,
           slipStoragePath: isTransfer ? draft.slipStoragePath || null : null,
           slipVerificationStatus: isTransfer ? draft.slipVerificationStatus || 'none' : 'none',
           ocrResult: isTransfer ? draft.ocrResult || null : null,

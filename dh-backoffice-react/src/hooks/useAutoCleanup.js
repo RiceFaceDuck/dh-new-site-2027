@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { collection, query, where, getDocs, Timestamp, limit } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { onAuthStateChanged } from 'firebase/auth';
+import { db, auth } from '../firebase/config';
 import { billingStatusTransaction } from '../firebase/billingStatusTransaction';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 
@@ -69,9 +70,12 @@ export const useAutoCleanup = () => {
       }
     };
 
-    if (!hasRun.current) {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      if (!currentUser || hasRun.current) return;
       hasRun.current = true;
       runCleanup();
-    }
+    });
+
+    return () => unsubscribe();
   }, []);
 };
