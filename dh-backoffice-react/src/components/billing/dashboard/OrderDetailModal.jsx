@@ -207,17 +207,17 @@ export default function OrderDetailModal(props) {
                                         ) : isAwaitingSlip ? (
                                             <span className="px-2 py-0.5 rounded-sm bg-blue-500/10 text-blue-600 border border-blue-500/20 text-[10px] font-black flex items-center gap-1"><Clock size={10}/> รอตรวจสอบสลิป ⌛</span>
                                         ) : isOnAccount ? (
-                                            <span className="px-2 py-0.5 rounded-sm bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 text-[10px] font-black flex items-center gap-1"><Clock size={10}/> เครดิต (รอชำระ) • 📦✓</span>
+                                            <span className="px-2 py-0.5 rounded-sm bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 text-[10px] font-black flex items-center gap-1"><Clock size={10}/> ลูกค้าเครดิต (ยังไม่โอน)</span>
                                         ) : isDraft ? (
                                             <span className="px-2 py-0.5 rounded-sm bg-orange-500/10 text-orange-500 dark:text-orange-400 border border-orange-500/20 text-[10px] font-black flex items-center gap-1"><Clock size={10}/> ฉบับร่าง (Draft)</span>
                                         ) : isShipped ? (
                                             <span className="px-2 py-0.5 rounded-sm bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 text-[10px] font-black">ส่งแล้ว 🚚</span>
                                         ) : orderStat === 'approved' ? (
-                                            <span className="px-2 py-0.5 rounded-sm bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 text-[10px] font-black">print แล้ว 🖨️ • 📦✓</span>
+                                            <span className="px-2 py-0.5 rounded-sm bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 text-[10px] font-black">print แล้ว 🖨️</span>
                                         ) : isPaid ? (
-                                            <span className="px-2 py-0.5 rounded-sm bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 text-[10px] font-black">โอนแล้ว ✅ • 📦✓</span>
+                                            <span className="px-2 py-0.5 rounded-sm bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 text-[10px] font-black">{String(selectedOrder.paymentMethod || '').toLowerCase() === 'cash' ? 'เงินสด ✅' : 'โอนแล้ว ✅'}</span>
                                         ) : (
-                                            <span className="px-2 py-0.5 rounded-sm bg-amber-500/10 text-amber-700 border border-amber-500/20 text-[10px] font-black flex items-center gap-1"><Clock size={10}/> รอดำเนินการ</span>
+                                            <span className="px-2 py-0.5 rounded-sm bg-amber-500/10 text-amber-700 border border-amber-500/20 text-[10px] font-black flex items-center gap-1"><Clock size={10}/> ยังไม่โอน</span>
                                         )}
                                     </div>
                                     <div className="flex justify-between items-center text-xs border-t border-(--dh-border) pt-1.5 text-(--dh-text-muted)">

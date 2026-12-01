@@ -1,5 +1,27 @@
-import { Landmark, Banknote, CreditCard, ScanLine, AlertCircle, UploadCloud, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Landmark, Banknote, ScanLine, AlertCircle, UploadCloud, Trash2, Plus, Check, X } from 'lucide-react';
 import { getRenderableImageUrl, handleImageError } from 'dh-shared';
+
+const CUSTOM_BANKS_KEY = 'dh_custom_bank_accounts_v1';
+const DEFAULT_BANKS = [
+    { value: 'UNPAID', label: 'ยังไม่โอน (default)' },
+    { value: 'CREDIT_UNPAID', label: 'ลูกค้าเครดิต ยังไม่โอน' },
+    { value: 'BAY', label: 'เข้าบัญชี: กรุงศรี' },
+    { value: 'KBANK', label: 'เข้าบัญชี: กสิกรไทย' },
+    { value: 'SCB', label: 'เข้าบัญชี: ไทยพาณิชย์' },
+    { value: 'BBL', label: 'เข้าบัญชี: กรุงเทพ' },
+    { value: 'KTB', label: 'เข้าบัญชี: กรุงไทย' }
+];
+
+const loadCustomBanks = () => {
+    try {
+        const raw = localStorage.getItem(CUSTOM_BANKS_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+};
 
 export default function PaymentMethods({
     activeTab, updateActiveTab,
@@ -12,12 +34,40 @@ export default function PaymentMethods({
     setPreviewSlip, isUploadingSlip
 }) {
     const inputClass = "w-full bg-white border border-slate-300 rounded-md px-3 text-xs font-semibold text-slate-800 outline-hidden focus:border-[#2A305A] focus:ring-2 focus:ring-[#2A305A]/10 transition-all shadow-2xs";
+    const [customBanks, setCustomBanks] = useState(loadCustomBanks);
+    const [isAddingBank, setIsAddingBank] = useState(false);
+    const [newBankName, setNewBankName] = useState('');
+
+    const allBanks = [
+        ...DEFAULT_BANKS,
+        ...customBanks.map(b => ({ value: b, label: `เข้าบัญชี: ${b}` }))
+    ];
+    const currentBankVal = activeTab.bankAccount || 'UNPAID';
+    const hasCurrentInList = allBanks.some(b => b.value === currentBankVal);
+    const displayBanks = hasCurrentInList
+        ? allBanks
+        : [...allBanks, { value: currentBankVal, label: `เข้าบัญชี: ${currentBankVal}` }];
+
+    const handleAddCustomBank = () => {
+        const trimmed = newBankName.trim();
+        if (!trimmed) return;
+        const exists = allBanks.some(b => b.value.toLowerCase() === trimmed.toLowerCase() || b.label.toLowerCase() === trimmed.toLowerCase());
+        if (!exists) {
+            const next = [...customBanks, trimmed];
+            setCustomBanks(next);
+            try { localStorage.setItem(CUSTOM_BANKS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+        }
+        updateActiveTab({ bankAccount: trimmed });
+        setNewBankName('');
+        setIsAddingBank(false);
+    };
 
     return (
         <div className="mb-4 flex-1">
             {/* แท็บเลือกวิธีจ่าย */}
             <div className="flex gap-1.5 mb-4 bg-slate-100 p-1.5 rounded-lg border border-slate-200 shadow-2xs">
                 <button 
+                    type="button"
                     onClick={() => updateActiveTab({ paymentMethod: 'Transfer' })} 
                     className={`flex-1 py-2 text-xs font-extrabold rounded-md transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                         String(activeTab.paymentMethod || '').toLowerCase() === 'transfer' 
@@ -25,9 +75,10 @@ export default function PaymentMethods({
                             : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
                     }`}
                 >
-                    <Landmark size={14}/> โอนเงิน
+                    <Landmark size={14}/> โอนเงิน / สถานะบิล
                 </button>
                 <button 
+                    type="button"
                     onClick={() => updateActiveTab({ paymentMethod: 'Cash' })} 
                     className={`flex-1 py-2 text-xs font-extrabold rounded-md transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                         String(activeTab.paymentMethod || '').toLowerCase() === 'cash' 
@@ -36,13 +87,6 @@ export default function PaymentMethods({
                     }`}
                 >
                     <Banknote size={14}/> เงินสด
-                </button>
-                <button 
-                    disabled 
-                    title="หากต้องการเปิดบิลเครดิต ให้กดปุ่ม 'เครดิต (On Acc)' ด้านล่าง"
-                    className="flex-1 py-2 text-xs font-extrabold rounded-md text-slate-400 flex items-center justify-center gap-1.5 opacity-40 cursor-not-allowed"
-                >
-                    <CreditCard size={14}/> เครดิต
                 </button>
             </div>
             
@@ -82,19 +126,68 @@ export default function PaymentMethods({
                 {String(activeTab.paymentMethod || '').toLowerCase() === 'transfer' && (
                     <div className="flex justify-between items-stretch animate-in fade-in duration-200 h-full gap-3">
                         <div className="flex-1 flex flex-col gap-2.5">
-                            <div className="relative h-8 group flex items-center">
-                                <select 
-                                    value={activeTab.bankAccount || 'BAY'} 
-                                    onChange={(e) => updateActiveTab({ bankAccount: e.target.value })} 
-                                    className={`${inputClass} h-full cursor-pointer pl-8 pr-2 text-xs`}
-                                >
-                                    <option value="BAY">เข้าบัญชี: กรุงศรี (default)</option>
-                                    <option value="KBANK">เข้าบัญชี: กสิกรไทย</option>
-                                    <option value="SCB">เข้าบัญชี: ไทยพาณิชย์</option>
-                                    <option value="BBL">เข้าบัญชี: กรุงเทพ</option>
-                                    <option value="KTB">เข้าบัญชี: กรุงไทย</option>
-                                </select>
-                                <Landmark size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" />
+                            <div className="flex items-center gap-1.5">
+                                {isAddingBank ? (
+                                    <div className="flex items-center gap-1 flex-1 h-8">
+                                        <input
+                                            type="text"
+                                            autoFocus
+                                            placeholder="ชื่อธนาคาร / บัญชีใหม่..."
+                                            value={newBankName}
+                                            onChange={(e) => setNewBankName(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') { e.preventDefault(); handleAddCustomBank(); }
+                                                if (e.key === 'Escape') { setIsAddingBank(false); setNewBankName(''); }
+                                            }}
+                                            className={`${inputClass} h-full flex-1`}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={handleAddCustomBank}
+                                            className="h-8 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-bold flex items-center cursor-pointer shrink-0"
+                                            title="บันทึกธนาคารใหม่"
+                                        >
+                                            <Check size={14} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => { setIsAddingBank(false); setNewBankName(''); }}
+                                            className="h-8 px-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-md text-xs font-bold flex items-center cursor-pointer shrink-0"
+                                            title="ยกเลิก"
+                                        >
+                                            <X size={14} />
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div className="relative h-8 group flex items-center flex-1">
+                                            <select 
+                                                value={currentBankVal} 
+                                                onChange={(e) => updateActiveTab({ bankAccount: e.target.value })} 
+                                                className={`${inputClass} h-full cursor-pointer pl-8 pr-2 text-xs ${
+                                                    currentBankVal === 'UNPAID'
+                                                        ? 'border-amber-400 bg-amber-50/50 text-amber-900'
+                                                        : currentBankVal === 'CREDIT_UNPAID'
+                                                            ? 'border-indigo-400 bg-indigo-50/50 text-indigo-900'
+                                                            : ''
+                                                }`}
+                                            >
+                                                {displayBanks.map(b => (
+                                                    <option key={b.value} value={b.value}>{b.label}</option>
+                                                ))}
+                                            </select>
+                                            <Landmark size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" />
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsAddingBank(true)}
+                                            className="h-8 px-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-md text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                                            title="เพิ่มธนาคารใหม่"
+                                        >
+                                            <Plus size={13} /> เพิ่ม
+                                        </button>
+                                    </>
+                                )}
                             </div>
                             <div className="relative h-8 group">
                                 <input type="text" placeholder="หมายเลขธุรกรรม (ถ้ามี)" value={localTxRef} onChange={(e) => setLocalTxRef(e.target.value)} onBlur={() => updateActiveTab({ transactionRef: localTxRef })} onKeyDown={(e) => { if (e.key === 'Enter') updateActiveTab({ transactionRef: localTxRef }); }} className={`${inputClass} h-full ${ocrStatus === 'error' ? 'border-red-300 focus:border-red-500' : ocrStatus === 'success' ? 'border-emerald-400 focus:border-emerald-500' : ''}`} />

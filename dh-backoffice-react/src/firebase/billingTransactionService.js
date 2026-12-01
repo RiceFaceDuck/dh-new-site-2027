@@ -87,9 +87,13 @@ async function fetchDependencies(transaction, orderData, statusLower) {
   
   let counterSnap = null;
   let promoFreebieSnaps = [];
-  const isOfficialStatus = (statusLower === 'paid' || statusLower === 'approved' || statusLower === 'on_account');
+  const existingOrderIdStr = String(orderData.orderId || '');
+  const hasExistingOfficialId = existingOrderIdStr.startsWith('DH-') && !existingOrderIdStr.startsWith('DH-TEMP-');
+  const isOfficialStatus = (statusLower !== 'draft');
   if (isOfficialStatus) {
-    counterSnap = await transaction.get(counterRef);
+    if (!hasExistingOfficialId) {
+      counterSnap = await transaction.get(counterRef);
+    }
 
     const promosList = Array.isArray(orderData.appliedPromotions) 
       ? orderData.appliedPromotions 
@@ -309,14 +313,18 @@ export const billingTransactionService = {
           const deps = await fetchDependencies(transaction, orderData, statusLower);
           const { productSnaps, productRefs, settingsSnap, userSnap, counterSnap, terminalId, yearStr, promoFreebieSnaps, oldDraftData, alreadyStockDeducted, prevQtyMap } = deps;
           
-          // 2. Generate Order ID
+          // 2. Generate Order ID (Always use official DH-YY-XXXX; reuse existing official ID when editing)
           const isOnAccount = (statusLower === 'on_account');
-          const isOfficialOrder = (statusLower === 'paid' || statusLower === 'approved' || isOnAccount);
-          if (isOfficialOrder) {
+          const existingIdStr = String(finalOrderId || '');
+          const hasExistingOfficialId = existingIdStr.startsWith('DH-') && !existingIdStr.startsWith('DH-TEMP-');
+          const isOfficialOrder = (statusLower !== 'draft');
+          let shouldIncrementCounter = false;
+          if (isOfficialOrder && !hasExistingOfficialId) {
             const currentSeq = (counterSnap?.exists() ? counterSnap.data()[yearStr] || 0 : 0) + 1;
             const paddedSeq = String(currentSeq).padStart(4, '0');
             finalOrderId = `DH-${yearStr.slice(2)}-${paddedSeq}`;
-          } else if (!finalOrderId || (!finalOrderId.startsWith('DH-') && !finalOrderId.startsWith('TEMP-'))) {
+            shouldIncrementCounter = true;
+          } else if (!hasExistingOfficialId && (!finalOrderId || (!finalOrderId.startsWith('DH-') && !finalOrderId.startsWith('TEMP-')))) {
             const rand4 = Math.floor(1000 + Math.random() * 9000);
             finalOrderId = `DH-TEMP-${rand4}`;
           }
@@ -356,7 +364,11 @@ export const billingTransactionService = {
             }
           });
 
-          const updates = validateStock(productSnaps, productRefs, defaultBuffer, actorName, statusLower, canBypassBuffer, alreadyStockDeducted, prevQtyMap);
+          // 🚀 Phase 2 (Item 9): Skip stock deduction on POS order confirmation (stock updated via staff file upload)
+          const skipStockDeduction = Boolean(orderData.skipStockDeduction !== false);
+          const updates = skipStockDeduction
+            ? []
+            : validateStock(productSnaps, productRefs, defaultBuffer, actorName, statusLower, canBypassBuffer, alreadyStockDeducted, prevQtyMap);
           const { 
             finalSecureNetTotal, 
             verifiedItems,
@@ -368,30 +380,32 @@ export const billingTransactionService = {
           const { walletToUse, earnedPoints } = calculateWalletAndPoints(orderData, userSnap, finalSecureNetTotal, statusLower, creditPreloadSnaps, alreadyWalletDeducted);
 
           // 4. Perform Updates (WRITES)
-          if (statusLower === 'paid' || isOnAccount) {
-            updates.forEach(u => {
-              transaction.update(u.ref, { stockQuantity: u.newQty, 'stats.sold': increment(u.soldInc || 0) });
-              successfulUpdates.push({ ...u.originalSnap.data(), sku: u.ref.id, stockQuantity: u.newQty });
-              
-              logsToPost.push({
-                inventorySync: {
-                  level: 'INFO',
-                  module: 'INVENTORY_SYNC',
-                  action: 'DETECT_SNAPSHOT',
-                  target: { id: 'DET-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + new Date().toTimeString().slice(0, 8).replace(/:/g, '') },
-                  actorOverride: { uid: actorUid, name: 'System/Staff' },
-                  details: { summary: { decreased: 1 }, decreased: [{ sku: u.ref.id, diff: -u.soldInc }] }
-                },
-                billing: {
-                  level: 'INFO',
-                  module: 'Billing',
-                  action: 'SALE',
-                  actor: { uid: actorUid, name: 'System/Staff' },
-                  target: { id: u.ref.id, name: u.originalSnap.data()?.name || 'Unknown', type: 'Product' },
-                  details: { type: 'ขายออก', qtyChange: -u.soldInc, reference: 'PLACEHOLDER_ORDER_ID', legacy_details: 'PLACEHOLDER_DETAILS' }
-                }
+          if (statusLower === 'paid' || isOnAccount || statusLower === 'pending') {
+            if (!skipStockDeduction) {
+              updates.forEach(u => {
+                transaction.update(u.ref, { stockQuantity: u.newQty, 'stats.sold': increment(u.soldInc || 0) });
+                successfulUpdates.push({ ...u.originalSnap.data(), sku: u.ref.id, stockQuantity: u.newQty });
+                
+                logsToPost.push({
+                  inventorySync: {
+                    level: 'INFO',
+                    module: 'INVENTORY_SYNC',
+                    action: 'DETECT_SNAPSHOT',
+                    target: { id: 'DET-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + new Date().toTimeString().slice(0, 8).replace(/:/g, '') },
+                    actorOverride: { uid: actorUid, name: 'System/Staff' },
+                    details: { summary: { decreased: 1 }, decreased: [{ sku: u.ref.id, diff: -u.soldInc }] }
+                  },
+                  billing: {
+                    level: 'INFO',
+                    module: 'Billing',
+                    action: 'SALE',
+                    actor: { uid: actorUid, name: 'System/Staff' },
+                    target: { id: u.ref.id, name: u.originalSnap.data()?.name || 'Unknown', type: 'Product' },
+                    details: { type: 'ขายออก', qtyChange: -u.soldInc, reference: 'PLACEHOLDER_ORDER_ID', legacy_details: 'PLACEHOLDER_DETAILS' }
+                  }
+                });
               });
-            });
+            }
             
             // 🎯 Deduct Promo/Freebie Quota Securely (with web-order double-deduction guard)
             for (const item of promoFreebieSnaps) {
@@ -447,7 +461,7 @@ export const billingTransactionService = {
             }, { merge: true });
           }
 
-          if (isOfficialOrder) {
+          if (shouldIncrementCounter) {
             transaction.set(doc(db, getCollectionPath('counters'), `receipt_sequence_global`), { [yearStr]: (counterSnap?.data()?.[yearStr] || 0) + 1, updatedAt: serverTimestamp() }, { merge: true });
           }
 

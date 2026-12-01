@@ -54,7 +54,7 @@ const createNewTab = () => {
         id: Date.now().toString(), orderId, docId: null, items: [], customer: null, priceMode: 'wholesale',
         walkInName: '', walkInPhone: '', hidePhone: false, fulfillmentType: 'Delivery', courier: 'KEX', shippingFee: 0, vatOnShipping: false, vatType: 'exempt', 
         autoShippingEnabled: false, overallDiscount: 0, overallDiscountType: 'BAHT', promoDiscount: 0, autoPromoEnabled: true, autoFreebieEnabled: true, disabledFreebieIds: [], manualFreebieIds: [], otherFeeName: '', otherFeeAmount: 0, 
-    paymentMethod: 'Transfer', bankAccount: 'KBANK', cashReceived: '', slipImage: null, billNote: '', receiptFormat: 'short',
+    paymentMethod: 'Transfer', bankAccount: 'UNPAID', cashReceived: '', slipImage: null, billNote: '', receiptFormat: 'short',
     appliedPromoId: null, appliedPromoDetails: null, walletUsed: 0, useWallet: false
     };
 };

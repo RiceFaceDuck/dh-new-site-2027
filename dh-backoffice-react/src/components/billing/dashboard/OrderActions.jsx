@@ -46,22 +46,6 @@ export default function OrderActions({
     };
 
     const handlePrintClick = async () => {
-        if (orderStat === 'paid') {
-            const confirmMsg = "⚠️ ยืนยันการพิมพ์บิล?\n\nระบบจะเปลี่ยนสถานะเป็น 'อนุมัติ' และจะทำการหักสต็อกสินค้าทันที\nคุณต้องการดำเนินการต่อหรือไม่?";
-            if (!window.confirm(confirmMsg)) return;
-
-            setIsProcessing(true);
-            try {
-                await billingStatusTransaction.updateOrderStatus(selectedOrder.id, 'approved', orderStat, auth.currentUser?.uid || 'System');
-                toast.success('ยืนยันบิลและหักสต็อกสำเร็จ!');
-            } catch (error) {
-                toast.error(`เกิดข้อผิดพลาดในการยืนยันบิล: ${error.message}`);
-                return;
-            } finally {
-                setIsProcessing(false);
-            }
-        }
-        
         setShowPrintPreview(true);
     };
 
@@ -113,7 +97,7 @@ export default function OrderActions({
                     </button>
                 )}
 
-                {!isCancelled && !isApprovedOrCompleted && !isPaid && !isOnAccount && (
+                {!isCancelled && (
                     <button 
                         onClick={() => { handleCloseModal(); if (onResumeDraft) onResumeDraft(selectedOrder); }} 
                         className="flex items-center gap-1.5 text-white font-bold px-3 py-1.5 bg-(--dh-accent) hover:bg-(--dh-accent-hover) rounded-xs shadow-xs transition-all active:scale-95 text-xs sm:text-sm dh-active-press"

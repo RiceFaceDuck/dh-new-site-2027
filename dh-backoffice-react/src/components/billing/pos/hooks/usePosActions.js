@@ -21,6 +21,7 @@ export const usePosActions = ({
     searchRef,
     submitLockRef,
     onSwitchView,
+    onOrderConfirmedForPrint,
     convertToThaiBahtText
 }) => {
     const {
@@ -298,21 +299,33 @@ export const usePosActions = ({
             item => item.stock < item.totalQty
         );
 
+        // 🎯 Phase 2: Map unified Confirm action to status based on paymentMethod & selected bankAccount
+        const bankSelection = String(activeTab.bankAccount || 'UNPAID');
+        const isTransfer = String(activeTab.paymentMethod || 'Transfer').toLowerCase() === 'transfer';
+        let resolvedStatus = status;
+        if (status === 'Confirm' || status === 'Paid') {
+            if (!isTransfer) {
+                resolvedStatus = 'Paid';
+            } else if (bankSelection === 'UNPAID' || !bankSelection.trim()) {
+                resolvedStatus = 'Pending';
+            } else if (bankSelection === 'CREDIT_UNPAID') {
+                resolvedStatus = 'OnAccount';
+            } else {
+                resolvedStatus = 'Paid';
+            }
+        }
+
         const preCustUid = activeTab.customer?.uid || activeTab.customer?.id || '';
         const rawTaxIdVal = activeTab.customer?.taxId || activeTab.customer?.taxInvoice?.taxId || '';
         const cleanTaxId = (typeof rawTaxIdVal === 'object' ? (rawTaxIdVal.taxId || rawTaxIdVal.number || '') : String(rawTaxIdVal || '')).replace(/\D/g, '');
 
         if (activeTab.items.length === 0) { toast.error('กรุณาเลือกสินค้าอย่างน้อย 1 รายการ'); return; }
-        if (status === 'OnAccount' && (!activeTab.customer || !preCustUid || preCustUid === 'WALK-IN')) {
-            toast.error('การขายเครดิต (On Acc) ใช้ได้เฉพาะลูกค้าสมาชิกเท่านั้น กรุณาเลือกลูกค้าก่อน');
+        if (resolvedStatus === 'OnAccount' && (!activeTab.customer || !preCustUid || preCustUid === 'WALK-IN')) {
+            toast.error('บิลลูกค้าเครดิต ใช้ได้เฉพาะลูกค้าสมาชิกเท่านั้น กรุณาเลือกลูกค้าก่อน');
             return;
         }
-        if (outOfStockItem && (status === 'Paid' || status === 'OnAccount')) {
-            toast.error(`สินค้า [${outOfStockItem.key || outOfStockItem.name}] สต็อกไม่เพียงพอ ไม่สามารถ${status === 'OnAccount' ? 'เปิดบิลเครดิต' : 'ชำระเงิน'}ได้ (กรุณาบันทึกเป็นบิลร่าง Draft)`);
-            return;
-        }
-        if (isPhoneMissing && status !== 'Draft') { toast.error('กรุณาระบุเบอร์โทรศัพท์ลูกค้า'); return; }
-        if (status === 'Paid' && activeTab.paymentMethod === 'Cash' && sanitizeNum(activeTab.cashReceived) < remainingToPay) { toast.error('รับเงินมาไม่ครบ'); return; }
+        // Phase 2 (Item 9): Stock check is shown as warning on POS UI, does not block confirmation
+        if (resolvedStatus === 'Paid' && activeTab.paymentMethod === 'Cash' && sanitizeNum(activeTab.cashReceived) < remainingToPay) { toast.error('รับเงินมาไม่ครบ'); return; }
         if (netTotal < 0) { toast.error('ยอดสุทธิติดลบ'); return; }
         
         submitLockRef.current = true;
@@ -395,12 +408,13 @@ export const usePosActions = ({
                 originalDeductedItems: activeTab.originalDeductedItems || null,
                 channel: activeTab.channel || (activeTab.isWebOrder ? 'storefront' : 'pos'),
                 source: activeTab.source || (activeTab.isWebOrder ? 'storefront' : 'pos'),
-                orderStatus: status === 'Draft' ? 'Draft' : (status === 'OnAccount' ? 'on_account' : (status === 'Paid' ? 'Paid' : 'Pending')),
-                status: status === 'Draft' ? 'Draft' : (status === 'OnAccount' ? 'on_account' : (status === 'Paid' ? 'Paid' : 'Pending')),
-                isDraft: status === 'Draft',
-                isCreditBill: status === 'OnAccount',
-                paymentStatus: status === 'Draft' ? 'Unpaid' : (status === 'OnAccount' ? 'on_account' : status),
-                paymentMethod: activeTab.paymentMethod || 'Transfer', bankAccount: activeTab.paymentMethod === 'Transfer' ? (activeTab.bankAccount || '') : null,
+                orderStatus: resolvedStatus === 'Draft' ? 'Draft' : (resolvedStatus === 'OnAccount' ? 'on_account' : (resolvedStatus === 'Paid' ? 'Paid' : 'Pending')),
+                status: resolvedStatus === 'Draft' ? 'Draft' : (resolvedStatus === 'OnAccount' ? 'on_account' : (resolvedStatus === 'Paid' ? 'Paid' : 'Pending')),
+                isDraft: resolvedStatus === 'Draft',
+                isCreditBill: resolvedStatus === 'OnAccount',
+                skipStockDeduction: true,
+                paymentStatus: resolvedStatus === 'Draft' || resolvedStatus === 'Pending' ? 'Unpaid' : (resolvedStatus === 'OnAccount' ? 'on_account' : resolvedStatus),
+                paymentMethod: activeTab.paymentMethod || 'Transfer', bankAccount: isTransfer ? bankSelection : null,
                 transactionRef: activeTab.paymentMethod === 'Transfer' ? (activeTab.transactionRef || '') : '',
                 transferDateTime: activeTab.paymentMethod === 'Transfer' ? (activeTab.transferDateTime || '') : '',
                 transferNote: activeTab.paymentMethod === 'Transfer' ? (activeTab.transferNote || '') : '',
@@ -413,7 +427,7 @@ export const usePosActions = ({
                 receiptFormat: activeTab.receiptFormat || 'short', priceMode: activeTab.priceMode || 'wholesale', vatType: activeTab.vatType || 'exempt', vatOnShipping: Boolean(activeTab.vatOnShipping),
                 subTotal: sanitizeNum(itemSubTotal), overallDiscount: manualDiscount, promoDiscount: promoDiscount, discountTotal: sanitizeNum(activeTab.items.reduce((sum, item) => sum + (sanitizeNum(item.discount) * Math.max(1, sanitizeNum(item.qty))), 0) + totalDiscount),
                 shippingFee: shippingFee, otherFeeName: activeTab.otherFeeName || '', otherFeeAmount: otherFeeAmount, vatAmount: sanitizeNum(vatAmount), netTotal: sanitizeNum(netTotal), walletUsed: walletUsed,
-                earnedPoints: status === 'Paid' ? earnedPoints : 0, remainingToPay: sanitizeNum(remainingToPay), cashReceived: activeTab.paymentMethod === 'Cash' ? sanitizeNum(activeTab.cashReceived) : null,
+                earnedPoints: resolvedStatus === 'Paid' ? earnedPoints : 0, remainingToPay: sanitizeNum(remainingToPay), cashReceived: activeTab.paymentMethod === 'Cash' ? sanitizeNum(activeTab.cashReceived) : null,
                 changeAmount: sanitizeNum(changeAmount) > 0 ? sanitizeNum(changeAmount) : 0, 
                 appliedPromotion: activeTab.appliedPromoDetails || null,
                 appliedPromotions: activeTab.appliedPromoDetails ? [activeTab.appliedPromoDetails] : [],
@@ -449,10 +463,24 @@ export const usePosActions = ({
             // ⚡ Sync recent orders catalog so order list displays new order immediately
             syncRecentOrdersCatalog(actualOrderId).catch(e => console.warn("[POS OrderSync] Background sync error:", e));
             
+            // 🖨️ Phase 2 (Item 8): Open print preview immediately after confirmation
+            const confirmedSnapshot = {
+                ...activeTab,
+                orderId: actualOrderId,
+                docId: actualOrderId,
+                items: finalOrderItems.filter(i => !i.isFreebie),
+                orderStatus: orderData.orderStatus,
+                paymentStatus: orderData.paymentStatus
+            };
+
             // ลบแท็บปัจจุบันแบบไม่ต้องเด้งถาม เพราะเซฟเสร็จแล้ว
-            posState.closeTab(activeTab.id); 
-            onSwitchView();
-            toast.success(`บันทึกบิล ${actualOrderId} สำเร็จ!`);
+            posState.closeTab(activeTab.id);
+            toast.success(`บันทึกบิล ${actualOrderId} สำเร็จ! พร้อมพิมพ์บิล`);
+            if (typeof onOrderConfirmedForPrint === 'function') {
+                onOrderConfirmedForPrint(confirmedSnapshot);
+            } else {
+                onSwitchView();
+            }
         } catch (error) { toast.error(`ข้อผิดพลาด: ${error.message}`); } finally { submitLockRef.current = false; setIsProcessing(false); }
     };
 

@@ -138,7 +138,7 @@ const OrderTableRow = React.memo(function OrderTableRow({ order, setSelectedOrde
                     </span>
                 ) : isOnAccount ? (
                     <span className="inline-flex items-center justify-start gap-1.5 text-indigo-600 dark:text-indigo-400 text-xs font-black">
-                        <Clock size={13} strokeWidth={2.5} /> เครดิต (รอชำระ) • 📦✓
+                        <Clock size={13} strokeWidth={2.5} /> ลูกค้าเครดิต (ยังไม่โอน)
                     </span>
                 ) : isDraft ? (
                     <span className="inline-flex items-center justify-start gap-1.5 text-orange-500 dark:text-orange-400 text-xs font-black">
@@ -150,15 +150,15 @@ const OrderTableRow = React.memo(function OrderTableRow({ order, setSelectedOrde
                     </span>
                 ) : statLower === 'approved' ? (
                     <span className="inline-flex items-center justify-start gap-1.5 text-slate-900 dark:text-white text-sm font-black">
-                        print แล้ว 🖨️ • 📦✓
+                        print แล้ว 🖨️
                     </span>
                 ) : isPaid ? (
                     <span className="inline-flex items-center justify-start gap-1.5 text-emerald-600 text-sm font-black">
-                        โอนแล้ว ✅ • 📦✓
+                        {String(order.paymentMethod || '').toLowerCase() === 'cash' ? 'เงินสด ✅' : `โอนแล้ว ✅${order.bankAccount && order.bankAccount !== 'UNPAID' && order.bankAccount !== 'CREDIT_UNPAID' ? ` (${order.bankAccount})` : ''}`}
                     </span>
                 ) : (
                     <span className="inline-flex items-center justify-start gap-1.5 text-amber-700 text-sm font-black">
-                        <Clock size={15} strokeWidth={2.5} /> รอดำเนินการ
+                        <Clock size={15} strokeWidth={2.5} /> ยังไม่โอน
                     </span>
                 )}
             </td>

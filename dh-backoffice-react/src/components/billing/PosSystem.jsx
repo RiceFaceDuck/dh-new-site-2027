@@ -53,6 +53,7 @@ export default function PosSystem({
     const [isGuideModalOpen, setIsGuideModalOpen] = useState(false);
     const [isVatModalOpen, setIsVatModalOpen] = useState(false);
     const [isShippingModalOpen, setIsShippingModalOpen] = useState(false);
+    const [confirmedPrintData, setConfirmedPrintData] = useState(null);
     const [shippingRules, setShippingRules] = useState([]);
     const [defaultShippingFee, setDefaultShippingFee] = useState(60);
 
@@ -179,12 +180,34 @@ export default function PosSystem({
     };
 
     const actions = usePosActions({
-        posState, products: activeProducts, customers, searchRef, submitLockRef, onSwitchView, convertToThaiBahtText
+        posState,
+        products: activeProducts,
+        customers,
+        searchRef,
+        submitLockRef,
+        onSwitchView,
+        onOrderConfirmedForPrint: (confirmedSnapshot) => {
+            setConfirmedPrintData({
+                activeTab: confirmedSnapshot,
+                itemSubTotal,
+                manualDiscount,
+                promoDiscount,
+                otherFeeAmount,
+                shippingFee,
+                vatAmount,
+                vatType: confirmedSnapshot?.vatType,
+                walletUsed,
+                remainingToPay,
+                eligibleFreebies
+            });
+            setShowPreview(true);
+        },
+        convertToThaiBahtText
     });
 
     const handleQuickCheckoutShortcut = () => {
         if (isProcessing || showPreview || isPromoModalOpen || posState.isFreebieModalOpen || isGuideModalOpen) return;
-        actions.handleCheckout('Paid');
+        actions.handleCheckout('Confirm');
     };
 
     const handleFocusCashShortcut = () => {
@@ -321,7 +344,29 @@ export default function PosSystem({
             )}
 
             {showPreview && (
-                <ReceiptTemplate activeTab={activeTab} updateActiveTab={updateActiveTab} onClose={() => setShowPreview(false)} convertToThaiBahtText={convertToThaiBahtText} itemSubTotal={itemSubTotal} manualDiscount={manualDiscount} promoDiscount={promoDiscount} otherFeeAmount={otherFeeAmount} shippingFee={shippingFee} vatAmount={vatAmount} vatType={activeTab?.vatType} walletUsed={walletUsed} remainingToPay={remainingToPay} eligibleFreebies={eligibleFreebies} />
+                <ReceiptTemplate
+                    activeTab={confirmedPrintData?.activeTab || activeTab}
+                    updateActiveTab={confirmedPrintData ? (() => {}) : updateActiveTab}
+                    onClose={() => {
+                        const wasConfirmed = Boolean(confirmedPrintData);
+                        setShowPreview(false);
+                        setConfirmedPrintData(null);
+                        if (wasConfirmed && typeof onSwitchView === 'function') {
+                            onSwitchView();
+                        }
+                    }}
+                    convertToThaiBahtText={convertToThaiBahtText}
+                    itemSubTotal={confirmedPrintData ? confirmedPrintData.itemSubTotal : itemSubTotal}
+                    manualDiscount={confirmedPrintData ? confirmedPrintData.manualDiscount : manualDiscount}
+                    promoDiscount={confirmedPrintData ? confirmedPrintData.promoDiscount : promoDiscount}
+                    otherFeeAmount={confirmedPrintData ? confirmedPrintData.otherFeeAmount : otherFeeAmount}
+                    shippingFee={confirmedPrintData ? confirmedPrintData.shippingFee : shippingFee}
+                    vatAmount={confirmedPrintData ? confirmedPrintData.vatAmount : vatAmount}
+                    vatType={confirmedPrintData ? confirmedPrintData.vatType : activeTab?.vatType}
+                    walletUsed={confirmedPrintData ? confirmedPrintData.walletUsed : walletUsed}
+                    remainingToPay={confirmedPrintData ? confirmedPrintData.remainingToPay : remainingToPay}
+                    eligibleFreebies={confirmedPrintData ? confirmedPrintData.eligibleFreebies : eligibleFreebies}
+                />
             )}
 
             {isGuideModalOpen && (
