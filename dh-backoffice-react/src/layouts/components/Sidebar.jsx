@@ -4,8 +4,7 @@ import {
   LayoutDashboard, Search, Receipt, Undo2, 
   CheckSquare, History, Image as ImageIcon, 
   Boxes, Users, LogOut, Sun, Moon,
-  UserCog, Mail, Calendar, Lock, RefreshCw, Plus,
-  ShoppingCart
+  UserCog, Mail, Calendar, Lock, RefreshCw, Plus
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import NetworkHealthIndicator from '../../components/common/NetworkHealthIndicator';
@@ -18,9 +17,7 @@ export default function Sidebar({
   pendingClaimCount, 
   managerApprovalCount, 
   isDark, 
-  toggleDarkMode,
-  isFloatingCartVisible = true,
-  toggleFloatingCart
+  toggleDarkMode
 }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -38,11 +35,20 @@ export default function Sidebar({
     }
   };
 
+  const handleCreateNewBillV2 = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    window.dispatchEvent(new CustomEvent('dh_open_new_bill_v2'));
+    if (location.pathname !== '/billing-v2') {
+      navigate('/billing-v2', { state: { newBill: true } });
+    }
+  };
+
   const navItems = [
     { category: 'Main Menu', categoryThai: 'ส่วนงานหลัก' },
     { path: '/overview', label: 'Overview', labelThai: 'ภาพรวม', icon: LayoutDashboard },
     { path: '/todo', label: 'To-do', labelThai: 'งานที่ต้องทำ', icon: CheckSquare, badge: todoCount },
-    { path: '/billing', label: 'Billing', labelThai: 'ระบบบิล', icon: Receipt },
+    { path: '/billing-v2', label: 'Sales Receipt v.2', labelThai: 'ใบเสร็จการขาย v.2', icon: Receipt },
     { path: '/claims', label: 'Claims/Returns', labelThai: 'รับเคลม/คืน', icon: Undo2, badge: pendingClaimCount > 0 ? pendingClaimCount : null },
     
     { category: 'Database', categoryThai: 'คลังข้อมูล' },
@@ -63,7 +69,8 @@ export default function Sidebar({
       icon: Lock, 
       badge: hasManagerAccess && managerApprovalCount > 0 ? managerApprovalCount : null,
       requiresManager: true
-    }
+    },
+    { path: '/billing', label: 'Billing (v.1)', labelThai: 'ระบบบิล', icon: Receipt }
   ];
 
   const handleManagerClick = (e, requiresManager) => {
@@ -110,7 +117,13 @@ export default function Sidebar({
             <Link
               key={item.path}
               to={item.path}
-              onClick={(e) => handleManagerClick(e, item.requiresManager)}
+              onClick={(e) => {
+                handleManagerClick(e, item.requiresManager);
+                if (!e.defaultPrevented && item.path === '/billing-v2' && location.pathname === '/billing-v2') {
+                  e.preventDefault();
+                  window.dispatchEvent(new CustomEvent('dh_billing_v2_nav_click'));
+                }
+              }}
               className={`flex items-center justify-between px-3 py-2 rounded-xl text-[13.5px] font-bold group transition-all duration-200 ${
                 isLocked
                   ? 'text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-70 bg-slate-50 dark:bg-slate-800/50'
@@ -140,11 +153,11 @@ export default function Sidebar({
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                {item.path === '/billing' && (
+                {(item.path === '/billing' || item.path === '/billing-v2') && (
                   <button
                     type="button"
-                    title="สร้างบิลใหม่ (POS)"
-                    onClick={handleCreateNewBill}
+                    title={item.path === '/billing-v2' ? 'เปิดใบเสร็จการขาย v.2 ใหม่' : 'สร้างบิลใหม่ (POS เดิม)'}
+                    onClick={item.path === '/billing-v2' ? handleCreateNewBillV2 : handleCreateNewBill}
                     className={`w-6 h-6 rounded-lg flex items-center justify-center transition-all ${
                       isActive
                         ? 'bg-blue-500 hover:bg-blue-400 text-white shadow-xs border border-blue-400/40'
@@ -249,25 +262,7 @@ export default function Sidebar({
               <span className="truncate">เลิกงาน</span>
             </button>
 
-            {/* 2. ปุ่มเปิดปิด ตะกร้าลอย (อยู่ระหว่างปุ่มเลิกงานกับปุ่มโหมดมืด ขนาดและสัดส่วนพอดีกัน) */}
-            <button 
-              type="button"
-              onClick={toggleFloatingCart}
-              className={`p-2 rounded-xl transition-all outline-hidden border flex items-center justify-center shadow-2xs active:scale-95 cursor-pointer relative ${
-                isFloatingCartVisible
-                  ? 'text-[#D51C39] hover:bg-red-50 dark:hover:bg-red-950/30 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800'
-                  : 'text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/50'
-              }`}
-              title={isFloatingCartVisible ? "คลิกเพื่อซ่อนตะกร้าลอย" : "คลิกเพื่อแสดงตะกร้าลอย"}
-              aria-label={isFloatingCartVisible ? "ซ่อนตะกร้าลอย" : "แสดงตะกร้าลอย"}
-            >
-              <ShoppingCart size={17} strokeWidth={2.2} />
-              {isFloatingCartVisible && (
-                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#D51C39] ring-1 ring-white dark:ring-slate-900"></span>
-              )}
-            </button>
-
-            {/* 3. ปุ่มเปลี่ยนโหมดมืด/สว่าง */}
+            {/* 2. ปุ่มเปลี่ยนโหมดมืด/สว่าง */}
             <button 
               onClick={toggleDarkMode}
               className="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-indigo-600 dark:hover:text-indigo-400 transition-all outline-hidden border border-slate-200 dark:border-slate-700 flex items-center justify-center shadow-2xs bg-white dark:bg-slate-800 active:scale-98 cursor-pointer"

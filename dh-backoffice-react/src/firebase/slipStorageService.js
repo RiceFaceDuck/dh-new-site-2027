@@ -126,7 +126,8 @@ export const slipStorageService = {
    */
   runClientTesseractOcr: async (file) => {
     try {
-      const { createWorker } = await import('tesseract.js');
+      const tesseractPkg = 'tesseract.js';
+      const { createWorker } = await import(/* @vite-ignore */ tesseractPkg);
       const worker = await createWorker('tha+eng');
 
       // Load image into DOM for high-precision Canvas operations

@@ -1,0 +1,245 @@
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AlertTriangle, Eye, ReceiptText, X } from 'lucide-react';
+import { convertToThaiBahtText } from 'dh-shared';
+import ReceiptTemplate from '../../../../components/billing/pos/ReceiptTemplate';
+import FormHeaderSection from './FormHeaderSection';
+import LineItemsTable from './LineItemsTable';
+import SummarySlab from './SummarySlab';
+import PaymentAndSlipSection from './PaymentAndSlipSection';
+import QuickAddCustomerV2Modal from '../modals/QuickAddCustomerV2Modal';
+import PromoV2Modal from '../modals/PromoV2Modal';
+import FreebieV2Modal from '../modals/FreebieV2Modal';
+
+export default function ReceiptFormView({
+  form,
+  customers
+}) {
+  const [showQuickAdd, setShowQuickAdd] = useState(false);
+  const [showPromoModal, setShowPromoModal] = useState(false);
+  const [showFreebieModal, setShowFreebieModal] = useState(false);
+  const [showA5Preview, setShowA5Preview] = useState(false);
+
+  const { draft, calc, products, activePromotions, activeFreebies, isSaving, isUploadingSlip } = form;
+
+  // Listen to repeated click on Sidebar menu "ใบเสร็จการขาย v.2" -> open confirm exit popup
+  useEffect(() => {
+    const onNavClick = () => {
+      form.handleRequestClose();
+    };
+    window.addEventListener('dh_billing_v2_nav_click', onNavClick);
+    return () => window.removeEventListener('dh_billing_v2_nav_click', onNavClick);
+  }, [form.handleRequestClose]);
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0 bg-white">
+      {/* Sticky Topbar */}
+      <div className="flex items-center justify-between gap-4 px-7 py-3.5 border-b border-slate-200 bg-white shrink-0">
+        <div className="flex items-center gap-2.5">
+          <ReceiptText size={20} className="text-slate-700" strokeWidth={1.75} />
+          <h1 className="text-[19px] font-semibold text-slate-900">
+            {draft.isEditing ? `แก้ไขใบเสร็จการขาย (${draft.orderId})` : 'ใบเสร็จการขายใหม่'}
+          </h1>
+        </div>
+        <button
+          type="button"
+          className="bv2-btn bv2-btn-ghost-muted bv2-btn-sm"
+          onClick={form.handleRequestClose}
+        >
+          <X size={15} /> ปิด
+        </button>
+      </div>
+
+      {/* Linear Document Scroll Area */}
+      <div className="flex-1 overflow-y-auto min-h-0 px-7 py-6 space-y-6">
+        <FormHeaderSection
+          draft={draft}
+          customers={customers}
+          customerInputRef={form.customerInputRef}
+          onSelectCustomer={form.selectCustomer}
+          onOpenQuickAddCustomer={() => setShowQuickAdd(true)}
+          onUpdateDraft={form.updateDraft}
+          onShippingChange={form.handleShippingChange}
+        />
+
+        <hr className="border-slate-200" />
+
+        <LineItemsTable
+          draft={draft}
+          calc={calc}
+          products={products}
+          firstItemInputRef={form.firstItemInputRef}
+          onUpdateDraft={form.updateDraft}
+          onPickProduct={form.pickProductForRow}
+          onUpdateRow={form.updateRow}
+          onAddRow={form.addRow}
+          onRemoveRow={form.removeRow}
+          onBarcodeMatch={form.handleBarcodeMatch}
+          onToggleFreebieItem={form.toggleFreebieItem}
+          onOpenFreebieModal={() => setShowFreebieModal(true)}
+        />
+
+        <SummarySlab
+          draft={draft}
+          calc={calc}
+          onUpdateDraft={form.updateDraft}
+          onOpenPromoModal={() => setShowPromoModal(true)}
+        />
+
+        <hr className="border-slate-200" />
+
+        <PaymentAndSlipSection
+          draft={draft}
+          calc={calc}
+          isUploadingSlip={isUploadingSlip}
+          cashInputRef={form.cashInputRef}
+          onUpdateDraft={form.updateDraft}
+          onPaymentModeChange={form.handlePaymentModeChange}
+          onSlipUpload={form.handleSlipUpload}
+        />
+
+        <div className="h-6" />
+      </div>
+
+      {/* Zoho Signature Sticky Footer Bar (R18 4-Tier Button System) */}
+      <div className="bv2-sticky-footer shrink-0">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            type="button"
+            className="bv2-btn bv2-btn-draft"
+            disabled={isSaving}
+            onClick={() => form.handleSaveOrder('Draft')}
+          >
+            {isSaving ? 'กำลังบันทึก...' : 'บันทึกร่าง (Draft)'}
+          </button>
+
+          <button
+            type="button"
+            className="bv2-btn bv2-btn-primary"
+            disabled={isSaving}
+            onClick={() => form.handleSaveOrder('Paid')}
+          >
+            {isSaving ? 'กำลังบันทึก...' : 'บันทึกและรับชำระ (Paid)'}
+          </button>
+
+          <button
+            type="button"
+            className="bv2-btn bv2-btn-ghost-muted"
+            disabled={isSaving}
+            onClick={form.handleRequestClose}
+          >
+            ยกเลิก
+          </button>
+        </div>
+
+        <div className="flex items-center gap-3 text-[12.5px] text-slate-500">
+          <span>
+            เทมเพลต PDF: <strong className="text-slate-700">&apos;ใบเสร็จ A5 มาตรฐาน DH&apos;</strong>
+          </span>
+          <button
+            type="button"
+            className="bv2-btn bv2-btn-ghost bv2-btn-sm"
+            onClick={() => setShowA5Preview(true)}
+          >
+            <Eye size={14} /> ดูตัวอย่าง A5
+          </button>
+        </div>
+      </div>
+
+      {/* Modals */}
+      <QuickAddCustomerV2Modal
+        isOpen={showQuickAdd}
+        existingCustomers={customers}
+        onClose={() => setShowQuickAdd(false)}
+        onCustomerSelected={(cust, isNew) => {
+          form.handleQuickCustomerSelected(cust, isNew);
+          setShowQuickAdd(false);
+        }}
+      />
+
+      <PromoV2Modal
+        isOpen={showPromoModal}
+        draft={draft}
+        calc={calc}
+        promotions={activePromotions}
+        onClose={() => setShowPromoModal(false)}
+        onUpdateDraft={form.updateDraft}
+      />
+
+      <FreebieV2Modal
+        isOpen={showFreebieModal}
+        draft={draft}
+        calc={calc}
+        freebies={activeFreebies}
+        onClose={() => setShowFreebieModal(false)}
+        onUpdateDraft={form.updateDraft}
+        onToggleFreebie={form.toggleFreebieItem}
+      />
+
+      {showA5Preview && (
+        <ReceiptTemplate
+          activeTab={draft}
+          updateActiveTab={form.updateDraft}
+          onClose={() => setShowA5Preview(false)}
+          convertToThaiBahtText={convertToThaiBahtText}
+          itemSubTotal={calc.itemSubTotal}
+          manualDiscount={calc.manualDiscount}
+          promoDiscount={calc.promoDiscount}
+          otherFeeAmount={calc.otherFeeAmount}
+          shippingFee={calc.shippingFee}
+          vatAmount={calc.vatAmount}
+          vatType={draft.vatType}
+          walletUsed={calc.walletUsed}
+          remainingToPay={calc.remainingToPay}
+          eligibleFreebies={calc.activeAutoFreebies}
+        />
+      )}
+
+      {/* Styled Exit Confirmation Pop-up Modal */}
+      {form.showExitConfirm &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[110] bg-slate-900/45 flex items-center justify-center p-4"
+            onClick={form.cancelExitConfirm}
+            style={{ fontFamily: "'Prompt', sans-serif" }}
+          >
+            <div
+              className="w-full max-w-[400px] bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="p-5 flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-full bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+                  <AlertTriangle size={20} />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-[15.5px] font-semibold text-slate-900">
+                    ต้องการออกจากหน้าใบเสร็จใช่ไหม?
+                  </h3>
+                  <p className="text-[13px] text-slate-500 leading-relaxed">
+                    ข้อมูลที่กำลังกรอกในหน้านี้ยังไม่ได้บันทึก หากออกตอนนี้รายการที่ทำค้างไว้จะหายไป
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 px-5 py-3 bg-slate-50 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={form.cancelExitConfirm}
+                  className="px-3.5 h-9 rounded-md text-[13px] font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  อยู่หน้านี้ต่อ
+                </button>
+                <button
+                  type="button"
+                  onClick={form.confirmExitWithoutSaving}
+                  className="px-3.5 h-9 rounded-md text-[13px] font-medium bg-red-600 text-white hover:bg-red-700 cursor-pointer"
+                >
+                  ออกโดยไม่บันทึก
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+}

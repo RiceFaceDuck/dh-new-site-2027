@@ -1,0 +1,272 @@
+import { calculateEarnedPoints, getUserTier } from '../../../firebase/credit/creditFormatService';
+import { round2 } from './billingV2Formatters';
+
+export const sanitizeNum = (val) => {
+  const parsed = Number(val);
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
+export function resolveCustomerType(customer, priceMode = 'wholesale') {
+  if (!customer) return priceMode === 'wholesale' ? 'WHOLESALE' : 'RETAIL';
+  const roleStr = String(customer.role || customer.rank || '').toUpperCase();
+  if (roleStr.includes('VIP')) return 'VIP';
+  if (
+    roleStr.includes('WHOLESALE') ||
+    roleStr.includes('ช่าง') ||
+    roleStr.includes('PARTNER') ||
+    roleStr.includes('ENTERPRISE') ||
+    String(customer.accountName || '').includes('บริษัท')
+  ) {
+    return 'WHOLESALE';
+  }
+  return 'RETAIL';
+}
+
+export function getEligibleItemsTotals(items = [], applicableSkus = [], applicableTypes = []) {
+  const nonFreebies = (items || []).filter((i) => !i.isFreebie && (i.sku || i.name));
+  const hasSkus = Array.isArray(applicableSkus) && applicableSkus.length > 0;
+  const hasTypes = Array.isArray(applicableTypes) && applicableTypes.length > 0;
+
+  let subtotal = 0;
+  let qty = 0;
+
+  nonFreebies.forEach((item) => {
+    let matched = !hasSkus && !hasTypes;
+    if (!matched) {
+      const itemSku = String(item.sku || '').toUpperCase();
+      const itemType = String(item.type || item.category || '').toUpperCase();
+      if (hasSkus && applicableSkus.some((s) => String(s).toUpperCase() === itemSku)) matched = true;
+      if (hasTypes && applicableTypes.some((t) => String(t).toUpperCase() === itemType)) matched = true;
+    }
+    if (matched) {
+      const cleanPrice = Math.max(0, sanitizeNum(item.price));
+      const cleanDiscount = Math.min(cleanPrice, Math.max(0, sanitizeNum(item.discount)));
+      const cleanQty = Math.max(1, sanitizeNum(item.qty));
+      subtotal = round2(subtotal + (cleanPrice - cleanDiscount) * cleanQty);
+      qty += cleanQty;
+    }
+  });
+
+  return { subtotal, qty, matched: qty > 0 };
+}
+
+export function evaluatePromotion(promo, items, customer, priceMode = 'wholesale', now = new Date()) {
+  if (!promo) return { eligible: false, discount: 0, reason: '' };
+
+  if (promo.startDate && new Date(promo.startDate) > now) {
+    return { eligible: false, discount: 0, reason: 'ยังไม่เริ่มโปรโมชัน' };
+  }
+  if (promo.endDate && new Date(promo.endDate) < now) {
+    return { eligible: false, discount: 0, reason: 'โปรโมชันหมดอายุแล้ว' };
+  }
+  if (promo.quotaLimit && promo.quotaLimit > 0 && (promo.quotaUsed || 0) >= promo.quotaLimit) {
+    return { eligible: false, discount: 0, reason: 'สิทธิ์โปรโมชันเต็มแล้ว' };
+  }
+
+  const custType = resolveCustomerType(customer, priceMode);
+  if (promo.customerType && promo.customerType !== 'ALL' && promo.customerType !== custType) {
+    return { eligible: false, discount: 0, reason: `เฉพาะลูกค้ากลุ่ม ${promo.customerType}` };
+  }
+
+  const elig = getEligibleItemsTotals(items, promo.applicableSkus, promo.applicableTypes);
+  if (!elig.matched) {
+    return { eligible: false, discount: 0, reason: 'ไม่มีสินค้าที่ร่วมรายการ' };
+  }
+  if (promo.minSpend > 0 && elig.subtotal < promo.minSpend) {
+    const remain = round2(promo.minSpend - elig.subtotal);
+    return {
+      eligible: false,
+      discount: 0,
+      reason: `ยอดสินค้าขาดอีก ฿${remain.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`
+    };
+  }
+  if (promo.minQty > 0 && elig.qty < promo.minQty) {
+    return { eligible: false, discount: 0, reason: `ต้องซื้ออย่างน้อย ${promo.minQty} ชิ้น` };
+  }
+
+  let disc =
+    promo.type === 'PERCENTAGE'
+      ? elig.subtotal * (sanitizeNum(promo.value) / 100)
+      : Math.min(sanitizeNum(promo.value), elig.subtotal);
+
+  if (promo.type === 'PERCENTAGE' && promo.maxDiscount > 0) {
+    disc = Math.min(disc, sanitizeNum(promo.maxDiscount));
+  }
+
+  return { eligible: true, discount: round2(disc), reason: '' };
+}
+
+export function evaluateFreebieRule(freebie, items, customer, priceMode = 'wholesale', now = new Date()) {
+  if (!freebie) return { eligible: false, qty: 0, reason: '' };
+  if (freebie.startDate && new Date(freebie.startDate) > now) {
+    return { eligible: false, qty: 0, reason: 'ยังไม่เริ่มรายการ' };
+  }
+  if (freebie.endDate && new Date(freebie.endDate) < now) {
+    return { eligible: false, qty: 0, reason: 'หมดเขตแล้ว' };
+  }
+  if (freebie.quotaLimit && freebie.quotaLimit > 0 && (freebie.quotaUsed || 0) >= freebie.quotaLimit) {
+    return { eligible: false, qty: 0, reason: 'ของแถมหมดโควต้า' };
+  }
+  const custType = resolveCustomerType(customer, priceMode);
+  if (freebie.customerType && freebie.customerType !== 'ALL' && freebie.customerType !== custType) {
+    return { eligible: false, qty: 0, reason: `เฉพาะกลุ่ม ${freebie.customerType}` };
+  }
+
+  const elig = getEligibleItemsTotals(items, freebie.applicableSkus, freebie.applicableTypes);
+  if (elig.subtotal <= 0) {
+    return { eligible: false, qty: 0, reason: 'ยังไม่มีสินค้าที่เข้าเกณฑ์' };
+  }
+  if (freebie.minSpend > 0 && elig.subtotal < freebie.minSpend) {
+    const remain = round2(freebie.minSpend - elig.subtotal);
+    return {
+      eligible: false,
+      qty: 0,
+      reason: `ยอดสินค้าขาดอีก ฿${remain.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`
+    };
+  }
+  if (freebie.minQty > 0 && elig.qty < freebie.minQty) {
+    return { eligible: false, qty: 0, reason: `ต้องซื้ออย่างน้อย ${freebie.minQty} ชิ้น` };
+  }
+
+  const baseQty = Math.max(1, sanitizeNum(freebie.qty || 1));
+  const maxLimit = freebie.maxPerBill && Number(freebie.maxPerBill) > 0 ? Number(freebie.maxPerBill) : Infinity;
+  let calculatedQty = freebie.distributionMode === 'per_item' ? baseQty * Math.max(1, elig.qty) : baseQty;
+  calculatedQty = Math.min(calculatedQty, maxLimit);
+  if (freebie.quotaLimit && freebie.quotaLimit > 0) {
+    const remainQuota = Math.max(0, freebie.quotaLimit - (freebie.quotaUsed || 0));
+    calculatedQty = Math.min(calculatedQty, remainQuota);
+  }
+
+  return { eligible: calculatedQty > 0, qty: Math.max(1, calculatedQty), reason: '' };
+}
+
+/**
+ * Pure canonical calculation engine for Billing v2
+ * Enforces:
+ * - Satang Precision 2 decimals
+ * - Single Best Promo (Default OFF per R20)
+ * - Auto-Freebie (Default OFF per R20)
+ * - VAT 3 modes (exempt | excluded | included) + vatOnShipping
+ * - otherFeeAmount applied AFTER VAT & shipping (DH Accounting Domain Rule)
+ * - Wallet deduction clamped to grandTotal
+ */
+export function calculateBillingV2Totals({
+  draft,
+  activePromotions = [],
+  activeFreebies = [],
+  creditConfig = null
+}) {
+  const items = draft?.items || [];
+  const validPaidItems = items.filter((i) => !i.isFreebie && (i.sku || i.name));
+
+  const itemSubTotal = round2(
+    validPaidItems.reduce((sum, item) => {
+      const cleanPrice = Math.max(0, sanitizeNum(item.price));
+      const cleanDiscount = Math.min(cleanPrice, Math.max(0, sanitizeNum(item.discount)));
+      const cleanQty = Math.max(1, sanitizeNum(item.qty));
+      return sum + (cleanPrice - cleanDiscount) * cleanQty;
+    }, 0)
+  );
+
+  const rawBillDisc = Math.max(0, sanitizeNum(draft?.overallDiscount));
+  const manualDiscount =
+    draft?.overallDiscountType === 'PERCENT'
+      ? round2(itemSubTotal * (Math.min(100, rawBillDisc) / 100))
+      : round2(Math.min(itemSubTotal, rawBillDisc));
+
+  // Single Best Promo (Default OFF: autoPromoEnabled === true required for auto)
+  let appliedPromo = null;
+  let promoDiscount = 0;
+  if (draft?.autoPromoEnabled === true) {
+    (activePromotions || []).forEach((p) => {
+      const res = evaluatePromotion(p, items, draft?.customer, draft?.priceMode);
+      if (res.eligible && res.discount > promoDiscount) {
+        promoDiscount = res.discount;
+        appliedPromo = p;
+      }
+    });
+  } else if (draft?.manualPromoId) {
+    const picked = (activePromotions || []).find((p) => p.id === draft.manualPromoId) || draft?.appliedPromoDetails;
+    if (picked) {
+      const res = evaluatePromotion(picked, items, draft?.customer, draft?.priceMode);
+      if (res.eligible) {
+        promoDiscount = res.discount;
+        appliedPromo = picked;
+      }
+    }
+  }
+
+  // Auto-Freebie (Default OFF: autoFreebieEnabled === true required for auto)
+  const disabledIds = draft?.disabledFreebieIds || [];
+  const manualIds = draft?.manualFreebieIds || [];
+  const eligibleFreebies = (activeFreebies || [])
+    .map((fb) => {
+      const res = evaluateFreebieRule(fb, items, draft?.customer, draft?.priceMode);
+      return { ...fb, _eval: res, calculatedQty: res.qty };
+    })
+    .filter((fb) => fb._eval.eligible);
+
+  const activeAutoFreebies = eligibleFreebies.filter((fb) => {
+    if (draft?.autoFreebieEnabled === true) return !disabledIds.includes(fb.id);
+    return manualIds.includes(fb.id);
+  });
+
+  const afterDiscount = Math.max(0, round2(itemSubTotal - manualDiscount - promoDiscount));
+  const shippingFee = Math.max(0, round2(sanitizeNum(draft?.shippingFee)));
+  const vatType = draft?.vatType || 'exempt';
+  const vatOnShipping = Boolean(draft?.vatOnShipping);
+
+  let vatAmount = 0;
+  let totalBeforeOther = round2(afterDiscount + shippingFee);
+
+  if (vatType === 'excluded') {
+    const vatBase = vatOnShipping ? round2(afterDiscount + shippingFee) : afterDiscount;
+    vatAmount = round2(vatBase * 0.07);
+    totalBeforeOther = round2(afterDiscount + shippingFee + vatAmount);
+  } else if (vatType === 'included') {
+    const vatBase = vatOnShipping ? round2(afterDiscount + shippingFee) : afterDiscount;
+    vatAmount = round2((vatBase * 7) / 107);
+    totalBeforeOther = round2(afterDiscount + shippingFee);
+  }
+
+  // DH Domain Rule: otherFeeAmount applied strictly AFTER VAT and shipping
+  const otherFeeAmount = round2(sanitizeNum(draft?.otherFeeAmount));
+  const netTotal = Math.max(0, round2(totalBeforeOther + otherFeeAmount));
+
+  const maxWallet = Math.max(0, sanitizeNum(draft?.customer?.walletBalance ?? draft?.customer?.dhWallet));
+  const walletUsed = draft?.useWallet && maxWallet > 0 ? round2(Math.min(maxWallet, netTotal)) : 0;
+  const remainingToPay = Math.max(0, round2(netTotal - walletUsed));
+
+  const cashReceivedNum = sanitizeNum(draft?.cashReceived);
+  const changeAmount = draft?.paymentMethod === 'Cash' && cashReceivedNum > 0 ? round2(cashReceivedNum - remainingToPay) : 0;
+
+  let earnedPoints = 0;
+  if (draft?.customer && (draft.customer.uid || draft.customer.id) && creditConfig) {
+    try {
+      const tier = getUserTier(draft.customer);
+      const ptsRes = calculateEarnedPoints(remainingToPay, creditConfig, tier);
+      earnedPoints = typeof ptsRes === 'number' ? ptsRes : Number(ptsRes?.totalPoints || ptsRes?.points || 0);
+    } catch {
+      earnedPoints = 0;
+    }
+  }
+
+  return {
+    itemSubTotal,
+    manualDiscount,
+    promoDiscount,
+    totalDiscount: round2(manualDiscount + promoDiscount),
+    appliedPromo,
+    eligibleFreebies,
+    activeAutoFreebies,
+    shippingFee,
+    vatAmount,
+    otherFeeAmount,
+    netTotal,
+    maxWallet,
+    walletUsed,
+    remainingToPay,
+    changeAmount,
+    earnedPoints
+  };
+}

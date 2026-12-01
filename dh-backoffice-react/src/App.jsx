@@ -19,6 +19,7 @@ const ManagersOverview = lazy(() => import('./pages/ManagersOverview/index'))
 const Customers = lazy(() => import('./pages/Customers')) 
 const HistoryPage = lazy(() => import('./pages/History/index.jsx')) 
 const BillingMain = lazy(() => import('./pages/billing/BillingMain'))
+const BillingV2Main = lazy(() => import('./pages/billing-v2/BillingV2Main'))
 const ClaimMain = lazy(() => import('./pages/claims/ClaimMain')) 
 const GalleryMain = lazy(() => import('./pages/gallery/GalleryMain')) 
 const EmailMain = lazy(() => import('./pages/emails/EmailMain'))
@@ -186,6 +187,7 @@ function AppContent() {
           <Route path="todo/archive" element={<TodoArchive />} />
           <Route path="claims" element={<ClaimMain />} />
           <Route path="billing" element={<BillingMain />} />
+          <Route path="billing-v2" element={<BillingV2Main />} />
           
           {/* 🔒 พื้นที่สำหรับ Manager เท่านั้น */}
           <Route element={<ManagerRoute />}>

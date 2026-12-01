@@ -90,10 +90,11 @@ async function fetchDependencies(transaction, orderData, statusLower) {
   const existingOrderIdStr = String(orderData.orderId || '');
   const hasExistingOfficialId = existingOrderIdStr.startsWith('DH-') && !existingOrderIdStr.startsWith('DH-TEMP-');
   const isOfficialStatus = (statusLower !== 'draft');
+  const needsOfficialId = (isOfficialStatus || Boolean(orderData.alwaysAssignOfficialId)) && !hasExistingOfficialId;
+  if (needsOfficialId) {
+    counterSnap = await transaction.get(counterRef);
+  }
   if (isOfficialStatus) {
-    if (!hasExistingOfficialId) {
-      counterSnap = await transaction.get(counterRef);
-    }
 
     const promosList = Array.isArray(orderData.appliedPromotions) 
       ? orderData.appliedPromotions 
@@ -317,9 +318,9 @@ export const billingTransactionService = {
           const isOnAccount = (statusLower === 'on_account');
           const existingIdStr = String(finalOrderId || '');
           const hasExistingOfficialId = existingIdStr.startsWith('DH-') && !existingIdStr.startsWith('DH-TEMP-');
-          const isOfficialOrder = (statusLower !== 'draft');
+          const shouldAssignOfficialId = (statusLower !== 'draft') || Boolean(orderData.alwaysAssignOfficialId);
           let shouldIncrementCounter = false;
-          if (isOfficialOrder && !hasExistingOfficialId) {
+          if (shouldAssignOfficialId && !hasExistingOfficialId) {
             const currentSeq = (counterSnap?.exists() ? counterSnap.data()[yearStr] || 0 : 0) + 1;
             const paddedSeq = String(currentSeq).padStart(4, '0');
             finalOrderId = `DH-${yearStr.slice(2)}-${paddedSeq}`;

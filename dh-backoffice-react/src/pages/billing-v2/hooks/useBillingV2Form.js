@@ -1,0 +1,1022 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { doc, getDoc } from 'firebase/firestore';
+import toast from 'react-hot-toast';
+import { convertToThaiBahtText, safeJsonParse } from 'dh-shared';
+import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
+import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
+import { unwrapCreditConfig } from 'dh-shared/src/utils/creditUtils';
+
+import { auth, db } from '../../../firebase/config';
+import { useAuth } from '../../../contexts/AuthContext';
+import { billingService } from '../../../firebase/billingService';
+import { catalogHydrationService } from '../../../firebase/catalogHydrationService';
+import { promotionService } from '../../../firebase/promotionService';
+import { freebieService } from '../../../firebase/freebieService';
+import { slipStorageService } from '../../../firebase/slipStorageService';
+import { syncRecentOrdersCatalog } from '../../../firebase/orderSyncService';
+import { fetchAndCacheRoleTiers, setCachedTiers } from '../../../firebase/credit/creditFormatService';
+import { calculateBillingV2Totals, sanitizeNum } from '../utils/billingV2Calculations';
+import {
+  DEFAULT_WARRANTY_TERMS,
+  PAYMENT_MODE_OPTIONS,
+  SHIPPING_METHOD_OPTIONS
+} from '../utils/billingV2Formatters';
+
+const MARKETING_CACHE_KEY_PROMOS = 'dh_pos_promos_cache_v1';
+const MARKETING_CACHE_KEY_FREEBIES = 'dh_pos_freebies_cache_v1';
+const MARKETING_CACHE_KEY_TIME = 'dh_pos_marketing_cache_time_v1';
+const CREDIT_CONFIG_CACHE_KEY = 'dh_pos_credit_config_cache_v1';
+const ROLE_TIERS_CACHE_KEY = 'dh_pos_role_tiers_cache_v1';
+const CREDIT_CACHE_TIME_KEY = 'dh_pos_credit_cache_time_v1';
+const CACHE_TTL = 10 * 60 * 1000;
+
+const createEmptyRow = (isFreebie = false) => ({
+  rowKey: `row_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+  sku: '',
+  name: '',
+  type: '',
+  category: '',
+  qty: 1,
+  price: 0,
+  baseWholesale: 0,
+  baseRetail: 0,
+  discount: 0,
+  stock: null,
+  isFreebie: Boolean(isFreebie),
+  note: '',
+  noteColor: 'rose',
+  noteOpen: false
+});
+
+const todayIso = () => {
+  const d = new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
+
+const createBlankDraft = (staffNickname) => ({
+  isEditing: false,
+  docId: null,
+  orderId: '',
+  date: todayIso(),
+  customer: null,
+  walkInName: '',
+  walkInPhone: '',
+  hidePhone: false,
+  priceMode: 'wholesale',
+  staffNickname: staffNickname || 'พนักงาน',
+  openedBy: auth?.currentUser?.uid || null,
+  isWebOrder: false,
+  isStockDeducted: false,
+  isWalletDeducted: false,
+  isPromoQuotaDeducted: false,
+  originalDeductedItems: null,
+  channel: 'pos',
+  source: 'pos',
+  fulfillmentType: 'Delivery',
+  courier: 'KEX',
+  shippingFee: 50,
+  vatType: 'exempt',
+  vatOnShipping: false,
+  overallDiscount: 0,
+  overallDiscountType: 'BAHT',
+  otherFeeName: '',
+  otherFeeAmount: 0,
+  useWallet: false,
+  // R20: Default OFF for both Auto-Promotion and Auto-Freebie
+  autoPromoEnabled: false,
+  manualPromoId: null,
+  appliedPromoDetails: null,
+  autoFreebieEnabled: false,
+  disabledFreebieIds: [],
+  manualFreebieIds: [],
+  paymentMethod: 'Transfer',
+  bankAccount: 'UNPAID',
+  transactionRef: '',
+  cashReceived: '',
+  slipImage: null,
+  slipUrl: null,
+  slipStoragePath: null,
+  slipVerificationStatus: 'none',
+  ocrResult: null,
+  billNote: '',
+  terms: DEFAULT_WARRANTY_TERMS,
+  receiptFormat: 'short',
+  items: [createEmptyRow(false)]
+});
+
+function hydrateDraftFromOrder(order, customersList, fallbackStaffNickname) {
+  const base = createBlankDraft(fallbackStaffNickname);
+  if (!order) return base;
+
+  const matchedCust =
+    (customersList || []).find(
+      (c) =>
+        (order.customer?.uid && (c.uid === order.customer.uid || c.id === order.customer.uid)) ||
+        (order.userId && (c.uid === order.userId || c.id === order.userId))
+    ) ||
+    (order.customer?.uid && order.customer.uid !== 'WALK-IN' ? order.customer : null);
+
+  const nonFreebieItems = (order.items || [])
+    .filter((i) => !i.isFreebie)
+    .map((i, idx) => ({
+      rowKey: `edit_${idx}_${i.sku || Date.now()}`,
+      sku: i.sku || '',
+      name: i.name || i.itemName || '',
+      type: i.type || '',
+      category: i.category || '',
+      qty: Math.max(1, sanitizeNum(i.qty ?? i.quantity ?? 1)),
+      price: Math.max(0, sanitizeNum(i.price ?? i.pricePerUnit ?? i.unitPrice ?? 0)),
+      baseWholesale: sanitizeNum(i.baseWholesale ?? i.price ?? 0),
+      baseRetail: sanitizeNum(i.baseRetail ?? i.price ?? 0),
+      discount: Math.max(0, sanitizeNum(i.discount ?? 0)),
+      stock: i.stock ?? null,
+      isFreebie: false,
+      note: i.note || '',
+      noteColor: i.noteColor || 'rose',
+      noteOpen: false,
+      image: i.image || null
+    }));
+
+  const rawStaff = order.staffNickname || order.createdByName || order.sellerName;
+  const lockedStaff =
+    rawStaff && !['POS', 'SYSTEM', 'FRONTEND', 'WEB'].includes(String(rawStaff).toUpperCase())
+      ? rawStaff
+      : order.isWebOrder
+        ? fallbackStaffNickname
+        : fallbackStaffNickname;
+
+  const createdDate =
+    order.createdAt?.toDate?.() ||
+    (order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000) : null);
+  const dateStr = createdDate
+    ? `${createdDate.getFullYear()}-${String(createdDate.getMonth() + 1).padStart(2, '0')}-${String(
+        createdDate.getDate()
+      ).padStart(2, '0')}`
+    : todayIso();
+
+  const paymentMethod = order.paymentMethod || 'Transfer';
+  const bankAccount =
+    paymentMethod === 'Cash'
+      ? 'CASH'
+      : order.paymentStatus === 'on_account' || order.orderStatus === 'on_account'
+        ? 'CREDIT_UNPAID'
+        : order.bankAccount || 'UNPAID';
+
+  const appliedPromo = order.appliedPromotion || (order.appliedPromotions && order.appliedPromotions[0]) || null;
+
+  return {
+    ...base,
+    isEditing: true,
+    docId: order.id || order.docId || null,
+    orderId: order.orderId || order.id || base.orderId,
+    date: dateStr,
+    customer: matchedCust,
+    walkInName: matchedCust ? '' : order.customer?.accountName || order.walkInName || '',
+    walkInPhone: matchedCust ? '' : order.customer?.phone || order.walkInPhone || '',
+    hidePhone: Boolean(order.customer?.hidePhone || order.hidePhone),
+    priceMode: order.priceMode || 'wholesale',
+    staffNickname: lockedStaff,
+    openedBy: order.openedBy || order.staffUid || auth?.currentUser?.uid || null,
+    isWebOrder: Boolean(order.isWebOrder || order.channel === 'storefront' || order.source === 'storefront'),
+    isStockDeducted: Boolean(order.isStockDeducted),
+    isWalletDeducted: Boolean(order.isWalletDeducted),
+    isPromoQuotaDeducted: Boolean(order.isPromoQuotaDeducted),
+    originalDeductedItems: order.isStockDeducted ? order.originalDeductedItems || order.items || null : null,
+    channel: order.channel || (order.isWebOrder ? 'storefront' : 'pos'),
+    source: order.source || (order.isWebOrder ? 'storefront' : 'pos'),
+    fulfillmentType: order.fulfillmentType || 'Delivery',
+    courier:
+      order.fulfillmentType === 'StorePickup'
+        ? 'StorePickup'
+        : order.fulfillmentType === 'ZeerBranch'
+          ? 'ZeerBranch'
+          : order.courier || order.shippingMethod || 'KEX',
+    shippingFee: sanitizeNum(order.shippingFee ?? order.shippingCost ?? 0),
+    vatType: order.vatType || 'exempt',
+    vatOnShipping: Boolean(order.vatOnShipping),
+    overallDiscount: sanitizeNum(order.overallDiscount ?? 0),
+    overallDiscountType: order.overallDiscountType || 'BAHT',
+    otherFeeName: order.otherFeeName || '',
+    otherFeeAmount: sanitizeNum(order.otherFeeAmount ?? 0),
+    useWallet: sanitizeNum(order.walletUsed ?? order.walletUsedAmount ?? 0) > 0,
+    autoPromoEnabled: false,
+    manualPromoId: appliedPromo?.id || null,
+    appliedPromoDetails: appliedPromo,
+    autoFreebieEnabled: false,
+    disabledFreebieIds: [],
+    manualFreebieIds: Array.isArray(order.appliedFreebies)
+      ? order.appliedFreebies.map((f) => f.id).filter(Boolean)
+      : [],
+    paymentMethod,
+    bankAccount,
+    transactionRef: order.transactionRef || order.trackingNumber || '',
+    cashReceived: order.cashReceived != null ? String(order.cashReceived) : '',
+    slipImage: order.slipImage || order.slipUrl || null,
+    slipUrl: order.slipUrl || order.slipImage || null,
+    slipStoragePath: order.slipStoragePath || null,
+    slipVerificationStatus: order.slipVerificationStatus || (order.slipUrl || order.slipImage ? 'unverified' : 'none'),
+    ocrResult: order.ocrResult || null,
+    billNote: String(order.billNote || order.notes || '').replace(/\n?\[บันทึกโดยระบบอัตโนมัติ\]/g, '').trim(),
+    receiptFormat: order.receiptFormat || 'short',
+    items: nonFreebieItems.length > 0 ? nonFreebieItems : [createEmptyRow(false)]
+  };
+}
+
+export function useBillingV2Form({
+  customers = [],
+  editingOrder = null,
+  onSavedAndShowA5,
+  onBackToList,
+  onCustomerAddedLocally
+}) {
+  const { user, profile } = useAuth();
+  const loggedInNickname =
+    profile?.nickname || profile?.displayName || user?.displayName || user?.email?.split('@')[0] || 'พนักงาน';
+
+  const [draft, setDraft] = useState(() =>
+    editingOrder ? hydrateDraftFromOrder(editingOrder, customers, loggedInNickname) : createBlankDraft(loggedInNickname)
+  );
+  const [products, setProducts] = useState([]);
+  const [activePromotions, setActivePromotions] = useState([]);
+  const [activeFreebies, setActiveFreebies] = useState([]);
+  const [creditConfig, setCreditConfig] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingSlip, setIsUploadingSlip] = useState(false);
+
+  const submitLockRef = useRef(false);
+  const customerInputRef = useRef(null);
+  const firstItemInputRef = useRef(null);
+  const cashInputRef = useRef(null);
+
+  // Sync when editingOrder changes
+  useEffect(() => {
+    if (editingOrder) {
+      setDraft(hydrateDraftFromOrder(editingOrder, customers, loggedInNickname));
+    } else {
+      setDraft(createBlankDraft(loggedInNickname));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingOrder?.id, editingOrder?.orderId]);
+
+  // Sync customer wallet/profile once cached customers finish loading during edit
+  useEffect(() => {
+    if (!editingOrder || !Array.isArray(customers) || customers.length === 0) return;
+    setDraft((prev) => {
+      const targetUid = prev.customer?.uid || prev.customer?.id || editingOrder.userId || editingOrder.customer?.uid;
+      if (!targetUid || targetUid === 'WALK-IN') return prev;
+      const found = customers.find((c) => c.uid === targetUid || c.id === targetUid);
+      if (!found) return prev;
+      return { ...prev, customer: found };
+    });
+  }, [customers, editingOrder]);
+
+  // 1. Hydrate Product Catalog (L1 Memory -> L2 IndexedDB -> L3 Chunks <= 8 reads)
+  useEffect(() => {
+    let active = true;
+    catalogHydrationService
+      .hydrateCatalog()
+      .then((res) => {
+        const list = Array.isArray(res) ? res : res?.products;
+        if (active && Array.isArray(list)) setProducts(list);
+      })
+      .catch((err) => console.warn('[BillingV2] Catalog hydration warning:', err));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // 2. Hydrate Promotions & Freebies (SessionStorage 10-min TTL Cache -> 0 Read warm)
+  useEffect(() => {
+    let active = true;
+    const loadMarketing = async () => {
+      const now = Date.now();
+      try {
+        const ts = Number(sessionStorage.getItem(MARKETING_CACHE_KEY_TIME) || 0);
+        if (ts && now - ts < CACHE_TTL) {
+          const cachedP = safeJsonParse(sessionStorage.getItem(MARKETING_CACHE_KEY_PROMOS));
+          const cachedF = safeJsonParse(sessionStorage.getItem(MARKETING_CACHE_KEY_FREEBIES));
+          if (Array.isArray(cachedP) && Array.isArray(cachedF)) {
+            if (active) {
+              setActivePromotions(cachedP);
+              setActiveFreebies(cachedF);
+            }
+            return;
+          }
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+
+      try {
+        const [promos, freebies] = await Promise.all([
+          promotionService.getActivePromotions?.() || [],
+          freebieService.getActiveFreebies?.() || []
+        ]);
+        const safeP = Array.isArray(promos) ? promos : [];
+        const safeF = Array.isArray(freebies) ? freebies : [];
+        try {
+          sessionStorage.setItem(MARKETING_CACHE_KEY_PROMOS, JSON.stringify(safeP));
+          sessionStorage.setItem(MARKETING_CACHE_KEY_FREEBIES, JSON.stringify(safeF));
+          sessionStorage.setItem(MARKETING_CACHE_KEY_TIME, String(Date.now()));
+        } catch {
+        // Ignore storage read errors
+      }
+        if (active) {
+          setActivePromotions(safeP);
+          setActiveFreebies(safeF);
+        }
+      } catch (err) {
+        console.warn('[BillingV2] Marketing fetch warning:', err);
+      }
+    };
+    loadMarketing();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // 3. Hydrate Credit Config & Role Tiers (SessionStorage 10-min TTL Cache -> 0 Read warm)
+  useEffect(() => {
+    let active = true;
+    const loadCredit = async () => {
+      const now = Date.now();
+      try {
+        const ts = Number(sessionStorage.getItem(CREDIT_CACHE_TIME_KEY) || 0);
+        if (ts && now - ts < CACHE_TTL) {
+          const rawCfg = safeJsonParse(sessionStorage.getItem(CREDIT_CONFIG_CACHE_KEY));
+          const rawTiers = safeJsonParse(sessionStorage.getItem(ROLE_TIERS_CACHE_KEY));
+          if (Array.isArray(rawTiers) && rawTiers.length > 0) setCachedTiers(rawTiers);
+          if (rawCfg) {
+            if (active) setCreditConfig(rawCfg);
+            return;
+          }
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+
+      try {
+        const [cfgSnap, tiers] = await Promise.all([
+          getDoc(doc(db, getCollectionPath('settings'), 'credit_config')),
+          fetchAndCacheRoleTiers()
+        ]);
+        const resolvedCfg = cfgSnap.exists() ? unwrapCreditConfig(cfgSnap.data()) : { earningRate: 100 };
+        try {
+          sessionStorage.setItem(CREDIT_CONFIG_CACHE_KEY, JSON.stringify(resolvedCfg));
+          if (Array.isArray(tiers)) sessionStorage.setItem(ROLE_TIERS_CACHE_KEY, JSON.stringify(tiers));
+          sessionStorage.setItem(CREDIT_CACHE_TIME_KEY, String(Date.now()));
+        } catch {
+        // Ignore storage read errors
+      }
+        if (active) setCreditConfig(resolvedCfg);
+      } catch (err) {
+        console.warn('[BillingV2] Credit config warning:', err);
+      }
+    };
+    loadCredit();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const calc = useMemo(
+    () =>
+      calculateBillingV2Totals({
+        draft,
+        activePromotions,
+        activeFreebies,
+        creditConfig
+      }),
+    [draft, activePromotions, activeFreebies, creditConfig]
+  );
+
+  const updateDraft = useCallback((patch) => {
+    setDraft((prev) => ({
+      ...prev,
+      ...(typeof patch === 'function' ? patch(prev) : patch)
+    }));
+  }, []);
+
+  const selectCustomer = useCallback(
+    (cust) => {
+      if (!cust) {
+        updateDraft({ customer: null, useWallet: false, walkInName: '', walkInPhone: '' });
+        return;
+      }
+      const uid = cust.uid || cust.id || '';
+      let mem = {};
+      try {
+        mem = safeJsonParse(localStorage.getItem(`dh_cust_pref_${uid}`)) || {};
+      } catch {
+        // Ignore storage read errors
+      }
+      const pref = { ...(cust.preferences || {}), ...mem };
+      const roleStr = String(cust.role || cust.rank || '').toLowerCase();
+      const isWholesale =
+        roleStr.includes('wholesale') ||
+        roleStr.includes('ช่าง') ||
+        roleStr.includes('partner') ||
+        roleStr.includes('vip') ||
+        String(cust.accountName || '').includes('บริษัท');
+      const targetPriceMode = pref.priceMode || (isWholesale ? 'wholesale' : 'retail');
+      const targetVat = pref.vatType || (String(cust.accountName || '').includes('บริษัท') ? 'included' : 'exempt');
+      const targetCourier = pref.courier || cust.logisticProvider || cust.preferredCourier || 'KEX';
+      const shipOpt = SHIPPING_METHOD_OPTIONS.find((s) => s.value === targetCourier);
+
+      setDraft((prev) => ({
+        ...prev,
+        customer: cust,
+        walkInName: '',
+        walkInPhone: '',
+        priceMode: targetPriceMode,
+        vatType: targetVat,
+        courier: shipOpt ? shipOpt.value : prev.courier,
+        fulfillmentType: shipOpt ? shipOpt.fulfillmentType : prev.fulfillmentType,
+        shippingFee: shipOpt ? shipOpt.defaultFee : prev.shippingFee,
+        useWallet: false,
+        items: prev.items.map((item) => {
+          if (item.isFreebie || !item.sku) return item;
+          const nextPrice = targetPriceMode === 'wholesale' ? item.baseWholesale || item.price : item.baseRetail || item.price;
+          return { ...item, price: Number(nextPrice || item.price || 0) };
+        })
+      }));
+    },
+    [updateDraft]
+  );
+
+  const pickProductForRow = useCallback((rowIdx, product) => {
+    if (!product) return;
+    setDraft((prev) => {
+      const baseWholesale = Number(product.Price ?? product.retailPrice ?? 0);
+      const baseRetail = Number(product.retailPrice ?? product.Price ?? 0);
+      const targetPrice = prev.priceMode === 'wholesale' ? baseWholesale : baseRetail;
+      const resolvedStock = Number(
+        product.stockQuantity ?? product.stock ?? product.availableStock ?? product.quantity ?? 0
+      );
+      const nextItems = prev.items.map((row, i) => {
+        if (i !== rowIdx) return row;
+        return {
+          ...row,
+          sku: product.sku || product.id || '',
+          name: product.name || '',
+          type: product.type || '',
+          category: product.category || '',
+          baseWholesale,
+          baseRetail,
+          price: row.isFreebie ? 0 : targetPrice,
+          stock: resolvedStock,
+          image: product.image || product.imageUrl || (Array.isArray(product.images) && product.images[0]) || null
+        };
+      });
+      return { ...prev, items: nextItems };
+    });
+  }, []);
+
+  const updateRow = useCallback((rowIdx, patch) => {
+    setDraft((prev) => ({
+      ...prev,
+      items: prev.items.map((row, i) => (i === rowIdx ? { ...row, ...patch } : row))
+    }));
+  }, []);
+
+  const addRow = useCallback((isFreebie = false) => {
+    setDraft((prev) => ({
+      ...prev,
+      items: [...prev.items, createEmptyRow(isFreebie)]
+    }));
+  }, []);
+
+  const removeRow = useCallback((rowIdx) => {
+    setDraft((prev) => {
+      if (prev.items.length <= 1) return { ...prev, items: [createEmptyRow(false)] };
+      return { ...prev, items: prev.items.filter((_, i) => i !== rowIdx) };
+    });
+  }, []);
+
+  const handleBarcodeMatch = useCallback(
+    (rawCode) => {
+      const q = String(rawCode || '').trim().toUpperCase();
+      if (!q) return false;
+      const found = products.find(
+        (p) => String(p.sku || '').toUpperCase() === q || String(p.barcode || '').toUpperCase() === q
+      );
+      if (!found) return false;
+
+      setDraft((prev) => {
+        const baseWholesale = Number(found.Price ?? found.retailPrice ?? 0);
+        const baseRetail = Number(found.retailPrice ?? found.Price ?? 0);
+        const targetPrice = prev.priceMode === 'wholesale' ? baseWholesale : baseRetail;
+        const resolvedStock = Number(found.stockQuantity ?? found.stock ?? found.availableStock ?? 0);
+
+        const existIdx = prev.items.findIndex(
+          (i) => !i.isFreebie && String(i.sku || '').toUpperCase() === String(found.sku || '').toUpperCase()
+        );
+        if (existIdx >= 0) {
+          const next = [...prev.items];
+          next[existIdx] = { ...next[existIdx], qty: Number(next[existIdx].qty || 1) + 1 };
+          return { ...prev, items: next };
+        }
+
+        const emptyIdx = prev.items.findIndex((i) => !i.sku && !i.name);
+        const newRow = {
+          ...createEmptyRow(false),
+          sku: found.sku || '',
+          name: found.name || '',
+          type: found.type || '',
+          category: found.category || '',
+          baseWholesale,
+          baseRetail,
+          price: targetPrice,
+          stock: resolvedStock,
+          image: found.image || found.imageUrl || null
+        };
+        if (emptyIdx >= 0) {
+          const next = [...prev.items];
+          next[emptyIdx] = newRow;
+          return { ...prev, items: next };
+        }
+        return { ...prev, items: [...prev.items, newRow] };
+      });
+      toast.success(`เพิ่มสินค้า ${found.sku} แล้ว`);
+      return true;
+    },
+    [products]
+  );
+
+  const toggleFreebieItem = useCallback((fbId) => {
+    setDraft((prev) => {
+      if (prev.autoFreebieEnabled) {
+        const list = prev.disabledFreebieIds || [];
+        return {
+          ...prev,
+          disabledFreebieIds: list.includes(fbId) ? list.filter((id) => id !== fbId) : [...list, fbId]
+        };
+      }
+      const list = prev.manualFreebieIds || [];
+      return {
+        ...prev,
+        manualFreebieIds: list.includes(fbId) ? list.filter((id) => id !== fbId) : [...list, fbId]
+      };
+    });
+  }, []);
+
+  const handlePaymentModeChange = useCallback((bankCode) => {
+    const opt = PAYMENT_MODE_OPTIONS.find((o) => o.value === bankCode);
+    setDraft((prev) => ({
+      ...prev,
+      bankAccount: bankCode,
+      paymentMethod: opt?.paymentMethod || 'Transfer'
+    }));
+  }, []);
+
+  const handleShippingChange = useCallback((courierCode) => {
+    const opt = SHIPPING_METHOD_OPTIONS.find((s) => s.value === courierCode);
+    setDraft((prev) => ({
+      ...prev,
+      courier: courierCode,
+      fulfillmentType: opt?.fulfillmentType || 'Delivery',
+      shippingFee: opt ? opt.defaultFee : prev.shippingFee
+    }));
+  }, []);
+
+  // R25: Slip Upload + OCR via centralized slipStorageService (same flow as usePosActions)
+  const handleSlipUpload = useCallback(
+    async (file) => {
+      if (!file) return;
+      setIsUploadingSlip(true);
+      try {
+        const orderIdForSlip = draft.orderId || `DH-TEMP-${Math.floor(1000 + Math.random() * 9000)}`;
+        const uploadedUrl = await slipStorageService.uploadSlip(file, orderIdForSlip);
+
+        let storagePath = `slips/${orderIdForSlip}`;
+        try {
+          const urlMatch = String(uploadedUrl || '').match(/\/o\/([^?]+)/);
+          if (urlMatch && urlMatch[1]) storagePath = decodeURIComponent(urlMatch[1]);
+        } catch {
+        // Ignore storage read errors
+      }
+
+        let ocrData = null;
+        let isOcrVerified = false;
+        try {
+          if (typeof slipStorageService.verifySlipOcr === 'function') {
+            const ocrRes = await slipStorageService.verifySlipOcr(
+              uploadedUrl,
+              orderIdForSlip,
+              sanitizeNum(calc.remainingToPay),
+              file
+            );
+            if (ocrRes?.success && !ocrRes?.requiresManualVerification && ocrRes?.ocrData) {
+              ocrData = ocrRes.ocrData;
+              isOcrVerified = true;
+            }
+          }
+        } catch (ocrErr) {
+          console.warn('[BillingV2] OCR warning:', ocrErr);
+        }
+
+        const patch = {
+          slipImage: uploadedUrl,
+          slipUrl: uploadedUrl,
+          slipStoragePath: storagePath,
+          slipVerificationStatus: isOcrVerified ? 'verified' : 'unverified',
+          ocrResult: ocrData || null
+        };
+        if (isOcrVerified && ocrData) {
+          if (ocrData.transactionRef && ocrData.transactionRef !== 'n/a') {
+            patch.transactionRef = ocrData.transactionRef;
+          }
+          if (ocrData.bankAccount && ['BAY', 'KBANK', 'SCB', 'BBL', 'KTB'].includes(ocrData.bankAccount)) {
+            patch.bankAccount = ocrData.bankAccount;
+            patch.paymentMethod = 'Transfer';
+          }
+        }
+
+        updateDraft(patch);
+        toast.success(
+          isOcrVerified
+            ? `แนบสลิปและตรวจยอด OCR ตรงกัน (฿${Number(ocrData?.amount || calc.remainingToPay).toLocaleString('th-TH', { minimumFractionDigits: 2 })})`
+            : 'แนบสลิปโอนเงินเรียบร้อย'
+        );
+      } catch (err) {
+        console.error('[BillingV2] Slip upload error:', err);
+        toast.error(`อัปโหลดสลิปไม่สำเร็จ: ${err.message || 'เกิดข้อผิดพลาด'}`);
+      } finally {
+        setIsUploadingSlip(false);
+      }
+    },
+    [calc.remainingToPay, draft.orderId, updateDraft]
+  );
+
+  // R24: Confirm before leaving form via styled Pop-up Modal
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+
+  const handleRequestClose = useCallback(() => {
+    setShowExitConfirm(true);
+  }, []);
+
+  const confirmExitWithoutSaving = useCallback(() => {
+    setShowExitConfirm(false);
+    onBackToList?.();
+  }, [onBackToList]);
+
+  const cancelExitConfirm = useCallback(() => {
+    setShowExitConfirm(false);
+  }, []);
+
+  // Save Draft or Paid via billingService.createOrder
+  const handleSaveOrder = useCallback(
+    async (targetAction) => {
+      if (submitLockRef.current || isSaving) return;
+
+      const validItems = (draft.items || []).filter((i) => i.sku || i.name);
+      if (validItems.length === 0) {
+        toast.error('กรุณาเพิ่มรายการสินค้าอย่างน้อย 1 รายการก่อนบันทึก');
+        return;
+      }
+
+      const isTransfer = String(draft.paymentMethod || 'Transfer').toLowerCase() === 'transfer';
+      const bankSelection = String(draft.bankAccount || 'UNPAID');
+
+      let resolvedStatus = targetAction === 'Draft' ? 'Draft' : 'Paid';
+      if (targetAction === 'Paid') {
+        if (!isTransfer) {
+          resolvedStatus = 'Paid';
+        } else if (bankSelection === 'CREDIT_UNPAID') {
+          resolvedStatus = 'OnAccount';
+        } else if (bankSelection === 'UNPAID' || !bankSelection.trim()) {
+          resolvedStatus = 'Pending';
+        } else {
+          resolvedStatus = 'Paid';
+        }
+      }
+
+      const custUid = draft.customer?.uid || draft.customer?.id || '';
+      if (resolvedStatus === 'OnAccount' && (!draft.customer || !custUid || custUid === 'WALK-IN')) {
+        toast.error('บิลลูกค้าเครดิต ใช้ได้เฉพาะลูกค้าสมาชิกเท่านั้น กรุณาเลือกลูกค้าก่อน');
+        return;
+      }
+      if (
+        resolvedStatus === 'Paid' &&
+        draft.paymentMethod === 'Cash' &&
+        sanitizeNum(draft.cashReceived) > 0 &&
+        sanitizeNum(draft.cashReceived) < calc.remainingToPay
+      ) {
+        toast.error('จำนวนเงินสดที่รับมาน้อยกว่ายอดที่ต้องชำระ');
+        return;
+      }
+
+      submitLockRef.current = true;
+      setIsSaving(true);
+
+      try {
+        if (draft.customer && custUid) {
+          try {
+            localStorage.setItem(
+              `dh_cust_pref_${custUid}`,
+              JSON.stringify({
+                priceMode: draft.priceMode,
+                vatType: draft.vatType,
+                fulfillmentType: draft.fulfillmentType,
+                courier: draft.courier,
+                receiptFormat: draft.receiptFormat
+              })
+            );
+          } catch {
+        // Ignore storage read errors
+      }
+        }
+
+        const autoNoteTag = '[บันทึกโดยระบบอัตโนมัติ]';
+        const trimmedNote = String(draft.billNote || '').trim();
+        const finalNote = trimmedNote
+          ? trimmedNote.includes(autoNoteTag)
+            ? trimmedNote
+            : `${trimmedNote}\n${autoNoteTag}`
+          : autoNoteTag;
+
+        const freebieOrderItems = (calc.activeAutoFreebies || []).map((f) => ({
+          sku: f.itemName || f.sku || '',
+          name: `[แถมฟรี] ${f.productName || f.title || f.itemName}`,
+          qty: Math.max(1, sanitizeNum(f.calculatedQty || f.qty || 1)),
+          price: 0,
+          discount: 0,
+          total: 0,
+          isFreebie: true,
+          note: f.title || '',
+          noteColor: 'rose'
+        }));
+
+        const finalOrderItems = [
+          ...validItems.map((i) => {
+            const cleanPrice = i.isFreebie ? 0 : Math.max(0, sanitizeNum(i.price));
+            const cleanDiscount = i.isFreebie ? 0 : Math.min(cleanPrice, Math.max(0, sanitizeNum(i.discount)));
+            const cleanQty = Math.max(1, sanitizeNum(i.qty));
+            return {
+              sku: i.sku || '',
+              name: i.name || '',
+              qty: cleanQty,
+              price: cleanPrice,
+              discount: cleanDiscount,
+              baseWholesale: sanitizeNum(i.baseWholesale ?? cleanPrice),
+              baseRetail: sanitizeNum(i.baseRetail ?? cleanPrice),
+              total: i.isFreebie ? 0 : Math.max(0, (cleanPrice - cleanDiscount) * cleanQty),
+              note: i.note || '',
+              noteColor: i.noteColor || 'rose',
+              isFreebie: Boolean(i.isFreebie),
+              image: i.image || null
+            };
+          }),
+          ...freebieOrderItems
+        ];
+
+        const resolvedCustAddress = draft.customer
+          ? typeof draft.customer.address === 'object'
+            ? draft.customer.address?.fullAddress || draft.customer.legacyAddress || ''
+            : draft.customer.address || draft.customer.legacyAddress || ''
+          : '';
+
+        const rawTaxId = draft.customer?.taxId || draft.customer?.taxInvoice?.taxId || '';
+        const cleanTaxId = (
+          typeof rawTaxId === 'object' ? rawTaxId.taxId || rawTaxId.number || '' : String(rawTaxId || '')
+        ).replace(/\D/g, '');
+
+        const validCustUid = custUid && custUid !== 'WALK-IN' ? custUid : null;
+        const staffUid = auth?.currentUser?.uid || 'System';
+        const lockedNickname = draft.staffNickname || loggedInNickname;
+
+        const orderPayload = {
+          id: draft.docId || null,
+          orderId: draft.orderId || '',
+          alwaysAssignOfficialId: true,
+          userId: validCustUid,
+          customerId: validCustUid,
+          isWebOrder: Boolean(draft.isWebOrder),
+          canBypassBuffer: true,
+          isStockDeducted: Boolean(draft.isStockDeducted),
+          isWalletDeducted: Boolean(draft.isWalletDeducted),
+          isPromoQuotaDeducted: Boolean(draft.isPromoQuotaDeducted),
+          originalDeductedItems: draft.originalDeductedItems || null,
+          channel: draft.channel || (draft.isWebOrder ? 'storefront' : 'pos'),
+          source: draft.source || (draft.isWebOrder ? 'storefront' : 'pos'),
+          orderStatus:
+            resolvedStatus === 'Draft'
+              ? 'Draft'
+              : resolvedStatus === 'OnAccount'
+                ? 'on_account'
+                : resolvedStatus === 'Paid'
+                  ? 'Paid'
+                  : 'Pending',
+          status:
+            resolvedStatus === 'Draft'
+              ? 'Draft'
+              : resolvedStatus === 'OnAccount'
+                ? 'on_account'
+                : resolvedStatus === 'Paid'
+                  ? 'Paid'
+                  : 'Pending',
+          isDraft: resolvedStatus === 'Draft',
+          isCreditBill: resolvedStatus === 'OnAccount',
+          skipStockDeduction: resolvedStatus === 'Draft',
+          paymentStatus:
+            resolvedStatus === 'Draft' || resolvedStatus === 'Pending'
+              ? 'Unpaid'
+              : resolvedStatus === 'OnAccount'
+                ? 'on_account'
+                : 'Paid',
+          paymentMethod: draft.paymentMethod || 'Transfer',
+          bankAccount: isTransfer ? bankSelection : null,
+          transactionRef: draft.transactionRef || '',
+          slipUrl: isTransfer ? draft.slipUrl || draft.slipImage || null : null,
+          slipImage: isTransfer ? draft.slipImage || draft.slipUrl || null : null,
+          slipStoragePath: isTransfer ? draft.slipStoragePath || null : null,
+          slipVerificationStatus: isTransfer ? draft.slipVerificationStatus || 'none' : 'none',
+          ocrResult: isTransfer ? draft.ocrResult || null : null,
+          fulfillmentType: draft.fulfillmentType || 'Delivery',
+          courier: draft.fulfillmentType === 'Delivery' ? draft.courier || 'KEX' : null,
+          receiptFormat: draft.receiptFormat || 'short',
+          priceMode: draft.priceMode || 'wholesale',
+          vatType: draft.vatType || 'exempt',
+          vatOnShipping: Boolean(draft.vatOnShipping),
+          subTotal: calc.itemSubTotal,
+          overallDiscount: calc.manualDiscount,
+          overallDiscountType: draft.overallDiscountType || 'BAHT',
+          promoDiscount: calc.promoDiscount,
+          discountTotal: sanitizeNum(
+            validItems.reduce((s, it) => s + sanitizeNum(it.discount) * Math.max(1, sanitizeNum(it.qty)), 0) +
+              calc.totalDiscount
+          ),
+          shippingFee: calc.shippingFee,
+          otherFeeName: draft.otherFeeName || '',
+          otherFeeAmount: calc.otherFeeAmount,
+          vatAmount: calc.vatAmount,
+          netTotal: calc.netTotal,
+          totals: {
+            subTotal: calc.itemSubTotal,
+            discount: calc.totalDiscount,
+            shippingFee: calc.shippingFee,
+            vatAmount: calc.vatAmount,
+            otherFeeAmount: calc.otherFeeAmount,
+            netTotal: calc.netTotal
+          },
+          walletUsed: calc.walletUsed,
+          earnedPoints: resolvedStatus === 'Paid' ? calc.earnedPoints : 0,
+          remainingToPay: calc.remainingToPay,
+          cashReceived: draft.paymentMethod === 'Cash' ? sanitizeNum(draft.cashReceived) : null,
+          changeAmount: calc.changeAmount > 0 ? calc.changeAmount : 0,
+          appliedPromotion: calc.appliedPromo || null,
+          appliedPromotions: calc.appliedPromo ? [calc.appliedPromo] : [],
+          appliedFreebies:
+            calc.activeAutoFreebies.length > 0
+              ? calc.activeAutoFreebies.map((f) => ({
+                  id: f.id,
+                  title: f.title,
+                  itemName: f.itemName,
+                  productName: f.productName || null,
+                  qty: sanitizeNum(f.calculatedQty || f.qty || 1)
+                }))
+              : null,
+          thaiBahtText: convertToThaiBahtText(calc.remainingToPay) || '',
+          billNote: finalNote,
+          sellerUid: staffUid,
+          staffUid,
+          openedBy: draft.openedBy || staffUid,
+          staffNickname: lockedNickname,
+          createdByName: lockedNickname,
+          customer: draft.customer
+            ? {
+                uid: custUid,
+                accountName: getCustomerDisplayName(draft.customer, ''),
+                phone: draft.customer.phone || draft.customer.phoneNumber || '',
+                address: resolvedCustAddress,
+                taxId: cleanTaxId || '',
+                branch:
+                  typeof draft.customer.branch === 'string'
+                    ? draft.customer.branch
+                    : draft.customer.taxInvoice?.branch || '',
+                hidePhone: Boolean(draft.hidePhone)
+              }
+            : {
+                uid: 'WALK-IN',
+                accountName: draft.walkInName || 'ลูกค้าทั่วไป',
+                phone: draft.walkInPhone || '',
+                address: '',
+                hidePhone: Boolean(draft.hidePhone)
+              },
+          items: finalOrderItems,
+          itemSkus: Array.from(
+            new Set(finalOrderItems.map((i) => String(i.sku || '').trim().toUpperCase()).filter(Boolean))
+          )
+        };
+
+        const savedId = await billingService.createOrder(orderPayload, staffUid, lockedNickname);
+        const finalOrderId = typeof savedId === 'string' ? savedId : savedId?.orderId || draft.orderId;
+
+        syncRecentOrdersCatalog().catch(() => {});
+
+        if (resolvedStatus === 'Draft') {
+          toast.success(`บันทึกร่าง ${finalOrderId} เรียบร้อย (ยังไม่ตัดสต็อก)`);
+          onBackToList?.();
+        } else {
+          toast.success(`บันทึกและรับชำระ ${finalOrderId} เรียบร้อย — เปิดบิล A5 พร้อมพิมพ์/สนิปภาพทันที`);
+          // R23: Jump directly to Split View showing the newly paid A5 receipt
+          onSavedAndShowA5?.(finalOrderId, { ...orderPayload, id: finalOrderId, orderId: finalOrderId });
+        }
+      } catch (err) {
+        console.error('[BillingV2] Save order error:', err);
+        toast.error(`บันทึกบิลไม่สำเร็จ: ${err.message || 'กรุณาลองใหม่อีกครั้ง'}`);
+      } finally {
+        submitLockRef.current = false;
+        setIsSaving(false);
+      }
+    },
+    [calc, draft, isSaving, loggedInNickname, onBackToList, onSavedAndShowA5]
+  );
+
+  // R25: Global Shortcuts (F2, F3, F4, Ctrl+Enter, Ctrl+V Slip Paste) + beforeunload guard
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if ((draft.items || []).some((i) => i.sku || i.name)) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        customerInputRef.current?.focus();
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        firstItemInputRef.current?.focus();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        cashInputRef.current?.focus();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        handleSaveOrder('Paid');
+      }
+    };
+    const handlePaste = (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      const clipItems = e.clipboardData?.items;
+      if (!clipItems) return;
+      for (let i = 0; i < clipItems.length; i++) {
+        if (clipItems[i].type.includes('image')) {
+          const blob = clipItems[i].getAsFile();
+          if (blob) handleSlipUpload(blob);
+          break;
+        }
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('paste', handlePaste);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('paste', handlePaste);
+    };
+  }, [draft.items, handleSaveOrder, handleSlipUpload]);
+
+  const handleQuickCustomerSelected = useCallback(
+    (custObj, isNewlyCreated = false) => {
+      if (isNewlyCreated) onCustomerAddedLocally?.(custObj);
+      selectCustomer(custObj);
+    },
+    [onCustomerAddedLocally, selectCustomer]
+  );
+
+  return {
+    draft,
+    calc,
+    products,
+    activePromotions,
+    activeFreebies,
+    isSaving,
+    isUploadingSlip,
+    customerInputRef,
+    firstItemInputRef,
+    cashInputRef,
+    updateDraft,
+    selectCustomer,
+    pickProductForRow,
+    updateRow,
+    addRow,
+    removeRow,
+    handleBarcodeMatch,
+    toggleFreebieItem,
+    handlePaymentModeChange,
+    handleShippingChange,
+    handleSlipUpload,
+    handleSaveOrder,
+    handleRequestClose,
+    showExitConfirm,
+    confirmExitWithoutSaving,
+    cancelExitConfirm,
+    handleQuickCustomerSelected
+  };
+}

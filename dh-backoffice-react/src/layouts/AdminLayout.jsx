@@ -8,7 +8,6 @@ import { useGlobalShortcuts } from '../hooks/useGlobalShortcuts';
 
 import Sidebar from './components/Sidebar';
 import { GatekeeperChecking, GatekeeperDenied } from './components/GatekeeperUI';
-import FloatingMiniCart from '../components/billing/FloatingMiniCart';
 
 export default function AdminLayout() {
   const location = useLocation();
@@ -53,30 +52,6 @@ export default function AdminLayout() {
   }, [isDark]);
 
   const toggleDarkMode = () => setIsDark(!isDark);
-
-  // --- Floating Mini Cart Visibility Toggle (Persisted in LocalStorage) ---
-  const [isFloatingCartVisible, setIsFloatingCartVisible] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('dh_floating_cart_visible');
-      return saved !== 'false';
-    }
-    return true;
-  });
-
-  const toggleFloatingCart = () => {
-    setIsFloatingCartVisible((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('dh_floating_cart_visible', String(next));
-        window.dispatchEvent(
-          new CustomEvent('dh_floating_cart_visibility_change', {
-            detail: { isVisible: next },
-          })
-        );
-      } catch (e) {}
-      return next;
-    });
-  };
 
   // --- โหลดข้อมูลแจ้งเตือน (Todo / Pending Staff) ---
   useEffect(() => {
@@ -136,8 +111,6 @@ export default function AdminLayout() {
         managerApprovalCount={managerApprovalCount}
         isDark={isDark}
         toggleDarkMode={toggleDarkMode}
-        isFloatingCartVisible={isFloatingCartVisible}
-        toggleFloatingCart={toggleFloatingCart}
       />
 
       {/* Main Content Area */}
@@ -146,8 +119,6 @@ export default function AdminLayout() {
         <div className="absolute top-0 left-0 w-full h-[300px] bg-linear-to-b from-blue-50/30 to-transparent dark:from-blue-900/20 dark:to-transparent pointer-events-none -z-10"></div>
         <Outlet context={{ isPosOpen, setIsPosOpen }} />
       </main>
-
-      <FloatingMiniCart isPosOpen={isPosOpen} isVisible={isFloatingCartVisible} />
     </div>
   );
 }

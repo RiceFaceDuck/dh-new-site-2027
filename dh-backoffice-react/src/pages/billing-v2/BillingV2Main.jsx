@@ -1,0 +1,176 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { ErrorBoundary } from '../../components/ErrorBoundary';
+import useBillingOrders from '../../components/billing/hooks/useBillingOrders';
+import { useCustomerData } from '../Customers/hooks/useCustomerData';
+import { useBillingV2Form } from './hooks/useBillingV2Form';
+import ReceiptListView from './components/ReceiptListView';
+import ReceiptSplitView from './components/ReceiptSplitView';
+import ReceiptFormView from './components/form/ReceiptFormView';
+import './styles/billing-v2.css';
+
+/**
+ * Scoped wrapper: loads Customer Directory Cache (0 Read warm) ONLY when Form View is mounted
+ */
+function BillingV2FormContainer({ editingOrder, onSavedAndShowA5, onBackToList }) {
+  const { customers: cachedCustomers } = useCustomerData();
+  const [localAddedCustomers, setLocalAddedCustomers] = useState([]);
+
+  const mergedCustomers =
+    localAddedCustomers.length > 0
+      ? [...localAddedCustomers, ...(cachedCustomers || [])]
+      : cachedCustomers || [];
+
+  const form = useBillingV2Form({
+    customers: mergedCustomers,
+    editingOrder,
+    onSavedAndShowA5,
+    onBackToList,
+    onCustomerAddedLocally: (cust) => setLocalAddedCustomers((prev) => [cust, ...prev])
+  });
+
+  return <ReceiptFormView form={form} customers={mergedCustomers} />;
+}
+
+export default function BillingV2Main() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const {
+    orders,
+    filteredOrders,
+    loading,
+    isSearching,
+    filter,
+    setFilter,
+    searchQuery,
+    setSearchQuery,
+    dateRange,
+    setDateRange,
+    refreshOrders
+  } = useBillingOrders();
+
+  const [view, setView] = useState('list'); // 'list' | 'form'
+  const [selectedOrderId, setSelectedOrderId] = useState(null);
+  const [optimisticOrder, setOptimisticOrder] = useState(null);
+  const [editingOrder, setEditingOrder] = useState(null);
+
+  const openNewBill = useCallback(() => {
+    setEditingOrder(null);
+    setSelectedOrderId(null);
+    setOptimisticOrder(null);
+    setView('form');
+  }, []);
+
+  // Listen to router state { newBill: true } from Sidebar [+] button
+  useEffect(() => {
+    if (location.state?.newBill) {
+      openNewBill();
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.state, location.pathname, navigate, openNewBill]);
+
+  // Listen to global CustomEvent 'dh_open_new_bill_v2' from Sidebar [+] button + Alt+N shortcut
+  useEffect(() => {
+    const handleOpenNew = () => openNewBill();
+    const handleNavClick = () => {
+      // If currently in Split View, return directly to List View
+      // (If in Form View, ReceiptFormView listens and shows Exit Confirmation Pop-up)
+      if (view !== 'form') {
+        setSelectedOrderId(null);
+        setOptimisticOrder(null);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.altKey && (e.key === 'n' || e.key === 'N')) {
+        e.preventDefault();
+        openNewBill();
+      }
+    };
+    window.addEventListener('dh_open_new_bill_v2', handleOpenNew);
+    window.addEventListener('dh_billing_v2_nav_click', handleNavClick);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('dh_open_new_bill_v2', handleOpenNew);
+      window.removeEventListener('dh_billing_v2_nav_click', handleNavClick);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [openNewBill, view]);
+
+  const selectedOrder = selectedOrderId
+    ? orders.find((o) => o.orderId === selectedOrderId || o.id === selectedOrderId) ||
+      (optimisticOrder && (optimisticOrder.orderId === selectedOrderId || optimisticOrder.id === selectedOrderId)
+        ? optimisticOrder
+        : null)
+    : null;
+
+  const handleSavedAndShowA5 = useCallback((finalOrderId, fallbackOrderObj) => {
+    setOptimisticOrder(fallbackOrderObj || null);
+    setEditingOrder(null);
+    setSelectedOrderId(finalOrderId);
+    setView('list');
+  }, []);
+
+  const handleBackToList = useCallback(() => {
+    setEditingOrder(null);
+    setView('list');
+  }, []);
+
+  return (
+    <ErrorBoundary>
+      <div className="billing-v2-root">
+        {view === 'form' ? (
+          <BillingV2FormContainer
+            editingOrder={editingOrder}
+            onSavedAndShowA5={handleSavedAndShowA5}
+            onBackToList={handleBackToList}
+          />
+        ) : selectedOrder ? (
+          <ReceiptSplitView
+            filteredOrders={filteredOrders}
+            selectedOrder={selectedOrder}
+            onSelectOrder={(order) => {
+              setOptimisticOrder(null);
+              setSelectedOrderId(order.orderId || order.id);
+            }}
+            onClose={() => {
+              setSelectedOrderId(null);
+              setOptimisticOrder(null);
+            }}
+            onNewBill={openNewBill}
+            onEditOrder={(order) => {
+              setEditingOrder(order);
+              setSelectedOrderId(null);
+              setView('form');
+            }}
+            onOrderMutated={() => refreshOrders()}
+          />
+        ) : (
+          <ReceiptListView
+            orders={orders}
+            filteredOrders={filteredOrders}
+            loading={loading}
+            isSearching={isSearching}
+            filter={filter}
+            setFilter={setFilter}
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            dateRange={dateRange}
+            setDateRange={setDateRange}
+            onRefresh={refreshOrders}
+            onNewBill={openNewBill}
+            onSelectOrder={(order) => {
+              setOptimisticOrder(null);
+              setSelectedOrderId(order.orderId || order.id);
+            }}
+            onEditOrder={(order) => {
+              setEditingOrder(order);
+              setSelectedOrderId(null);
+              setView('form');
+            }}
+          />
+        )}
+      </div>
+    </ErrorBoundary>
+  );
+}

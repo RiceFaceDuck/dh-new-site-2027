@@ -1,0 +1,392 @@
+/* ==========================================================================
+   DH Notebook — Billing v2 (Zoho-Familiar Linear Form & Master-Detail Split View)
+   Scoped strictly under .billing-v2-root to avoid leaking into other Backoffice pages
+   Fonts: Prompt (UI / Headings) + IBM Plex Sans Thai tabular-nums (Numbers / Tables / A5)
+   ========================================================================== */
+
+.billing-v2-root {
+  --bv2-paper: #ffffff;
+  --bv2-subtle: #f8fafc;
+  --bv2-header: #f1f5f9;
+  --bv2-hover: #f8fafc;
+
+  --bv2-text-primary: #0f172a;
+  --bv2-text-secondary: #475569;
+  --bv2-text-muted: #94a3b8;
+
+  --bv2-blue: #2563eb;
+  --bv2-blue-hover: #1d4ed8;
+  --bv2-blue-soft: #eff6ff;
+  --bv2-focus-ring: rgba(37, 99, 235, 0.16);
+  --bv2-brand-dh: #16a34a;
+  --bv2-brand-dh-soft: #f0fdf4;
+
+  --bv2-paid: #059669;
+  --bv2-paid-bg: #ecfdf5;
+  --bv2-draft: #d97706;
+  --bv2-draft-bg: #fffbeb;
+  --bv2-void: #dc2626;
+  --bv2-void-bg: #fef2f2;
+  --bv2-web: #0284c7;
+  --bv2-web-bg: #e0f2fe;
+
+  --bv2-border: #e2e8f0;
+  --bv2-border-input: #cbd5e1;
+
+  --bv2-radius-sm: 4px;
+  --bv2-radius-md: 6px;
+  --bv2-radius-lg: 10px;
+
+  --bv2-shadow-sticky: 0 -2px 10px rgba(15, 23, 42, 0.06);
+  --bv2-shadow-float: 0 8px 24px rgba(15, 23, 42, 0.12);
+
+  --bv2-font-ui: 'Prompt', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --bv2-font-num: 'IBM Plex Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  font-family: var(--bv2-font-ui);
+  color: var(--bv2-text-primary);
+  background: var(--bv2-paper);
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.billing-v2-root .bv2-num {
+  font-family: var(--bv2-font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 4-Tier Button System (R18) */
+.billing-v2-root .bv2-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--bv2-radius-md);
+  font-family: var(--bv2-font-ui);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease;
+  white-space: nowrap;
+}
+.billing-v2-root .bv2-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.billing-v2-root .bv2-btn-sm {
+  height: 32px;
+  padding: 0 11px;
+  font-size: 12.5px;
+}
+
+/* Tier 1: Primary (Solid Blue) */
+.billing-v2-root .bv2-btn-primary {
+  background: var(--bv2-blue);
+  color: #ffffff;
+}
+.billing-v2-root .bv2-btn-primary:hover:not(:disabled) {
+  background: var(--bv2-blue-hover);
+}
+
+/* Tier 2: Draft Warm (Soft Amber) */
+.billing-v2-root .bv2-btn-draft {
+  background: #fffbeb;
+  color: #b45309;
+  border-color: #f59e0b;
+}
+.billing-v2-root .bv2-btn-draft:hover:not(:disabled) {
+  background: #fef3c7;
+  border-color: #d97706;
+}
+
+/* Tier 3: Secondary & Freebie Active */
+.billing-v2-root .bv2-btn-secondary {
+  background: #ffffff;
+  color: var(--bv2-text-primary);
+  border-color: var(--bv2-border-input);
+}
+.billing-v2-root .bv2-btn-secondary:hover:not(:disabled) {
+  background: var(--bv2-subtle);
+  border-color: #94a3b8;
+}
+.billing-v2-root .bv2-btn-freebie-active {
+  background: var(--bv2-paid-bg);
+  color: var(--bv2-paid);
+  border-color: #6ee7b7;
+}
+.billing-v2-root .bv2-btn-freebie-active:hover:not(:disabled) {
+  background: #d1fae5;
+}
+
+/* Tier 4: Ghost / Muted */
+.billing-v2-root .bv2-btn-ghost {
+  background: transparent;
+  color: var(--bv2-blue);
+}
+.billing-v2-root .bv2-btn-ghost:hover:not(:disabled) {
+  background: var(--bv2-blue-soft);
+}
+.billing-v2-root .bv2-btn-ghost-muted {
+  background: transparent;
+  color: var(--bv2-text-secondary);
+}
+.billing-v2-root .bv2-btn-ghost-muted:hover:not(:disabled) {
+  background: var(--bv2-header);
+  color: var(--bv2-text-primary);
+}
+
+/* Form Controls */
+.billing-v2-root .bv2-input,
+.billing-v2-root .bv2-select,
+.billing-v2-root .bv2-textarea {
+  width: 100%;
+  font-family: var(--bv2-font-ui);
+  font-size: 13.5px;
+  color: var(--bv2-text-primary);
+  background: #ffffff;
+  border: 1px solid var(--bv2-border-input);
+  border-radius: var(--bv2-radius-md);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.billing-v2-root .bv2-input,
+.billing-v2-root .bv2-select {
+  height: 36px;
+  padding: 0 11px;
+}
+.billing-v2-root .bv2-textarea {
+  padding: 9px 11px;
+  resize: vertical;
+  line-height: 1.55;
+}
+.billing-v2-root .bv2-input:focus,
+.billing-v2-root .bv2-select:focus,
+.billing-v2-root .bv2-textarea:focus {
+  outline: none;
+  border-color: var(--bv2-blue);
+  box-shadow: 0 0 0 3px var(--bv2-focus-ring);
+}
+.billing-v2-root .bv2-input-num {
+  text-align: right;
+  font-family: var(--bv2-font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Status Text (Calm UI — Static, Zero Animation) */
+.billing-v2-root .bv2-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.billing-v2-root .bv2-status-paid { color: var(--bv2-paid); }
+.billing-v2-root .bv2-status-draft { color: var(--bv2-draft); }
+.billing-v2-root .bv2-status-void { color: var(--bv2-void); }
+.billing-v2-root .bv2-status-web { color: var(--bv2-web); }
+
+/* Web Order Row Accent (R14) */
+.billing-v2-root .bv2-web-row {
+  box-shadow: inset 3px 0 0 var(--bv2-web);
+}
+.billing-v2-root .bv2-web-unassigned {
+  background: #f0f9ff;
+}
+.billing-v2-root .bv2-web-unassigned:hover {
+  background: #e0f2fe !important;
+}
+
+/* Zoho List Table */
+.billing-v2-root .bv2-zoho-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.billing-v2-root .bv2-zoho-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bv2-subtle);
+  color: var(--bv2-text-secondary);
+  font-weight: 600;
+  font-size: 12px;
+  text-align: left;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--bv2-border);
+  white-space: nowrap;
+}
+.billing-v2-root .bv2-zoho-table tbody td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--bv2-border);
+  vertical-align: middle;
+}
+.billing-v2-root .bv2-zoho-table tbody tr {
+  cursor: pointer;
+  background: #ffffff;
+  transition: background-color 120ms ease;
+}
+.billing-v2-root .bv2-zoho-table tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+.billing-v2-root .bv2-zoho-table tbody tr:hover {
+  background: #eff6ff;
+}
+.billing-v2-root .bv2-zoho-table tbody tr.bv2-web-unassigned {
+  background: #f0f9ff;
+}
+.billing-v2-root .bv2-zoho-table tbody tr.bv2-web-unassigned:hover {
+  background: #e0f2fe;
+}
+
+/* Master-Detail Split View */
+.billing-v2-root .bv2-split-shell {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bv2-paper);
+}
+.billing-v2-root .bv2-split-master {
+  width: 310px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--bv2-border);
+  display: flex;
+  flex-direction: column;
+  background: var(--bv2-paper);
+}
+.billing-v2-root .bv2-split-master-item {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--bv2-border);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.billing-v2-root .bv2-split-master-item:hover {
+  background: var(--bv2-subtle);
+}
+.billing-v2-root .bv2-split-master-item.active {
+  background: var(--bv2-blue-soft);
+  box-shadow: inset 3px 0 0 var(--bv2-blue);
+}
+
+/* A5 Mode Switch Pill */
+.billing-v2-root .bv2-a5-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--bv2-border-input);
+  border-radius: var(--bv2-radius-md);
+  background: #ffffff;
+  font-size: 12px;
+  color: var(--bv2-text-muted);
+  cursor: pointer;
+}
+.billing-v2-root .bv2-a5-switch .active {
+  color: var(--bv2-blue);
+  font-weight: 600;
+}
+
+/* Combo Autocomplete Dropdown */
+.billing-v2-root .bv2-combo-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid var(--bv2-border);
+  border-radius: var(--bv2-radius-md);
+  box-shadow: var(--bv2-shadow-float);
+  z-index: 45;
+}
+.billing-v2-root .bv2-combo-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid #f1f5f9;
+  cursor: pointer;
+}
+.billing-v2-root .bv2-combo-option:last-child {
+  border-bottom: none;
+}
+.billing-v2-root .bv2-combo-option:hover {
+  background: var(--bv2-blue-soft);
+}
+
+/* Soft Summary Slab */
+.billing-v2-root .bv2-summary-slab {
+  background: var(--bv2-subtle);
+  border: 1px solid var(--bv2-border);
+  border-radius: var(--bv2-radius-lg);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+/* Sticky Document Footer Bar */
+.billing-v2-root .bv2-sticky-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  background: #ffffff;
+  border-top: 1px solid var(--bv2-border);
+  box-shadow: var(--bv2-shadow-sticky);
+  padding: 11px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+/* ID-Card Quick Add Customer Pick Rows (R22) */
+.bv2-pick-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.bv2-pick-row:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+.bv2-pick-row.create-row {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+.bv2-pick-row.create-row:hover {
+  background: #dbeafe;
+  border-color: #60a5fa;
+}
+.bv2-pick-row.match-phone {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+.bv2-pick-row.match-phone:hover {
+  background: #fef3c7;
+}
+.bv2-pick-row.match-name {
+  border-color: #bae6fd;
+  background: #f0f9ff;
+}
+.bv2-pick-row.match-name:hover {
+  background: #e0f2fe;
+}

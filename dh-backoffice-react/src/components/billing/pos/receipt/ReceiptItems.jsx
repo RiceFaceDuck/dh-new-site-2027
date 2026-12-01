@@ -15,14 +15,15 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
     const round2 = (val) => Math.round(Number(val || 0) * 100) / 100;
 
     return (
-        <table className="w-full mb-2 border-collapse table-fixed">
+        <table className="w-full mb-2 border-collapse table-fixed" style={{ fontFamily: "'IBM Plex Sans Thai', sans-serif", fontVariantNumeric: 'tabular-nums' }}>
             <thead>
                 <tr className="border-b border-black">
                     <th className="py-1 text-center w-6 font-black">#</th>
+                    <th className="py-1 text-left pl-1 w-[86px] font-black whitespace-nowrap">SKU</th>
                     <th className="py-1 text-left pl-1 font-black">รายการสินค้า</th>
-                    <th className="py-1 text-center w-9 font-black">Qty</th>
-                    <th className="py-1 text-right w-[68px] font-black pr-1 whitespace-nowrap">ราคา/หน่วย</th>
-                    <th className="py-1 text-right w-20 font-black pr-1 whitespace-nowrap">จำนวนเงิน</th>
+                    <th className="py-1 text-center w-8 font-black">Qty</th>
+                    <th className="py-1 text-right w-[64px] font-black pr-1 whitespace-nowrap">ราคา/หน่วย</th>
+                    <th className="py-1 text-right w-[74px] font-black pr-1 whitespace-nowrap">จำนวนเงิน</th>
                 </tr>
             </thead>
             <tbody>
@@ -32,6 +33,7 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                         return (
                             <tr key={idx} className="border-b border-gray-100 border-dashed" style={{ height: '42px' }}>
                                 <td className="pt-1.5 pb-1 text-center text-gray-300 font-bold align-top">{itemIndex}</td>
+                                <td className="pt-1.5 pb-1 pl-1 text-gray-300 font-medium align-top">-</td>
                                 <td className="pt-1.5 pb-1 pl-1 text-gray-300 font-medium align-top">-</td>
                                 <td className="pt-1.5 pb-1 text-center text-gray-300 align-top">-</td>
                                 <td className="pt-1.5 pb-1 text-right pr-1 text-gray-300 align-top">-</td>
@@ -70,31 +72,31 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                             <td className="pt-1.5 pb-1 text-center text-gray-400 font-bold align-top">
                                 {isFreebie ? <span className="text-[10px]">🎁</span> : itemIndex}
                             </td>
+                            <td className="pt-1.5 pb-1 pl-1 pr-1 align-top overflow-hidden">
+                                <span
+                                    className="block text-[10px] font-bold text-slate-900 uppercase tracking-tight leading-snug break-all"
+                                    style={{ fontFamily: "'IBM Plex Sans Thai', sans-serif", fontVariantNumeric: 'tabular-nums' }}
+                                    title={item.sku || ''}
+                                >
+                                    {item.sku || '-'}
+                                </span>
+                            </td>
                             <td className="pt-1.5 pb-1 pl-1 max-w-0 overflow-hidden align-top">
-                                <div className="flex items-start gap-2 min-w-0">
-                                    {item.sku ? (
-                                        <span className="w-[68px] text-[10.5px] font-mono font-black text-slate-900 uppercase shrink-0 tracking-tight leading-none inline-block pt-0.5">
-                                            {item.sku}
-                                        </span>
-                                    ) : (
-                                        <span className="w-[68px] shrink-0 inline-block" />
-                                    )}
-                                    <p className={`font-black text-[11px] leading-tight line-clamp-2 break-words ${isFreebie ? 'italic' : ''}`} title={itemName}>
-                                        {itemName}
-                                    </p>
-                                </div>
+                                <p className={`font-bold text-[11px] leading-tight line-clamp-2 break-words ${isFreebie ? 'italic' : ''}`} title={itemName}>
+                                    {itemName}
+                                </p>
                                 {(item.note || item.conditions?.length > 0) && (
-                                    <div className="flex flex-wrap gap-2 items-center mt-0.5 pl-[76px] truncate">
+                                    <div className="flex flex-wrap gap-1.5 items-center mt-0.5 truncate">
                                         {item.note && (
                                             <span 
-                                                className="text-[11px] font-bold leading-tight shrink-0 truncate"
+                                                className="text-[10.5px] font-bold leading-tight shrink-0 truncate"
                                                 style={{ color: (noteColorStyles[item.noteColor] || noteColorStyles.rose).text }}
                                             >
                                                 {item.note}
                                             </span>
                                         )}
                                         {item.conditions?.map((cond, cIdx) => (
-                                            <span key={cIdx} className="text-[11px] font-semibold text-gray-700 leading-tight shrink-0">
+                                            <span key={cIdx} className="text-[10.5px] font-semibold text-gray-700 leading-tight shrink-0">
                                                 ({cond})
                                             </span>
                                         ))}
@@ -128,7 +130,7 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                         </tr>
                     );
                 }) : (
-                    <tr><td colSpan="5" className="py-4 text-center text-gray-400">ไม่มีข้อมูลสินค้า</td></tr>
+                    <tr><td colSpan="6" className="py-4 text-center text-gray-400">ไม่มีข้อมูลสินค้า</td></tr>
                 )}
             </tbody>
         </table>

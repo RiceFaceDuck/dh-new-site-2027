@@ -214,6 +214,211 @@ function processReceiptData(props) {
     };
 }
 
+export function printA5Element(printContent, orderId = 'Draft') {
+    if (!printContent) return;
+
+    const oldIframe = document.getElementById('dh-print-iframe-a5');
+    if (oldIframe) oldIframe.remove();
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'dh-print-iframe-a5';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const styles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
+        .map(style => style.outerHTML)
+        .join('\n');
+
+    const iframeDoc = iframe.contentWindow.document;
+    iframeDoc.open();
+    iframeDoc.write(`
+        <!DOCTYPE html>
+        <html lang="th">
+        <head>
+            <meta charset="utf-8">
+            <title>A5 Receipt - ${orderId || 'Draft'}</title>
+            ${styles}
+            <style>
+                @page { size: A5 portrait; margin: 5mm; }
+                * { box-sizing: border-box; }
+                body { 
+                    font-family: "IBM Plex Sans Thai", "Sarabun", -apple-system, BlinkMacSystemFont, sans-serif;
+                    font-variant-numeric: tabular-nums;
+                    background: white !important; 
+                    margin: 0; 
+                    padding: 0; 
+                    -webkit-print-color-adjust: exact !important; 
+                    print-color-adjust: exact !important; 
+                }
+                table { width: 100%; border-collapse: collapse; }
+                th, td { text-align: left; }
+                .print-page { page-break-after: always; position: relative; padding: 5px; }
+                .copy-page { filter: grayscale(100%); }
+                #printable-receipt, .printable-receipt-sheets { 
+                    width: 100% !important; 
+                    padding: 0 !important; 
+                    margin: 0 !important; 
+                    box-shadow: none !important; 
+                    border: none !important; 
+                    display: block !important; 
+                }
+                .receipt-page-container { 
+                    page-break-after: always !important; 
+                    display: block !important; 
+                    position: relative !important; 
+                    margin-bottom: 0 !important; 
+                }
+                .copy-page .receipt-page-container::before {
+                    content: 'สำเนา';
+                    position: absolute; 
+                    top: 40%; 
+                    left: 50%; 
+                    transform: translate(-50%, -50%) rotate(-45deg);
+                    font-size: 80px; 
+                    color: rgba(0, 0, 0, 0.04); 
+                    font-weight: 900; 
+                    z-index: 9999; 
+                    pointer-events: none; 
+                    white-space: nowrap;
+                }
+                tr { page-break-inside: avoid; }
+            </style>
+        </head>
+        <body>
+            <div class="print-page">${printContent.outerHTML}</div>
+            <div class="print-page copy-page">${printContent.outerHTML}</div>
+            <script>
+                window.onload = function() {
+                    setTimeout(function() { window.focus(); window.print(); }, 600);
+                };
+            </script>
+        </body>
+        </html>
+    `);
+    iframeDoc.close();
+}
+
+export function ReceiptA5Sheets({
+    format = 'short',
+    convertToThaiBahtText,
+    containerId = 'printable-receipt',
+    ...restProps
+}) {
+    const {
+        data,
+        customer,
+        fulfillmentType,
+        billNote,
+        orderId,
+        appliedPromoDetails,
+        _itemSubTotal,
+        _manualDiscount,
+        _promoDiscount,
+        _otherFeeAmount,
+        _otherFeeName,
+        _shippingFee,
+        _walletUsed,
+        _payableTotal,
+        vatBreakdown,
+        _netTotal,
+        staffName,
+        pageChunks,
+        totalItemsCount,
+        totalQtyCount,
+        _vatOnShipping,
+        bankAccountDisplay
+    } = processReceiptData({ ...restProps, convertToThaiBahtText });
+
+    const rawPhone = customer?.phone || data.customerInfo?.phone || data.walkInPhone;
+    const isPickup = fulfillmentType === 'StorePickup' || fulfillmentType === 'ZeerBranch';
+    const displayPhone = ((isPickup || !data.hidePhone) && rawPhone) ? rawPhone : '-';
+
+    const displayName = getCustomerDisplayName(customer) === 'ลูกค้าทั่วไป'
+        ? (getCustomerDisplayName(data.customerInfo) === 'ลูกค้าทั่วไป'
+            ? getCustomerDisplayName(data, 'ลูกค้าทั่วไป')
+            : getCustomerDisplayName(data.customerInfo))
+        : getCustomerDisplayName(customer);
+
+    return (
+        <div
+            id={containerId}
+            className="printable-receipt-sheets flex flex-col gap-6 items-center w-full"
+            style={{ fontFamily: "'IBM Plex Sans Thai', sans-serif", fontVariantNumeric: 'tabular-nums' }}
+        >
+            {pageChunks.map((chunk, pageIdx) => {
+                const paddedChunk = [...chunk];
+                while (paddedChunk.length < 5) {
+                    paddedChunk.push({ isEmptyRow: true });
+                }
+
+                const isLastPage = pageIdx === pageChunks.length - 1;
+
+                return (
+                    <div
+                        key={pageIdx}
+                        className="bg-white p-6 shadow-lg text-black relative leading-tight receipt-page-container shrink-0"
+                        style={{
+                            width: '148mm',
+                            minHeight: '210mm',
+                            fontSize: '11px',
+                            boxSizing: 'border-box',
+                            fontFamily: "'IBM Plex Sans Thai', sans-serif",
+                            fontVariantNumeric: 'tabular-nums'
+                        }}
+                    >
+                        <ReceiptHeader
+                            orderId={orderId || 'Draft'}
+                            displayName={displayName}
+                            displayPhone={displayPhone}
+                            customer={customer}
+                            format={format}
+                            orderData={restProps.orderData}
+                            fulfillmentType={fulfillmentType}
+                            data={data}
+                            pageIndex={pageIdx + 1}
+                            totalPages={pageChunks.length}
+                        />
+
+                        <ReceiptItems
+                            items={paddedChunk}
+                            startIndex={pageIdx * 8}
+                            format={format}
+                            vatType={vatBreakdown?.vatType}
+                            vatRate={vatBreakdown?.vatRate}
+                        />
+
+                        <ReceiptFooter
+                            _thaiBahtText={convertToThaiBahtText ? convertToThaiBahtText(_payableTotal) : ''}
+                            billNote={isLastPage ? billNote : (pageChunks.length > 1 ? 'อ่านต่อแผ่นถัดไป...' : billNote)}
+                            _itemSubTotal={_itemSubTotal}
+                            _promoDiscount={_promoDiscount}
+                            _manualDiscount={_manualDiscount}
+                            _otherFeeAmount={_otherFeeAmount}
+                            _otherFeeName={_otherFeeName}
+                            _shippingFee={_shippingFee}
+                            _walletUsed={_walletUsed}
+                            _netTotal={_netTotal}
+                            _payableTotal={_payableTotal}
+                            vatBreakdown={vatBreakdown}
+                            staffName={staffName}
+                            appliedPromoDetails={appliedPromoDetails}
+                            totalItemsCount={totalItemsCount}
+                            totalQtyCount={totalQtyCount}
+                            _vatOnShipping={_vatOnShipping}
+                            bankAccountDisplay={bankAccountDisplay}
+                        />
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
 export default function ReceiptTemplate(props) {
     const {
         activeTab,

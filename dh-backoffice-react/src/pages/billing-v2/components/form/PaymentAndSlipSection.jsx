@@ -1,0 +1,206 @@
+import { useRef } from 'react';
+import { CheckCircle2, Trash2, Upload } from 'lucide-react';
+import { getRenderableImageUrl, handleImageError } from 'dh-shared';
+import { formatMoney, PAYMENT_MODE_OPTIONS } from '../../utils/billingV2Formatters';
+
+export default function PaymentAndSlipSection({
+  draft,
+  calc,
+  isUploadingSlip,
+  cashInputRef,
+  onUpdateDraft,
+  onPaymentModeChange,
+  onSlipUpload
+}) {
+  const fileInputRef = useRef(null);
+  const slipPreviewUrl = draft.slipImage || draft.slipUrl;
+  const cashReceivedNum = Number(draft.cashReceived) || 0;
+  const cashDiff = Math.round((cashReceivedNum - calc.remainingToPay) * 100) / 100;
+
+  return (
+    <div className="space-y-6">
+      {/* Terms + Slip Dropzone */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        <div>
+          <label className="block text-[13px] font-medium text-slate-700 mb-1.5">
+            ข้อกำหนดและเงื่อนไข
+          </label>
+          <textarea
+            className="bv2-textarea"
+            rows={4}
+            value={draft.terms}
+            onChange={(e) => onUpdateDraft({ terms: e.target.value })}
+          />
+        </div>
+
+        <div>
+          <label className="block text-[13px] font-medium text-slate-700 mb-1.5">
+            แนบสลิปโอนเงิน / ไฟล์ประกอบ
+          </label>
+          <div className="p-4 rounded-md border border-dashed border-slate-300 bg-slate-50/70 space-y-3">
+            <div className="flex items-center gap-3 flex-wrap">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onSlipUpload(file);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                className="bv2-btn bv2-btn-secondary bv2-btn-sm"
+                disabled={isUploadingSlip}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload size={14} />
+                {isUploadingSlip ? 'กำลังอัปโหลด & ตรวจ OCR...' : 'อัปโหลดสลิป / แปะ Ctrl+V'}
+              </button>
+              <span className="text-[12px] text-slate-500">
+                กด <kbd className="px-1 py-0.5 bg-white border border-slate-300 rounded text-[11px]">Ctrl+V</kbd> วางสลิป + ตรวจยอด OCR อัตโนมัติ
+              </span>
+            </div>
+
+            {slipPreviewUrl && (
+              <div className="flex items-center justify-between gap-3 p-2.5 bg-white border border-slate-200 rounded-md">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={getRenderableImageUrl(slipPreviewUrl)}
+                    alt="สลิปโอนเงิน"
+                    referrerPolicy="no-referrer"
+                    onError={handleImageError}
+                    className="w-12 h-12 rounded object-cover border border-slate-200 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium text-slate-800 truncate">
+                      แนบสลิปโอนเงินเรียบร้อย
+                    </div>
+                    {draft.slipVerificationStatus === 'verified' ? (
+                      <div className="inline-flex items-center gap-1 text-[12px] text-emerald-600 font-medium bv2-num">
+                        <CheckCircle2 size={13} /> OCR ตรวจยอดตรงกัน: ฿{formatMoney(calc.remainingToPay)}
+                      </div>
+                    ) : (
+                      <div className="text-[12px] text-slate-500">พร้อมบันทึกแนบกับใบเสร็จ</div>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="bv2-btn bv2-btn-ghost-muted bv2-btn-sm"
+                  onClick={() =>
+                    onUpdateDraft({
+                      slipImage: null,
+                      slipUrl: null,
+                      slipStoragePath: null,
+                      slipVerificationStatus: 'none',
+                      ocrResult: null
+                    })
+                  }
+                >
+                  <Trash2 size={14} /> ลบ
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <hr className="border-slate-200" />
+
+      {/* Payment Mode & Reference */}
+      <div className="space-y-3.5 max-w-[780px]">
+        <h2 className="text-[15.5px] font-semibold text-slate-900">รายละเอียดการชำระเงิน</h2>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-[13px] font-medium text-slate-700 mb-1.5">
+              โหมดการชำระเงิน <span className="text-red-500">*</span>
+            </label>
+            <select
+              className="bv2-select"
+              value={draft.bankAccount}
+              onChange={(e) => onPaymentModeChange(e.target.value)}
+            >
+              {PAYMENT_MODE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[13px] font-medium text-slate-700 mb-1.5">
+              เลขการอ้างอิง
+            </label>
+            <input
+              type="text"
+              className="bv2-input bv2-num"
+              placeholder="เช่น เลขอ้างอิงสลิป / เลขพัสดุ KEX..."
+              value={draft.transactionRef}
+              onChange={(e) => onUpdateDraft({ transactionRef: e.target.value })}
+            />
+          </div>
+        </div>
+
+        {/* Cash Change Calculator Strip */}
+        {draft.paymentMethod === 'Cash' && (
+          <div className="flex items-center gap-2.5 flex-wrap p-3 rounded-md bg-slate-50 border border-slate-200">
+            <span className="text-[13px] font-semibold text-slate-700">รับเงินสด (฿):</span>
+            <input
+              ref={cashInputRef}
+              type="number"
+              min={0}
+              step="any"
+              className="bv2-input bv2-input-num"
+              style={{ width: '140px' }}
+              placeholder={formatMoney(calc.remainingToPay)}
+              value={draft.cashReceived}
+              onChange={(e) => onUpdateDraft({ cashReceived: e.target.value })}
+            />
+            <button
+              type="button"
+              className="bv2-btn bv2-btn-secondary bv2-btn-sm"
+              onClick={() => onUpdateDraft({ cashReceived: String(calc.remainingToPay) })}
+            >
+              พอดี
+            </button>
+            <button
+              type="button"
+              className="bv2-btn bv2-btn-secondary bv2-btn-sm"
+              onClick={() =>
+                onUpdateDraft({ cashReceived: String((Number(draft.cashReceived) || 0) + 500) })
+              }
+            >
+              +500
+            </button>
+            <button
+              type="button"
+              className="bv2-btn bv2-btn-secondary bv2-btn-sm"
+              onClick={() =>
+                onUpdateDraft({ cashReceived: String((Number(draft.cashReceived) || 0) + 1000) })
+              }
+            >
+              +1,000
+            </button>
+
+            {cashReceivedNum > 0 &&
+              (cashDiff < 0 ? (
+                <span className="text-[13.5px] font-semibold text-red-600 bv2-num">
+                  ขาด ฿{formatMoney(Math.abs(cashDiff))}
+                </span>
+              ) : (
+                <span className="text-[13.5px] font-semibold text-emerald-600 bv2-num">
+                  เงินทอน ฿{formatMoney(cashDiff)}
+                </span>
+              ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
