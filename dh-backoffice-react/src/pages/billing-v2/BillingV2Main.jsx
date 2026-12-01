@@ -62,17 +62,31 @@ export default function BillingV2Main() {
     setView('form');
   }, []);
 
-  // Listen to router state { newBill: true } from Sidebar [+] button
+  // Listen to router state { newBill: true } or { openOrderId } from Sidebar / Web Order Notification Toast
   useEffect(() => {
     if (location.state?.newBill) {
       openNewBill();
       navigate(location.pathname, { replace: true, state: {} });
+    } else if (location.state?.openOrderId) {
+      setEditingOrder(null);
+      setOptimisticOrder(null);
+      setSelectedOrderId(location.state.openOrderId);
+      setView('list');
+      navigate(location.pathname, { replace: true, state: {} });
     }
   }, [location.state, location.pathname, navigate, openNewBill]);
 
-  // Listen to global CustomEvent 'dh_open_new_bill_v2' from Sidebar [+] button + Alt+N shortcut
+  // Listen to global CustomEvent 'dh_open_new_bill_v2', 'dh_open_billing_v2_order', and Alt+N shortcut
   useEffect(() => {
     const handleOpenNew = () => openNewBill();
+    const handleOpenOrder = (e) => {
+      const targetId = e?.detail?.orderId;
+      if (!targetId) return;
+      setEditingOrder(null);
+      setOptimisticOrder(null);
+      setSelectedOrderId(targetId);
+      setView('list');
+    };
     const handleNavClick = () => {
       // If currently in Split View, return directly to List View
       // (If in Form View, ReceiptFormView listens and shows Exit Confirmation Pop-up)
@@ -88,10 +102,12 @@ export default function BillingV2Main() {
       }
     };
     window.addEventListener('dh_open_new_bill_v2', handleOpenNew);
+    window.addEventListener('dh_open_billing_v2_order', handleOpenOrder);
     window.addEventListener('dh_billing_v2_nav_click', handleNavClick);
     window.addEventListener('keydown', handleKey);
     return () => {
       window.removeEventListener('dh_open_new_bill_v2', handleOpenNew);
+      window.removeEventListener('dh_open_billing_v2_order', handleOpenOrder);
       window.removeEventListener('dh_billing_v2_nav_click', handleNavClick);
       window.removeEventListener('keydown', handleKey);
     };

@@ -65,8 +65,8 @@ export default function PaymentMethod({ orderMode = 'retail', onSlipChange, slip
     }
   };
 
-  // 🚀 [NEW] ฟังก์ชันบีบอัดรูปภาพอัตโนมัติ
-  const compressImage = (file, maxWidth = 800, quality = 0.7) => {
+  // 🚀 ฟังก์ชันบีบอัดรูปภาพสลิปอัตโนมัติ (720x1100px, q0.62 WebP ~25-50KB ชัดพออ่านยอดเงิน/OCR)
+  const compressImage = (file, maxWidth = 720, maxHeight = 1100, quality = 0.62) => {
     return new Promise((resolve) => {
       const reader = new FileReader();
       reader.readAsDataURL(file);
@@ -77,11 +77,10 @@ export default function PaymentMethod({ orderMode = 'retail', onSlipChange, slip
           let width = img.width;
           let height = img.height;
 
-          // ลดขนาดถ้าภาพใหญ่กว่า maxWidth
-          if (width > maxWidth) {
-            height = Math.round((height * maxWidth) / width);
-            width = maxWidth;
-          }
+          // ย่อสัดส่วนโดยคุมทั้งความกว้างและความสูง (รองรับสลิปยาวแนวตั้ง)
+          const ratio = Math.min(maxWidth / width, maxHeight / height, 1);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
 
           const canvas = document.createElement('canvas');
           canvas.width = width;
@@ -90,20 +89,24 @@ export default function PaymentMethod({ orderMode = 'retail', onSlipChange, slip
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, width, height);
 
-          // แปลงเป็น Blob แบบ JPEG เพื่อลดขนาดไฟล์ให้เล็กที่สุด
+          // แปลงเป็น WebP เพื่อลดขนาดไฟล์สูงสุด (fallback เป็น JPEG หากเบราว์เซอร์ไม่รองรับ)
+          const supportsWebp = canvas.toDataURL('image/webp').startsWith('data:image/webp');
+          const mimeType = supportsWebp ? 'image/webp' : 'image/jpeg';
+          const ext = supportsWebp ? '.webp' : '.jpg';
+
           canvas.toBlob(
             (blob) => {
               if (blob) {
-                const compressedFile = new File([blob], file.name.replace(/\.[^/.]+$/, "") + ".jpg", {
-                  type: 'image/jpeg',
+                const compressedFile = new File([blob], file.name.replace(/\.[^/.]+$/, "") + ext, {
+                  type: mimeType,
                   lastModified: Date.now(),
                 });
                 resolve(compressedFile);
               } else {
-                resolve(file); // หากผิดพลาดให้คืนไฟล์เดิม
+                resolve(file);
               }
             },
-            'image/jpeg',
+            mimeType,
             quality
           );
         };

@@ -5,6 +5,7 @@ import { todoService } from '../firebase/todoService';
 import { managerTodoService, CLAIM_TASK_TYPES } from '../firebase/managerTodoService';
 import { useGmail } from '../pages/emails/hooks/useGmail';
 import { useGlobalShortcuts } from '../hooks/useGlobalShortcuts';
+import { useWebOrderNotifier } from '../hooks/useWebOrderNotifier';
 
 import Sidebar from './components/Sidebar';
 import { GatekeeperChecking, GatekeeperDenied } from './components/GatekeeperUI';
@@ -28,6 +29,11 @@ export default function AdminLayout() {
   const [pendingClaimCount, setPendingClaimCount] = useState(0);
   const [managerApprovalCount, setManagerApprovalCount] = useState(0);
   const { unreadCount } = useGmail();
+  const {
+    unassignedWebOrderCount,
+    soundEnabled: webOrderSoundEnabled,
+    toggleSound: toggleWebOrderSound
+  } = useWebOrderNotifier({ enabled: !isCheckingAuth && !accessDenied });
   
   const [isDark, setIsDark] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -106,6 +112,9 @@ export default function AdminLayout() {
       
       <Sidebar 
         todoCount={todoCount}
+        webOrderCount={unassignedWebOrderCount}
+        webOrderSoundEnabled={webOrderSoundEnabled}
+        toggleWebOrderSound={toggleWebOrderSound}
         unreadCount={unreadCount}
         pendingClaimCount={pendingClaimCount}
         managerApprovalCount={managerApprovalCount}

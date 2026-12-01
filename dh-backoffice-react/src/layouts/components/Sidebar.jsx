@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Search, Receipt, Undo2, 
   CheckSquare, History, Image as ImageIcon, 
   Boxes, Users, LogOut, Sun, Moon,
-  UserCog, Mail, Calendar, Lock, RefreshCw, Plus
+  UserCog, Mail, Calendar, Lock, RefreshCw, Plus, Globe, Volume2, VolumeX
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import NetworkHealthIndicator from '../../components/common/NetworkHealthIndicator';
@@ -13,6 +13,9 @@ import toast from 'react-hot-toast';
 
 export default function Sidebar({ 
   todoCount, 
+  webOrderCount = 0,
+  webOrderSoundEnabled = true,
+  toggleWebOrderSound,
   unreadCount, 
   pendingClaimCount, 
   managerApprovalCount, 
@@ -48,7 +51,7 @@ export default function Sidebar({
     { category: 'Main Menu', categoryThai: 'ส่วนงานหลัก' },
     { path: '/overview', label: 'Overview', labelThai: 'ภาพรวม', icon: LayoutDashboard },
     { path: '/todo', label: 'To-do', labelThai: 'งานที่ต้องทำ', icon: CheckSquare, badge: todoCount },
-    { path: '/billing-v2', label: 'Sales Receipt v.2', labelThai: 'ใบเสร็จการขาย v.2', icon: Receipt },
+    { path: '/billing-v2', label: 'Sales Receipt v.2', labelThai: 'ใบเสร็จการขาย v.2', icon: Receipt, webOrderBadge: webOrderCount > 0 ? webOrderCount : null },
     { path: '/claims', label: 'Claims/Returns', labelThai: 'รับเคลม/คืน', icon: Undo2, badge: pendingClaimCount > 0 ? pendingClaimCount : null },
     
     { category: 'Database', categoryThai: 'คลังข้อมูล' },
@@ -153,6 +156,20 @@ export default function Sidebar({
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
+                {item.webOrderBadge > 0 && !isLocked && (
+                  <span
+                    title={`มีออเดอร์ออนไลน์รอตรวจสอบ ${item.webOrderBadge} รายการ`}
+                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums ${
+                      isActive
+                        ? 'bg-white text-blue-700 shadow-2xs'
+                        : 'bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300 border border-sky-200 dark:border-sky-800'
+                    }`}
+                  >
+                    <Globe size={10} strokeWidth={2.5} />
+                    {item.webOrderBadge > 99 ? '99+' : item.webOrderBadge}
+                  </span>
+                )}
+
                 {(item.path === '/billing' || item.path === '/billing-v2') && (
                   <button
                     type="button"
@@ -262,7 +279,23 @@ export default function Sidebar({
               <span className="truncate">เลิกงาน</span>
             </button>
 
-            {/* 2. ปุ่มเปลี่ยนโหมดมืด/สว่าง */}
+            {/* 2. ปุ่มเปิด/ปิดเสียงแจ้งเตือนออเดอร์หน้าเว็บ */}
+            {typeof toggleWebOrderSound === 'function' && (
+              <button
+                type="button"
+                onClick={toggleWebOrderSound}
+                className={`p-2 rounded-xl transition-all outline-hidden border flex items-center justify-center shadow-2xs active:scale-98 cursor-pointer ${
+                  webOrderSoundEnabled
+                    ? 'text-sky-600 dark:text-sky-400 bg-sky-50/70 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800/70 hover:bg-sky-100 dark:hover:bg-sky-900/40'
+                    : 'text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                }`}
+                title={webOrderSoundEnabled ? 'เสียงแจ้งเตือนออเดอร์หน้าเว็บ: เปิดอยู่ (คลิกเพื่อปิด)' : 'เสียงแจ้งเตือนออเดอร์หน้าเว็บ: ปิดอยู่ (คลิกเพื่อเปิด)'}
+              >
+                {webOrderSoundEnabled ? <Volume2 size={16} strokeWidth={2.5} /> : <VolumeX size={16} strokeWidth={2.5} />}
+              </button>
+            )}
+
+            {/* 3. ปุ่มเปลี่ยนโหมดมืด/สว่าง */}
             <button 
               onClick={toggleDarkMode}
               className="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-indigo-600 dark:hover:text-indigo-400 transition-all outline-hidden border border-slate-200 dark:border-slate-700 flex items-center justify-center shadow-2xs bg-white dark:bg-slate-800 active:scale-98 cursor-pointer"

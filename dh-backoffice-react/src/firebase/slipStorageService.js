@@ -34,11 +34,11 @@ export const slipStorageService = {
     try {
       if (typeof onProgress === 'function') onProgress(15, 'กำลังบีบอัดรูปภาพสลิป...');
 
-      // 1. บีบอัดภาพด้วย Canvas (1200px Max, Quality 0.85 เพื่อความคมชัดของตัวเลขและตัวอักษร)
+      // 1. บีบอัดภาพด้วย Canvas (720x1100px Max, Quality 0.62 WebP ~25-50KB ชัดพออ่านยอดเงินและ OCR ได้)
       const compressedFile = await compressImageWithCanvas(file, {
-        maxWidth: 1200,
-        maxHeight: 1600,
-        quality: 0.85,
+        maxWidth: 720,
+        maxHeight: 1100,
+        quality: 0.62,
         fileType: 'image/webp'
       });
 
@@ -67,8 +67,8 @@ export const slipStorageService = {
 
       if (typeof onProgress === 'function') onProgress(85, 'สำรองข้อมูลสลิปเข้า Google Drive...');
 
-      // 4. ทำ Asynchronous Backup ไปยัง Google Drive / GAS ในพื้นหลัง (ไม่บล็อกหน้าจอผู้ใช้)
-      slipStorageService.asyncBackupToGas(file, safeOrderId, slipUrl).catch(err => {
+      // 4. ทำ Asynchronous Backup ไปยัง Google Drive / GAS ในพื้นหลังด้วยไฟล์ที่บีบอัดแล้ว (ประหยัดพื้นที่ Drive)
+      slipStorageService.asyncBackupToGas(compressedFile, safeOrderId, slipUrl).catch(err => {
         AppLogger.warn('slipStorageService', 'GAS async backup deferred', err);
       });
 

@@ -29,6 +29,21 @@ function ensureSingletonOrdersFeed(forceRestart = false) {
     }
 }
 
+/**
+ * Subscribe to the shared Singleton 50-order realtime feed (0 extra Firestore reads).
+ */
+export function subscribeSingletonRecentOrders(listener) {
+    if (typeof listener !== 'function') return () => {};
+    singletonOrderListeners.add(listener);
+    ensureSingletonOrdersFeed();
+    if (singletonOrders && singletonOrders.length > 0) {
+        listener(singletonOrders);
+    }
+    return () => {
+        singletonOrderListeners.delete(listener);
+    };
+}
+
 function ensureSingletonTodosFeed() {
     if (!singletonTodosUnsubscribe && typeof billingService.subscribeActiveServiceTodos === 'function') {
         singletonTodosUnsubscribe = billingService.subscribeActiveServiceTodos((map) => {
