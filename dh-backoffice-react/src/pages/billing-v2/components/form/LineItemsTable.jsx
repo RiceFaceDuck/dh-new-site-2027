@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Barcode, Gift, Plus, X } from 'lucide-react';
 import { formatMoney } from '../../utils/billingV2Formatters';
 
@@ -16,6 +17,64 @@ const QUICK_NOTE_CHIPS = [
   'ห่อกันกระแทกพิเศษ'
 ];
 
+const resolveStockNum = (p) =>
+  Number(p?.stockQuantity ?? p?.stock ?? p?.availableStock ?? p?.quantity ?? 0);
+
+/**
+ * Smart Multi-Token Product Search & Relevance Ranking (0 Read In-Memory)
+ * Priority: Exact SKU > SKU Prefix > Name Prefix > Full Query Hit > In-Stock First > SKU Asc
+ */
+function getRankedProductMatches(products = [], rawQuery = '') {
+  const q = String(rawQuery || '').trim().toLowerCase();
+  const list = Array.isArray(products) ? products : [];
+
+  if (!q) {
+    return [...list]
+      .sort((a, b) => {
+        const stockDiff = (resolveStockNum(b) > 0 ? 1 : 0) - (resolveStockNum(a) > 0 ? 1 : 0);
+        if (stockDiff !== 0) return stockDiff;
+        return String(a.sku || '').localeCompare(String(b.sku || ''), undefined, { numeric: true });
+      })
+      .slice(0, 18);
+  }
+
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const scored = [];
+
+  for (let i = 0; i < list.length; i += 1) {
+    const p = list[i];
+    const sku = String(p.sku || '').toLowerCase();
+    const name = String(p.name || '').toLowerCase();
+    const barcode = String(p.barcode || '').toLowerCase();
+    const haystack = `${sku} ${name} ${barcode} ${String(p.category || '').toLowerCase()} ${String(p.brand || '').toLowerCase()}`;
+
+    if (!tokens.every((t) => haystack.includes(t))) continue;
+
+    let score = 0;
+    if (sku === q || barcode === q) score += 1000;
+    else if (sku.startsWith(q)) score += 500;
+    else if (sku.includes(q)) score += 260;
+
+    if (name.startsWith(q)) score += 220;
+    else if (name.includes(q)) score += 120;
+
+    const stk = resolveStockNum(p);
+    if (stk > 0) score += 80;
+
+    scored.push({ product: p, score, stock: stk, sku });
+  }
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if ((b.stock > 0 ? 1 : 0) !== (a.stock > 0 ? 1 : 0)) {
+      return (b.stock > 0 ? 1 : 0) - (a.stock > 0 ? 1 : 0);
+    }
+    return a.sku.localeCompare(b.sku, undefined, { numeric: true });
+  });
+
+  return scored.slice(0, 20).map((s) => s.product);
+}
+
 export default function LineItemsTable({
   draft,
   calc,
@@ -31,20 +90,54 @@ export default function LineItemsTable({
   onOpenFreebieModal
 }) {
   const [openRowDropdown, setOpenRowDropdown] = useState(null);
+  const [highlightIdx, setHighlightIdx] = useState(0);
+  const [dropdownRect, setDropdownRect] = useState(null);
   const [barcodeInput, setBarcodeInput] = useState('');
   const [showBarcodeBox, setShowBarcodeBox] = useState(false);
 
-  const getProductMatches = (query) => {
-    const q = String(query || '').trim().toLowerCase();
-    if (!q) return (products || []).slice(0, 12);
-    return (products || [])
-      .filter(
-        (p) =>
-          String(p.sku || '').toLowerCase().includes(q) ||
-          String(p.name || '').toLowerCase().includes(q)
-      )
-      .slice(0, 15);
-  };
+  const rowInputRefs = useRef({});
+
+  const activeRowQuery =
+    openRowDropdown !== null ? draft.items?.[openRowDropdown]?.name || '' : '';
+
+  const activeMatches = useMemo(() => {
+    if (openRowDropdown === null) return [];
+    return getRankedProductMatches(products, activeRowQuery);
+  }, [openRowDropdown, products, activeRowQuery]);
+
+  const updateDropdownPosition = useCallback((rowIdx) => {
+    const el = rowInputRefs.current[rowIdx];
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - 16;
+    const openUpward = spaceBelow < 220 && rect.top > 260;
+    const width = Math.min(Math.max(rect.width, 480), window.innerWidth - 24);
+    const left = Math.min(rect.left, window.innerWidth - width - 12);
+
+    setDropdownRect({
+      top: openUpward ? Math.max(12, rect.top - 324) : rect.bottom + 4,
+      left: Math.max(12, left),
+      width,
+      maxHeight: openUpward ? Math.min(320, rect.top - 18) : Math.min(340, Math.max(180, spaceBelow))
+    });
+  }, []);
+
+  useEffect(() => {
+    if (openRowDropdown === null) {
+      setDropdownRect(null);
+      return;
+    }
+    setHighlightIdx(0);
+    updateDropdownPosition(openRowDropdown);
+
+    const handleReposition = () => updateDropdownPosition(openRowDropdown);
+    window.addEventListener('scroll', handleReposition, true);
+    window.addEventListener('resize', handleReposition);
+    return () => {
+      window.removeEventListener('scroll', handleReposition, true);
+      window.removeEventListener('resize', handleReposition);
+    };
+  }, [openRowDropdown, updateDropdownPosition]);
 
   const renderStockBadge = (row) => {
     if (row.stock === null || row.stock === undefined) {
@@ -106,7 +199,7 @@ export default function LineItemsTable({
       </div>
 
       {/* Bordered Line Items Table */}
-      <div className="border border-slate-200 rounded-md overflow-visible bg-white">
+      <div className="border border-slate-200 rounded-md overflow-hidden bg-white">
         <div className="flex items-center justify-between px-3.5 py-2 bg-slate-50 border-b border-slate-200">
           <span className="text-[13px] font-semibold text-slate-800">ตารางของรายการ</span>
           <span className="text-[12px] text-slate-400">
@@ -136,7 +229,6 @@ export default function LineItemsTable({
                       (Number(row.qty) || 0) * (Number(row.price) || 0) -
                         (Number(row.discount) || 0) * (Number(row.qty) || 0)
                     );
-                const matches = openRowDropdown === idx ? getProductMatches(row.name) : [];
                 const activeColorObj =
                   NOTE_COLORS.find((c) => c.key === row.noteColor) || NOTE_COLORS[0];
                 const hasSavedNote = Boolean(row.note && row.note.trim());
@@ -144,85 +236,52 @@ export default function LineItemsTable({
                 return (
                   <tr key={row.rowKey || idx} className="border-b border-slate-100 align-top">
                     <td className="p-2.5">
-                      <div className="relative">
-                        <input
-                          ref={idx === 0 ? firstItemInputRef : undefined}
-                          type="text"
-                          className="bv2-input"
-                          placeholder="พิมพ์รหัส SKU หรือชื่ออะไหล่..."
-                          value={row.name}
-                          onFocus={() => setOpenRowDropdown(idx)}
-                          onChange={(e) => {
-                            onUpdateRow(idx, { name: e.target.value });
-                            setOpenRowDropdown(idx);
-                          }}
-                          onBlur={() => setTimeout(() => setOpenRowDropdown(null), 160)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && matches.length > 0 && openRowDropdown === idx) {
-                              e.preventDefault();
-                              onPickProduct(idx, matches[0]);
+                      <input
+                        ref={(el) => {
+                          rowInputRefs.current[idx] = el;
+                          if (idx === 0 && firstItemInputRef) {
+                            firstItemInputRef.current = el;
+                          }
+                        }}
+                        type="text"
+                        className="bv2-input"
+                        placeholder="พิมพ์รหัส SKU หรือชื่ออะไหล่..."
+                        value={row.name}
+                        onFocus={() => setOpenRowDropdown(idx)}
+                        onChange={(e) => {
+                          onUpdateRow(idx, { name: e.target.value });
+                          setOpenRowDropdown(idx);
+                          setHighlightIdx(0);
+                        }}
+                        onBlur={() => setTimeout(() => setOpenRowDropdown(null), 160)}
+                        onKeyDown={(e) => {
+                          if (openRowDropdown !== idx) return;
+                          if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            setHighlightIdx((prev) =>
+                              activeMatches.length > 0 ? (prev + 1) % activeMatches.length : 0
+                            );
+                          } else if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            setHighlightIdx((prev) =>
+                              activeMatches.length > 0
+                                ? (prev - 1 + activeMatches.length) % activeMatches.length
+                                : 0
+                            );
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setOpenRowDropdown(null);
+                          } else if (e.key === 'Enter' && activeMatches.length > 0) {
+                            e.preventDefault();
+                            const chosen = activeMatches[highlightIdx] || activeMatches[0];
+                            if (chosen) {
+                              onPickProduct(idx, chosen);
                               setOpenRowDropdown(null);
                             }
-                          }}
-                          autoComplete="off"
-                        />
-
-                        {openRowDropdown === idx && (
-                          <div className="bv2-combo-dropdown">
-                            {matches.length === 0 ? (
-                              <div className="px-3 py-2 text-[12px] text-slate-400">
-                                ไม่พบสินค้าในคลัง (พิมพ์ชื่อกำหนดเองได้)
-                              </div>
-                            ) : (
-                              matches.map((p) => {
-                                const pPrice =
-                                  draft.priceMode === 'wholesale'
-                                    ? Number(p.Price ?? p.retailPrice ?? 0)
-                                    : Number(p.retailPrice ?? p.Price ?? 0);
-                                const pStock = Number(
-                                  p.stockQuantity ?? p.stock ?? p.availableStock ?? 0
-                                );
-                                return (
-                                  <div
-                                    key={p.sku || p.id}
-                                    className="bv2-combo-option"
-                                    onMouseDown={(e) => {
-                                      e.preventDefault();
-                                      onPickProduct(idx, p);
-                                      setOpenRowDropdown(null);
-                                    }}
-                                  >
-                                    <div className="min-w-0">
-                                      <div className="text-[12.5px] font-medium text-slate-900 line-clamp-1">
-                                        {p.name}
-                                      </div>
-                                      <div className="text-[11px] text-slate-500 bv2-num">
-                                        {p.sku}
-                                      </div>
-                                    </div>
-                                    <div className="text-right shrink-0">
-                                      <div className="text-[12.5px] font-semibold text-slate-900 bv2-num">
-                                        ฿{formatMoney(pPrice)}
-                                      </div>
-                                      <div
-                                        className={`text-[11px] font-medium ${
-                                          pStock <= 0
-                                            ? 'text-red-600'
-                                            : pStock <= 3
-                                              ? 'text-amber-600'
-                                              : 'text-emerald-600'
-                                        }`}
-                                      >
-                                        {pStock <= 0 ? 'สินค้าหมด' : `เหลือ ${pStock}`}
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              })
-                            )}
-                          </div>
-                        )}
-                      </div>
+                          }
+                        }}
+                        autoComplete="off"
+                      />
 
                       {/* R19: SKU + Collapsible Inline Item Note */}
                       <div className="flex items-center gap-2 flex-wrap mt-1.5">
@@ -450,6 +509,104 @@ export default function LineItemsTable({
           </table>
         </div>
       </div>
+
+      {/* Portal Product Autocomplete Dropdown (Never clipped by table overflow) */}
+      {openRowDropdown !== null &&
+        dropdownRect &&
+        createPortal(
+          <div
+            style={{
+              position: 'fixed',
+              top: `${dropdownRect.top}px`,
+              left: `${dropdownRect.left}px`,
+              width: `${dropdownRect.width}px`,
+              maxHeight: `${dropdownRect.maxHeight}px`,
+              zIndex: 95,
+              fontFamily: "'Prompt', sans-serif"
+            }}
+            className="bg-white border border-slate-200 rounded-lg shadow-2xl overflow-y-auto"
+          >
+            <div className="sticky top-0 z-10 flex items-center justify-between px-3 py-1.5 bg-slate-50 border-b border-slate-200 text-[11px] text-slate-500">
+              <span>
+                {activeRowQuery.trim()
+                  ? `พบ ${activeMatches.length} รายการ (เรียงตาม SKU ตรงสุด & มีสต็อกก่อน)`
+                  : `รายการสินค้าพร้อมขาย (${activeMatches.length} รายการ)`}
+              </span>
+              <span>↑↓ เลือก · Enter ตกลง</span>
+            </div>
+
+            {activeMatches.length === 0 ? (
+              <div className="px-4 py-5 text-center text-[12.5px] text-slate-400">
+                ไม่พบสินค้าในคลัง (สามารถพิมพ์ชื่อสินค้าเองได้เลย)
+              </div>
+            ) : (
+              activeMatches.map((p, mIdx) => {
+                const pPrice =
+                  draft.priceMode === 'wholesale'
+                    ? Number(p.Price ?? p.retailPrice ?? 0)
+                    : Number(p.retailPrice ?? p.Price ?? 0);
+                const pStock = resolveStockNum(p);
+                const isHighlighted = mIdx === highlightIdx;
+
+                return (
+                  <div
+                    key={p.sku || p.id}
+                    onMouseEnter={() => setHighlightIdx(mIdx)}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      onPickProduct(openRowDropdown, p);
+                      setOpenRowDropdown(null);
+                    }}
+                    className={`flex items-start justify-between gap-3 px-3.5 py-2.5 border-b border-slate-100 last:border-none cursor-pointer transition-colors ${
+                      isHighlighted ? 'bg-blue-50' : 'bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold border border-slate-200 shrink-0"
+                          style={{
+                            fontFamily: "'IBM Plex Sans Thai', sans-serif",
+                            fontVariantNumeric: 'tabular-nums'
+                          }}
+                        >
+                          {p.sku}
+                        </span>
+                        <span className="text-[13px] font-medium text-slate-900 line-clamp-2 leading-snug">
+                          {p.name}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <div
+                        className="text-[13.5px] font-bold text-slate-900 whitespace-nowrap"
+                        style={{
+                          fontFamily: "'IBM Plex Sans Thai', sans-serif",
+                          fontVariantNumeric: 'tabular-nums'
+                        }}
+                      >
+                        ฿{formatMoney(pPrice)}
+                      </div>
+                      <div
+                        className={`text-[11px] font-semibold whitespace-nowrap ${
+                          pStock <= 0
+                            ? 'text-red-500'
+                            : pStock <= 3
+                              ? 'text-amber-600'
+                              : 'text-emerald-600'
+                        }`}
+                      >
+                        {pStock <= 0 ? 'สินค้าหมด (0)' : `คงเหลือ ${pStock} ชิ้น`}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>,
+          document.body
+        )}
 
       {/* Table Footer Actions */}
       <div className="flex items-center justify-between gap-3 flex-wrap">

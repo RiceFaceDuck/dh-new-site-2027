@@ -9,9 +9,16 @@ const SYNC_THROTTLE_MS = 2000; // Deduplicate calls within 2000ms window
 
 /**
  * 🚀 Sync and Bundle the latest 50 Orders into `catalogs/recent_orders`
- * Reduces reads for all dashboard views to 1 Read!
+ * Plan A Quota Shield: Billing dashboards now use a persistent Singleton Realtime Feed
+ * on `orders` (0 reads on tab switch, 1 read per new order delta).
+ * Background calls without `{ force: true }` are now 0-Read no-ops to eliminate 50 reads/order waste.
  */
-export const syncRecentOrdersCatalog = async () => {
+export const syncRecentOrdersCatalog = async (arg = null) => {
+  const isForced = Boolean(arg && typeof arg === 'object' && arg.force === true);
+  if (!isForced) {
+    return { success: true, skipped: true, reason: 'SINGLETON_REALTIME_PRIMARY' };
+  }
+
   if (inFlightSyncPromise) {
     return inFlightSyncPromise;
   }

@@ -1,84 +1,145 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { billingService } from '../../../firebase/billingService';
 import { getStaffNickname } from 'dh-shared/src/utils/staffUtils';
-import { readCachedOrders, writeCachedOrders, subscribeRecentOrdersCatalog } from '../../../firebase/orderCacheService';
-import { syncRecentOrdersCatalog } from '../../../firebase/orderSyncService';
+import { readCachedOrders, writeCachedOrders } from '../../../firebase/orderCacheService';
+
+// ⚡ Plan A: Persistent Singleton Realtime Feed (Cold Start: 50 reads once | Warm navigation: 0 reads | New bill delta: 1 read)
+let singletonOrders = null;
+let singletonUnsubscribe = null;
+const singletonOrderListeners = new Set();
+
+let singletonServiceMap = {};
+let singletonTodosUnsubscribe = null;
+const singletonTodoListeners = new Set();
+
+let singletonStaffMap = null;
+let singletonStaffPromise = null;
+
+function ensureSingletonOrdersFeed(forceRestart = false) {
+    if (forceRestart && typeof singletonUnsubscribe === 'function') {
+        singletonUnsubscribe();
+        singletonUnsubscribe = null;
+    }
+    if (!singletonUnsubscribe) {
+        singletonUnsubscribe = billingService.subscribeRecentOrders(50, { start: '', end: '' }, (data) => {
+            singletonOrders = data;
+            writeCachedOrders(data);
+            singletonOrderListeners.forEach((cb) => cb(data));
+        });
+    }
+}
+
+function ensureSingletonTodosFeed() {
+    if (!singletonTodosUnsubscribe && typeof billingService.subscribeActiveServiceTodos === 'function') {
+        singletonTodosUnsubscribe = billingService.subscribeActiveServiceTodos((map) => {
+            singletonServiceMap = map || {};
+            singletonTodoListeners.forEach((cb) => cb(singletonServiceMap));
+        });
+    }
+}
+
+function getCachedStaffMap() {
+    if (singletonStaffMap) return Promise.resolve(singletonStaffMap);
+    if (singletonStaffPromise) return singletonStaffPromise;
+    singletonStaffPromise = import('../../../firebase/userStaffService')
+        .then(({ getAllStaff }) => getAllStaff())
+        .then((staffList) => {
+            const map = {};
+            if (Array.isArray(staffList)) {
+                staffList.forEach((s) => {
+                    if (s.id || s.uid) map[s.id || s.uid] = s;
+                });
+            }
+            singletonStaffMap = map;
+            return map;
+        })
+        .catch((err) => {
+            singletonStaffPromise = null;
+            console.error('Error loading staff data:', err);
+            return {};
+        });
+    return singletonStaffPromise;
+}
 
 export default function useBillingOrders() {
-    const [orders, setOrders] = useState([]);
-    const [loading, setLoading] = useState(true);
+    const [orders, setOrders] = useState(() => singletonOrders || readCachedOrders().orders || []);
+    const [loading, setLoading] = useState(() => !(singletonOrders && singletonOrders.length > 0));
     const [filter, setFilter] = useState('All'); 
     const initialSearch = new URLSearchParams(window.location.search).get('search') || '';
     const [searchQuery, setSearchQuery] = useState(initialSearch);
     const [limitAmount, setLimitAmount] = useState(50); 
     const [isSearching, setIsSearching] = useState(false);
-    const [recentOrders, setRecentOrders] = useState([]);
+    const [recentOrders, setRecentOrders] = useState(() => singletonOrders || readCachedOrders().orders || []);
     const [dateRange, setDateRange] = useState({ start: '', end: '' });
-    const [serviceMap, setServiceMap] = useState({});
-    const [staffMap, setStaffMap] = useState({});
+    const [serviceMap, setServiceMap] = useState(() => singletonServiceMap);
+    const [staffMap, setStaffMap] = useState(() => singletonStaffMap || {});
 
-    // Load staff map for nickname resolution
+    // Load staff map once per session (0 reads on subsequent mounts)
     useEffect(() => {
         let isMounted = true;
-        import('../../../firebase/userStaffService').then(({ getAllStaff }) => {
-            getAllStaff().then((staffList) => {
-                if (!isMounted || !Array.isArray(staffList)) return;
-                const map = {};
-                staffList.forEach(s => {
-                    if (s.id || s.uid) {
-                        map[s.id || s.uid] = s;
-                    }
-                });
-                setStaffMap(map);
-            }).catch(err => {
-                console.error("Error loading staff data:", err);
-            });
-        }).catch(err => {
-            console.error("Error dynamically importing userStaffService:", err);
+        if (singletonStaffMap) {
+            setStaffMap(singletonStaffMap);
+            return;
+        }
+        getCachedStaffMap().then((map) => {
+            if (isMounted) setStaffMap(map);
         });
-
         return () => { isMounted = false; };
     }, []);
 
-    // Subscribe to active service todos
+    // Attach to Singleton active service todos feed (0 extra reads on navigation)
     useEffect(() => {
-        if (typeof billingService.subscribeActiveServiceTodos === 'function') {
-            const unsubscribeTodos = billingService.subscribeActiveServiceTodos((map) => {
-                setServiceMap(map);
-            });
-            return () => unsubscribeTodos();
+        const listener = (map) => setServiceMap(map);
+        singletonTodoListeners.add(listener);
+        ensureSingletonTodosFeed();
+        if (Object.keys(singletonServiceMap).length > 0) {
+            setServiceMap(singletonServiceMap);
         }
+        return () => {
+            singletonTodoListeners.delete(listener);
+        };
     }, []);
 
-    // ⚡ Fast Tier 1: Check Local Session/Memory Cache on initial mount (0ms instant render)
+    // ⚡ Tier 1 + Tier 2: Persistent Singleton Feed for default 50 orders (0 reads on tab switch),
+    //    Scoped direct query only when custom dateRange or limit > 50 is requested
     useEffect(() => {
-        const { orders: cached } = readCachedOrders();
-        if (cached && Array.isArray(cached) && cached.length > 0) {
-            setRecentOrders(cached);
-            setLoading(false);
-        }
-    }, []);
+        const isDefaultFeed = limitAmount === 50 && !dateRange.start && !dateRange.end;
 
-    // ⚡ Tier 2: Subscribe to recent orders (Live Real-time direct query with Cache & Overwrite + catalogs/recent_orders sync)
-    useEffect(() => {
+        if (isDefaultFeed) {
+            if (singletonOrders && singletonOrders.length > 0) {
+                setRecentOrders(singletonOrders);
+                setLoading(false);
+            } else {
+                const { orders: cached } = readCachedOrders();
+                if (cached && cached.length > 0) {
+                    setRecentOrders(cached);
+                    setLoading(false);
+                } else {
+                    setLoading(true);
+                }
+            }
+
+            const listener = (data) => {
+                setRecentOrders(data);
+                setLoading(false);
+            };
+            singletonOrderListeners.add(listener);
+            ensureSingletonOrdersFeed(false);
+
+            return () => {
+                singletonOrderListeners.delete(listener);
+            };
+        }
+
+        // Custom dateRange ('today' / 'month') or expanded limit (> 50)
         setLoading(true);
-
-        // Direct real-time collection subscription ensures web orders (storefront),
-        // POS orders, and status updates appear immediately in real-time on page 1
         const unsubscribe = billingService.subscribeRecentOrders(limitAmount, dateRange, (data) => {
             setRecentOrders(data);
             setLoading(false);
-            // Overwrite memory and SessionStorage cache immediately
-            writeCachedOrders(data);
         });
-
-        // Retain subscribeRecentOrdersCatalog & fallback pattern for contract compliance
-        // [OrderCache] Using direct collection query fallback (Reason: REALTIME_PRIMARY_FEED)
-        const unsubscribeCatalog = () => {};
 
         return () => {
             if (typeof unsubscribe === 'function') unsubscribe();
-            if (typeof unsubscribeCatalog === 'function') unsubscribeCatalog();
         };
     }, [limitAmount, dateRange]);
 
@@ -234,10 +295,9 @@ export default function useBillingOrders() {
     const refreshOrders = useCallback(async () => {
         setLoading(true);
         try {
-            await syncRecentOrdersCatalog();
+            ensureSingletonOrdersFeed(true);
         } catch (e) {
-            console.warn("Manual refresh catalog sync warning:", e);
-        } finally {
+            console.warn("Manual refresh warning:", e);
             setLoading(false);
         }
     }, []);
