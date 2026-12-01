@@ -20,8 +20,9 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                 <tr className="border-b border-black">
                     <th className="py-1 text-center w-6 font-black">#</th>
                     <th className="py-1 text-left pl-1 font-black">รายการสินค้า</th>
-                    <th className="py-1 text-center w-10 font-black">Qty</th>
-                    <th className="py-1 text-right w-20 font-black pr-1">จำนวนเงิน</th>
+                    <th className="py-1 text-center w-9 font-black">Qty</th>
+                    <th className="py-1 text-right w-[68px] font-black pr-1 whitespace-nowrap">ราคา/หน่วย</th>
+                    <th className="py-1 text-right w-20 font-black pr-1 whitespace-nowrap">จำนวนเงิน</th>
                 </tr>
             </thead>
             <tbody>
@@ -33,6 +34,7 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                                 <td className="pt-1.5 pb-1 text-center text-gray-300 font-bold align-top">{itemIndex}</td>
                                 <td className="pt-1.5 pb-1 pl-1 text-gray-300 font-medium align-top">-</td>
                                 <td className="pt-1.5 pb-1 text-center text-gray-300 align-top">-</td>
+                                <td className="pt-1.5 pb-1 text-right pr-1 text-gray-300 align-top">-</td>
                                 <td className="pt-1.5 pb-1 text-right pr-1 text-gray-300 align-top">-</td>
                             </tr>
                         );
@@ -59,6 +61,8 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                         originalPriceDisplay = round2(originalTotal / vatMultiplier);
                     }
                     const hasDiscount = !isFreebie && (originalPriceDisplay - priceDisplay > 0.01);
+                    const safeQty = qty > 0 ? qty : 1;
+                    const unitPriceDisplay = isFreebie ? 0 : round2(priceDisplay / safeQty);
                     const itemName = item.name || item.itemName || '';
 
                     return (
@@ -98,6 +102,11 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                                 )}
                             </td>
                             <td className="pt-1.5 pb-1 text-center font-black text-[11px] align-top">{qty}</td>
+                            <td className="pt-1.5 pb-1 text-right pr-1 align-top whitespace-nowrap">
+                                <span className={`font-bold text-[11px] block leading-tight ${isFreebie ? 'text-gray-500' : 'text-slate-700'}`}>
+                                    {unitPriceDisplay.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                                </span>
+                            </td>
                             <td className="pt-1.5 pb-1 text-right pr-1 align-top">
                                 {isFreebie ? (
                                     <span className="font-black text-[11px] text-gray-500 block leading-tight">0.00</span>
@@ -119,7 +128,7 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                         </tr>
                     );
                 }) : (
-                    <tr><td colSpan="4" className="py-4 text-center text-gray-400">ไม่มีข้อมูลสินค้า</td></tr>
+                    <tr><td colSpan="5" className="py-4 text-center text-gray-400">ไม่มีข้อมูลสินค้า</td></tr>
                 )}
             </tbody>
         </table>
