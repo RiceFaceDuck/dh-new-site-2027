@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, Sparkles, Loader2, RotateCcw } from 'lucide-react';
 import CustomerDuplicateComparisonModal from '../../../../../pages/Customers/components/forms/CustomerDuplicateComparisonModal';
 import { useQuickAddCustomer } from './hooks/useQuickAddCustomer';
-import CustomerDetectedSheet from './components/CustomerDetectedSheet';
+import CustomerComparisonCards from './components/CustomerComparisonCards';
 import NewCustomerPreviewSheet from './components/NewCustomerPreviewSheet';
 
 /**
@@ -34,6 +34,7 @@ export default function QuickAddCustomerModal({
         handleFieldChange,
         isSaving,
         matchedCustomer,
+        matchedCustomers,
         dismissedMatchedCustomer,
         setDismissedMatchedCustomer,
         isShowingDetected,
@@ -153,11 +154,15 @@ export default function QuickAddCustomerModal({
                             />
                         </div>
 
-                        {/* โซนแสดงผลลัพธ์: สลับระหว่างพบบัญชีเดิม (CustomerDetectedSheet) กับ ลูกค้าใหม่ (NewCustomerPreviewSheet) */}
-                        {isShowingDetected ? (
-                            <CustomerDetectedSheet 
-                                matchedCustomer={matchedCustomer}
+                        {/* โซนแสดงผลลัพธ์: แบบการ์ดเปรียบเทียบกระชับ (ใหม่ / เบอร์เหมือน / ชื่อร้านเหมือน) เมื่อเจอบัญชีคล้ายในระบบ */}
+                        {isShowingDetected && matchedCustomers.length > 0 ? (
+                            <CustomerComparisonCards
+                                matchedCustomers={matchedCustomers}
                                 parsedData={parsedData}
+                                handleFieldChange={handleFieldChange}
+                                selectedRole={selectedRole}
+                                setSelectedRole={setSelectedRole}
+                                dynamicRoles={dynamicRoles}
                                 isTaxRequested={isTaxRequested}
                                 setIsTaxRequested={setIsTaxRequested}
                                 stagedLineId={stagedLineId}
@@ -166,6 +171,9 @@ export default function QuickAddCustomerModal({
                                 setIsEditingLine={setIsEditingLine}
                                 autoFillMissing={autoFillMissing}
                                 setAutoFillMissing={setAutoFillMissing}
+                                isSaving={isSaving}
+                                onSelectCandidate={(cand) => handleProceedWithCandidate(cand)}
+                                onCreateNewCustomer={handleCreateNewCustomer}
                             />
                         ) : (
                             <NewCustomerPreviewSheet 

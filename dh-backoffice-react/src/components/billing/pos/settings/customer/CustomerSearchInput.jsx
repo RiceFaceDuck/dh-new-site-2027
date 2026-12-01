@@ -109,15 +109,37 @@ export default function CustomerSearchInput({
                         </div>
                     ) : (
                         <>
-                            <div className="px-3 py-1 bg-gray-50 text-[9px] font-black text-gray-500 tracking-widest border-b border-gray-200 uppercase">รายชื่อลูกค้าในระบบ</div>
+                            {onOpenQuickAddModal && localSearchText.trim().length >= 3 && (
+                                <div 
+                                    onMouseDown={(e) => e.preventDefault()} 
+                                    onClick={() => { 
+                                        setShowCustDropdown(false);
+                                        onOpenQuickAddModal(localSearchText);
+                                    }} 
+                                    className="px-2.5 py-1.5 bg-amber-100 hover:bg-amber-200 cursor-pointer text-amber-950 font-bold flex items-center gap-2 border-b border-amber-300 transition-colors"
+                                >
+                                    <UserPlus size={13} className="shrink-0 text-amber-800" />
+                                    <span className="text-[11px] font-black truncate">+ เทียบ / เพิ่มลูกค้าหรือสาขาใหม่ (Smart Quick Paste)</span>
+                                    <ChevronRight size={14} className="ml-auto shrink-0 text-amber-800" />
+                                </div>
+                            )}
+                            <div className="px-3 py-1 bg-gray-50 text-[9px] font-black text-gray-500 tracking-widest border-b border-gray-200 uppercase">รายชื่อลูกค้าในระบบ ({filteredCustomers.length})</div>
                             {filteredCustomers.map(c => {
                                 // แก้ไขบั๊กการดึงข้อมูลชื่อและเบอร์โทร ให้ตรวจสอบฟิลด์อื่นเผื่อไว้
                                 const displayName = getCustomerDisplayName(c, '-');
                                 const displayPhone = c.phone || c.phoneNumber || '';
+                                const branchText = typeof c.branch === 'string' && c.branch.trim() ? c.branch.trim() : '';
+                                const shortAddr = typeof c.address === 'string'
+                                    ? c.address
+                                    : (c.address?.fullAddress || c.address?.addressLine || c.legacyAddress || '');
                                 return (
-                                <div key={c.uid || c.id} onClick={() => { handleSelectCustomer(c.uid || c.id); setShowCustDropdown(false); }} className="p-2 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-0 transition-colors flex justify-between items-center">
-                                    <div>
-                                        <p className="font-bold text-xs text-(--dh-text-main) truncate max-w-[180px]">{displayName}</p>
+                                <div key={c.uid || c.id} onClick={() => { handleSelectCustomer(c.uid || c.id); setShowCustDropdown(false); }} className="p-2 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-0 transition-colors flex justify-between items-center gap-2">
+                                    <div className="min-w-0 flex-1">
+                                        <p className="font-bold text-xs text-(--dh-text-main) truncate">
+                                            {displayName}
+                                            {branchText && <span className="ml-1 text-[10px] font-semibold text-indigo-600">({branchText})</span>}
+                                        </p>
+                                        {shortAddr && <p className="text-[10px] text-slate-400 truncate">{shortAddr}</p>}
                                         {c.email && <p className="text-[9px] text-gray-400 truncate max-w-[180px]">{c.email}</p>}
                                     </div>
                                     {displayPhone && <p className="text-[10px] font-mono text-(--dh-text-muted) shrink-0">{displayPhone}</p>}

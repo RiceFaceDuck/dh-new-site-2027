@@ -19,7 +19,10 @@ export default defineConfig(({ mode }) => ({
       registerType: 'autoUpdate',
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        maximumFileSizeToCacheInBytes: 5000000 // 5MB limit to prevent cache bloat
+        maximumFileSizeToCacheInBytes: 5000000, // 5MB limit to prevent cache bloat
+        cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true
       },
       manifest: {
         name: 'DH Backoffice',
