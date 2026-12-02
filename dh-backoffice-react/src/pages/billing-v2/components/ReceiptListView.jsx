@@ -4,6 +4,8 @@ import {
   classifyOrderStatus,
   formatMoney,
   formatOrderDateTH,
+  getTodayIsoDate,
+  isOrderDraftGroup,
   isOrderFromWeb,
   isOrderTaxInvoice,
   isWebOrderUnassigned,
@@ -11,15 +13,9 @@ import {
   resolveOrderCustomerPhone,
   resolveOrderNetTotal,
   resolvePaymentChannelLabel,
-  resolveShippingLabel
+  resolveShippingLabel,
+  sanitizeStaffNickname
 } from '../utils/billingV2Formatters';
-
-const toIsoDate = (d) => {
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-};
 
 export default function ReceiptListView({
   orders,
@@ -48,11 +44,11 @@ export default function ReceiptListView({
     setPeriodPreset(preset);
     if (typeof setDateRange !== 'function') return;
     const now = new Date();
-    const todayStr = toIsoDate(now);
+    const todayStr = getTodayIsoDate(now);
     if (preset === 'today') {
       setDateRange({ start: todayStr, end: todayStr });
     } else if (preset === 'month') {
-      const firstOfMonth = toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1));
+      const firstOfMonth = getTodayIsoDate(new Date(now.getFullYear(), now.getMonth(), 1));
       setDateRange({ start: firstOfMonth, end: todayStr });
     } else {
       setDateRange({ start: '', end: '' });
@@ -69,13 +65,7 @@ export default function ReceiptListView({
     });
     return list.map((order) => {
       const orderId = order.orderId || order.id;
-      const staffNick =
-        order.staffNickname &&
-        !['pos', 'system', 'frontend', 'web'].includes(
-          String(order.staffNickname).toLowerCase()
-        )
-          ? order.staffNickname
-          : null;
+      const staffNick = sanitizeStaffNickname(order.staffNickname);
       return {
         order,
         orderId,
@@ -106,7 +96,7 @@ export default function ReceiptListView({
       all += 1;
       const key = classifyOrderStatus(o).key;
       if (key === 'paid') paid += 1;
-      else if (key === 'draft') draft += 1;
+      else if (isOrderDraftGroup(key)) draft += 1;
       else if (key === 'void') voided += 1;
     }
     return { countAll: all, countPaid: paid, countDraft: draft, countVoid: voided };

@@ -4,6 +4,28 @@ import { calculateCanonicalTotals } from 'dh-shared/src/priceEngine';
 
 export const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 
+export const getTodayIsoDate = (date = new Date()) => {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
+
+const SYSTEM_STAFF_NAMES = new Set(['pos', 'system', 'frontend', 'web']);
+
+export const sanitizeStaffNickname = (rawName) => {
+  const clean = String(rawName || '').trim();
+  if (!clean || SYSTEM_STAFF_NAMES.has(clean.toLowerCase())) return null;
+  return clean;
+};
+
+export const resolveStaffNickname = (profile, user, fallback = 'พนักงาน') =>
+  profile?.nickname ||
+  profile?.displayName ||
+  user?.displayName ||
+  user?.email?.split('@')[0] ||
+  fallback;
+
 export const formatMoney = (n) =>
   Number(n || 0).toLocaleString('th-TH', {
     minimumFractionDigits: 2,
@@ -107,13 +129,16 @@ export const classifyOrderStatus = (order) => {
     return { key: 'paid', label, className: 'bv2-status-paid' };
   }
   if (stat === 'on_account' || payStat === 'on_account') {
-    return { key: 'draft', label: 'ค้างชำระ (เครดิต)', className: 'bv2-status-draft' };
+    return { key: 'on_account', label: 'ค้างชำระ (เครดิต)', className: 'bv2-status-draft' };
   }
   if (stat === 'draft' || orderId.startsWith('DH-TEMP-')) {
     return { key: 'draft', label: 'ฉบับร่าง (Draft)', className: 'bv2-status-draft' };
   }
-  return { key: 'draft', label: 'รอตรวจสอบชำระเงิน', className: 'bv2-status-draft' };
+  return { key: 'pending', label: 'รอตรวจสอบชำระเงิน', className: 'bv2-status-draft' };
 };
+
+export const isOrderDraftGroup = (statusKey) =>
+  statusKey === 'draft' || statusKey === 'pending' || statusKey === 'on_account';
 
 export const resolvePaymentChannelLabel = (order) => {
   const method = String(order?.paymentMethod || order?.paymentType || '').toLowerCase();
@@ -138,8 +163,7 @@ export const isWebOrderUnassigned = (order) => {
   if (!order?.isWebOrder && order?.channel !== 'storefront' && order?.source !== 'storefront') {
     return false;
   }
-  const nick = String(order?.staffNickname || '').trim();
-  return !nick || ['pos', 'system', 'frontend', 'web'].includes(nick.toLowerCase());
+  return !sanitizeStaffNickname(order?.staffNickname);
 };
 
 export const isOrderFromWeb = (order) =>
@@ -188,8 +212,23 @@ export const PAYMENT_MODE_OPTIONS = [
   { value: 'CREDIT_UNPAID', label: 'ค้างชำระ (ลูกค้าเครดิต)', paymentMethod: 'Transfer' }
 ];
 
+export const OCR_SUPPORTED_BANK_CODES = new Set(
+  PAYMENT_MODE_OPTIONS.filter(
+    (opt) =>
+      opt.paymentMethod === 'Transfer' &&
+      !['UNPAID', 'CREDIT_UNPAID', 'CUSTOM'].includes(opt.value)
+  ).map((opt) => opt.value)
+);
+
 export const DEFAULT_WARRANTY_TERMS =
   'สินค้าอะไหล่โน้ตบุ๊ครับประกันตามเงื่อนไขบริษัท หากพบปัญหาภายใน 7 วันเปลี่ยนตัวใหม่ได้ (วอยด์ประกันต้องไม่ฉีกขาด ไม่แตกหัก ไม่โดนน้ำ)';
+
+export const NOTE_COLORS = [
+  { key: 'rose', hex: '#e11d48', label: 'สีแดง' },
+  { key: 'blue', hex: '#2563eb', label: 'สีน้ำเงิน' },
+  { key: 'amber', hex: '#d97706', label: 'สีส้ม' },
+  { key: 'slate', hex: '#0f172a', label: 'สีเทาเข้ม' }
+];
 
 /**
  * R11: Snip A5 Receipt element as crisp 2x PNG directly into Clipboard (fallback to PNG download)

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import useBillingOrders from '../../components/billing/hooks/useBillingOrders';
 import ReceiptListView from './components/ReceiptListView';
+import { getTodayIsoDate } from './utils/billingV2Formatters';
 import './styles/billing-v2.css';
 
 const BillingV2FormContainer = lazy(() => import('./components/form/BillingV2FormContainer'));
@@ -13,14 +14,6 @@ const ViewFallback = () => (
     กำลังโหลดหน้าต่างใบเสร็จ...
   </div>
 );
-
-const getTodayIsoDate = () => {
-  const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-};
 
 export default function BillingV2Main() {
   const location = useLocation();

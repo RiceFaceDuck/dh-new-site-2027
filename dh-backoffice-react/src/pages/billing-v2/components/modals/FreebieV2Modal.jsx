@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { evaluateFreebieRule } from '../../utils/billingV2Calculations';
@@ -11,13 +12,21 @@ export default function FreebieV2Modal({
   onUpdateDraft,
   onToggleFreebie
 }) {
+  const evaluatedFreebies = useMemo(() => {
+    if (!isOpen) return [];
+    const now = new Date();
+    return (freebies || []).map((fb) => ({
+      freebie: fb,
+      evalRes: evaluateFreebieRule(fb, draft.items, draft.customer, draft.priceMode, now)
+    }));
+  }, [isOpen, freebies, draft.items, draft.customer, draft.priceMode]);
+
   if (!isOpen) return null;
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] bg-slate-900/45 flex items-center justify-center p-4"
+      className="bv2-portal-root fixed inset-0 z-[100] bg-slate-900/45 flex items-center justify-center p-4"
       onClick={onClose}
-      style={{ fontFamily: "'Prompt', sans-serif" }}
     >
       <div
         className="w-full max-w-[480px] bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden"
@@ -63,13 +72,12 @@ export default function FreebieV2Modal({
             </button>
           </div>
 
-          {freebies.length === 0 ? (
+          {evaluatedFreebies.length === 0 ? (
             <div className="py-8 text-center text-[13px] text-slate-400">
               ยังไม่มีรายการของแถมที่เปิดใช้งานในขณะนี้
             </div>
           ) : (
-            freebies.map((fb) => {
-              const evalRes = evaluateFreebieRule(fb, draft.items, draft.customer, draft.priceMode);
+            evaluatedFreebies.map(({ freebie: fb, evalRes }) => {
               const isActive = (calc.activeAutoFreebies || []).some((x) => x.id === fb.id);
 
               return (

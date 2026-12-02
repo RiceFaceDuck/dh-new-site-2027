@@ -98,6 +98,11 @@ export function resolveCustomerType(customer, priceMode = 'wholesale') {
   return 'RETAIL';
 }
 
+export function isWholesaleCustomer(customer) {
+  const type = resolveCustomerType(customer, 'retail');
+  return type === 'WHOLESALE' || type === 'VIP';
+}
+
 export function getEligibleItemsTotals(items = [], applicableSkus = [], applicableTypes = []) {
   const nonFreebies = (items || []).filter((i) => !i.isFreebie && (i.sku || i.name));
   const hasSkus = Array.isArray(applicableSkus) && applicableSkus.length > 0;

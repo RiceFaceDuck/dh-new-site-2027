@@ -1,35 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, PackagePlus, RotateCcw, Search, X } from 'lucide-react';
-import toast from 'react-hot-toast';
-import { doc, getDoc } from 'firebase/firestore';
-import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
-import { db } from '../../../../firebase/config';
-import { inventoryService } from '../../../../firebase/inventoryService';
-
-const DEFAULT_CATEGORIES = [
-  'Other',
-  'Adapter',
-  'Battery',
-  'Cable',
-  'Cooling Fan',
-  'Hinge',
-  'Keyboard',
-  'Screen'
-];
-
-const normalizeSkuInput = (val) =>
-  String(val || '')
-    .trim()
-    .toUpperCase()
-    .replace(/[\\/\s]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-
-const looksLikeSkuCode = (text) => {
-  const s = String(text || '').trim();
-  if (!s || s.length > 24 || /\s/.test(s)) return false;
-  return /^[A-Za-z0-9._-]+$/.test(s);
-};
+import { useQuickCreateSku } from '../../hooks/useQuickCreateSku';
 
 export default function QuickCreateSkuV2Modal({
   isOpen,
@@ -40,248 +11,44 @@ export default function QuickCreateSkuV2Modal({
   onClose,
   onProductReady
 }) {
-  const [sku, setSku] = useState('');
-  const [name, setName] = useState('');
-  const [wholesalePrice, setWholesalePrice] = useState('');
-  const [retailPrice, setRetailPrice] = useState('');
-  const [stockQuantity, setStockQuantity] = useState('1');
-  const [category, setCategory] = useState('Other');
-
-  const [isChecking, setIsChecking] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  // null | { status: 'inactive' | 'active', product: object }
-  const [duplicateState, setDuplicateState] = useState(null);
-  const lastCheckedSkuRef = useRef('');
-
-  const availableCategories = useMemo(() => {
-    const set = new Set(DEFAULT_CATEGORIES);
-    (existingProducts || []).forEach((p) => {
-      const cat =
-        typeof p?.category === 'object' && p.category !== null
-          ? p.category.name || p.category.type || ''
-          : String(p?.category || '').trim();
-      if (cat) set.add(cat);
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'th'));
-  }, [existingProducts]);
-
-  // 0-Read check against in-memory active catalog
-  const activeCatalogMatch = useMemo(() => {
-    const clean = normalizeSkuInput(sku);
-    if (!clean) return null;
-    return (
-      (existingProducts || []).find(
-        (p) => String(p?.sku || '').trim().toUpperCase() === clean
-      ) || null
-    );
-  }, [sku, existingProducts]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const raw = String(initialText || '').trim();
-    const isCode = looksLikeSkuCode(raw);
-    setSku(isCode ? normalizeSkuInput(raw) : '');
-    setName(isCode ? '' : raw);
-    const numPrice = Number(initialPrice) > 0 ? String(Number(initialPrice)) : '';
-    setWholesalePrice(numPrice);
-    setRetailPrice('');
-    setStockQuantity(String(Math.max(1, Number(initialQty) || 1)));
-    setCategory('Other');
-    setDuplicateState(null);
-    lastCheckedSkuRef.current = '';
-  }, [isOpen, initialText, initialPrice, initialQty]);
-
-  const inspectSkuInFirestore = async (rawSku) => {
-    const clean = normalizeSkuInput(rawSku);
-    if (!clean) return null;
-
-    // Fast path: already active in local cache (0 Read)
-    const cachedActive = (existingProducts || []).find(
-      (p) => String(p?.sku || '').trim().toUpperCase() === clean
-    );
-    if (cachedActive) {
-      const state = { status: 'active', product: cachedActive };
-      setDuplicateState(state);
-      lastCheckedSkuRef.current = clean;
-      return state;
-    }
-
-    setIsChecking(true);
-    try {
-      const docRef = doc(db, getCollectionPath('products'), clean);
-      const snap = await getDoc(docRef);
-      lastCheckedSkuRef.current = clean;
-
-      if (!snap.exists()) {
-        setDuplicateState(null);
-        return null;
-      }
-
-      const data = { id: snap.id, sku: snap.id, ...snap.data() };
-      const isInactive = data.isActive === false;
-
-      if (isInactive) {
-        const state = { status: 'inactive', product: data };
-        setDuplicateState(state);
-        // Prefill existing fields so cashier can quickly review & edit before reactivating
-        setName((prev) => prev.trim() || data.name || '');
-        const existingWholesale = Number(data.Price ?? data.wholesalePrice ?? 0);
-        const existingRetail = Number(data.retailPrice ?? existingWholesale);
-        setWholesalePrice((prev) => (prev !== '' ? prev : String(existingWholesale)));
-        setRetailPrice((prev) =>
-          prev !== '' ? prev : existingRetail !== existingWholesale ? String(existingRetail) : ''
-        );
-        const existingStock = Number(data.stockQuantity ?? 0);
-        setStockQuantity(String(Math.max(existingStock, Number(initialQty) || 1)));
-        const existingCat =
-          typeof data.category === 'object' && data.category !== null
-            ? data.category.name || 'Other'
-            : data.category || 'Other';
-        setCategory(existingCat);
-        return state;
-      }
-
-      const state = { status: 'active', product: data };
-      setDuplicateState(state);
-      return state;
-    } catch (err) {
-      console.error('[BillingV2] Check SKU error:', err);
-      toast.error(`ตรวจสอบ SKU ไม่สำเร็จ: ${err.message || 'ลองใหม่อีกครั้ง'}`);
-      return null;
-    } finally {
-      setIsChecking(false);
-    }
-  };
-
-  const handleSkuChange = (val) => {
-    const cleaned = val.toUpperCase();
-    setSku(cleaned);
-    if (normalizeSkuInput(cleaned) !== lastCheckedSkuRef.current) {
-      setDuplicateState(null);
-    }
-  };
-
-  const handleUseExistingActive = (prod) => {
-    if (!prod) return;
-    toast.success(`ดึงสินค้า ${prod.sku} ลงรายการแล้ว`);
-    onProductReady?.(prod);
-  };
-
-  const handleSubmit = async (e) => {
-    e?.preventDefault?.();
-    if (isSaving || isChecking) return;
-
-    const cleanSku = normalizeSkuInput(sku);
-    const cleanName = String(name || '').trim();
-    const numWholesale = Math.max(0, Number(wholesalePrice) || 0);
-    const numRetail =
-      retailPrice !== '' && retailPrice !== null
-        ? Math.max(0, Number(retailPrice) || 0)
-        : numWholesale;
-    const numStock = Math.max(0, parseInt(stockQuantity, 10) || 0);
-
-    if (!cleanSku) {
-      toast.error('กรุณากรอกรหัส SKU');
-      return;
-    }
-
-    // If user hasn't checked this SKU yet, verify against Firestore first
-    let currentDup = duplicateState;
-    if (activeCatalogMatch) {
-      currentDup = { status: 'active', product: activeCatalogMatch };
-      setDuplicateState(currentDup);
-    } else if (lastCheckedSkuRef.current !== cleanSku) {
-      currentDup = await inspectSkuInFirestore(cleanSku);
-      if (currentDup?.status === 'inactive') {
-        toast('พบ SKU เดิมที่ปิดการขายอยู่ — ตรวจสอบข้อมูลแล้วกด "เปิดขายและดึงลงบิล" ได้เลย', {
-          icon: '🔓'
-        });
-        return;
-      }
-      if (currentDup?.status === 'active') {
-        toast.error(`SKU "${cleanSku}" เปิดขายอยู่ในระบบแล้ว สามารถกดปุ่มดึงลงบิลได้เลย`);
-        return;
-      }
-    }
-
-    if (currentDup?.status === 'active') {
-      toast.error(`SKU "${cleanSku}" เปิดขายอยู่ในระบบแล้ว กดปุ่ม "ใช้ SKU นี้ลงบิล" ได้เลย`);
-      return;
-    }
-
-    if (!cleanName) {
-      toast.error('กรุณากรอกชื่อสินค้า');
-      return;
-    }
-
-    setIsSaving(true);
-    try {
-      if (currentDup?.status === 'inactive') {
-        // Reactivate & quick-edit existing inactive SKU (preserves existing images/history via updateProduct)
-        const existing = currentDup.product || {};
-        const patch = {
-          sku: cleanSku,
-          name: cleanName,
-          Price: numWholesale,
-          wholesalePrice: numWholesale,
-          retailPrice: numRetail,
-          stockQuantity: numStock,
-          inStock: numStock > 0,
-          category: category || existing.category || 'Other',
-          isActive: true
-        };
-
-        await inventoryService.updateProduct(cleanSku, patch);
-        const reactivatedProduct = {
-          ...existing,
-          ...patch,
-          id: cleanSku,
-          sku: cleanSku
-        };
-        toast.success(`เปิดขายและอัปเดต ${cleanSku} เรียบร้อย`);
-        onProductReady?.(reactivatedProduct);
-      } else {
-        // Quick create brand new SKU with minimal required fields
-        const newProduct = {
-          sku: cleanSku,
-          name: cleanName,
-          Price: numWholesale,
-          wholesalePrice: numWholesale,
-          retailPrice: numRetail,
-          stockQuantity: numStock,
-          inStock: numStock > 0,
-          bufferStock: 0,
-          category: category || 'Other',
-          unit: 'ชิ้น',
-          isActive: true,
-          images: [],
-          description: '',
-          fullDescription: ''
-        };
-
-        await inventoryService.addProduct(newProduct);
-        toast.success(`สร้าง SKU ใหม่ ${cleanSku} และดึงลงบิลแล้ว`);
-        onProductReady?.({ ...newProduct, id: cleanSku });
-      }
-    } catch (err) {
-      console.error('[BillingV2] Quick SKU save error:', err);
-      toast.error(`บันทึก SKU ไม่สำเร็จ: ${err.message || 'กรุณาลองใหม่'}`);
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  const {
+    sku,
+    name,
+    setName,
+    wholesalePrice,
+    setWholesalePrice,
+    retailPrice,
+    setRetailPrice,
+    stockQuantity,
+    setStockQuantity,
+    category,
+    setCategory,
+    availableCategories,
+    isChecking,
+    isSaving,
+    duplicateState,
+    isInactiveMode,
+    effectiveActiveMatch,
+    handleSkuChange,
+    handleSkuBlur,
+    inspectSkuInFirestore,
+    handleUseExistingActive,
+    handleSubmit
+  } = useQuickCreateSku({
+    isOpen,
+    initialText,
+    initialPrice,
+    initialQty,
+    existingProducts,
+    onProductReady
+  });
 
   if (!isOpen) return null;
 
-  const isInactiveMode = duplicateState?.status === 'inactive';
-  const effectiveActiveMatch =
-    activeCatalogMatch || (duplicateState?.status === 'active' ? duplicateState.product : null);
-
   return createPortal(
     <div
-      className="fixed inset-0 z-[105] bg-slate-900/45 flex items-center justify-center p-4"
+      className="bv2-portal-root fixed inset-0 z-[105] bg-slate-900/45 flex items-center justify-center p-4"
       onClick={onClose}
-      style={{ fontFamily: "'Prompt', sans-serif" }}
     >
       <div
         className="w-full max-w-[500px] bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden"
@@ -325,14 +92,9 @@ export default function QuickCreateSkuV2Modal({
                   type="text"
                   value={sku}
                   onChange={(e) => handleSkuChange(e.target.value)}
-                  onBlur={() => {
-                    if (sku.trim() && normalizeSkuInput(sku) !== lastCheckedSkuRef.current) {
-                      inspectSkuInFirestore(sku);
-                    }
-                  }}
+                  onBlur={handleSkuBlur}
                   placeholder="เช่น ACC-TB01 หรือรหัสสินค้า"
-                  className="flex-1 h-9 px-3 text-[13.5px] font-semibold uppercase border border-slate-300 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-                  style={{ fontFamily: "'IBM Plex Sans Thai', sans-serif" }}
+                  className="bv2-num flex-1 h-9 px-3 text-[13.5px] font-semibold uppercase border border-slate-300 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                   autoFocus={!sku}
                 />
                 <button
@@ -416,8 +178,7 @@ export default function QuickCreateSkuV2Modal({
                   value={wholesalePrice}
                   onChange={(e) => setWholesalePrice(e.target.value)}
                   placeholder="0"
-                  className="w-full h-9 px-2.5 text-right text-[13.5px] border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
-                  style={{ fontFamily: "'IBM Plex Sans Thai', sans-serif" }}
+                  className="bv2-num w-full h-9 px-2.5 text-right text-[13.5px] border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
                 />
               </div>
 
@@ -432,8 +193,7 @@ export default function QuickCreateSkuV2Modal({
                   value={retailPrice}
                   onChange={(e) => setRetailPrice(e.target.value)}
                   placeholder={wholesalePrice || 'เท่าราคาส่ง'}
-                  className="w-full h-9 px-2.5 text-right text-[13.5px] border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
-                  style={{ fontFamily: "'IBM Plex Sans Thai', sans-serif" }}
+                  className="bv2-num w-full h-9 px-2.5 text-right text-[13.5px] border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
                 />
               </div>
 
@@ -447,8 +207,7 @@ export default function QuickCreateSkuV2Modal({
                   step={1}
                   value={stockQuantity}
                   onChange={(e) => setStockQuantity(e.target.value)}
-                  className="w-full h-9 px-2.5 text-right text-[13.5px] border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
-                  style={{ fontFamily: "'IBM Plex Sans Thai', sans-serif" }}
+                  className="bv2-num w-full h-9 px-2.5 text-right text-[13.5px] border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
                 />
               </div>
             </div>

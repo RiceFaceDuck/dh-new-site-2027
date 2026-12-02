@@ -1,11 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, IdCard, X } from 'lucide-react';
-import toast from 'react-hot-toast';
-import { parseCustomerAddress } from 'dh-shared';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
-import { findBestCustomerMatches, normalizePhone } from '../../../Customers/services/customerMatchingService';
-import { quickCustomerService } from '../../../../components/billing/pos/settings/customer/services/quickCustomerService';
+import { useQuickAddCustomer } from '../../hooks/useQuickAddCustomer';
 
 export default function QuickAddCustomerV2Modal({
   isOpen,
@@ -13,116 +9,35 @@ export default function QuickAddCustomerV2Modal({
   onClose,
   onCustomerSelected
 }) {
-  const [rawText, setRawText] = useState('');
-  const [formExpanded, setFormExpanded] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-
-  const [accountName, setAccountName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [role, setRole] = useState('ร้านช่าง (Wholesale)');
-  const [addressLine, setAddressLine] = useState('');
-  const [parsedMeta, setParsedMeta] = useState({});
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setRawText('');
-    setFormExpanded(false);
-    setAccountName('');
-    setPhone('');
-    setRole('ร้านช่าง (Wholesale)');
-    setAddressLine('');
-    setParsedMeta({});
-  }, [isOpen]);
-
-  const handlePasteChange = (val) => {
-    setRawText(val);
-    if (!val.trim()) {
-      setAccountName('');
-      setPhone('');
-      setAddressLine('');
-      setParsedMeta({});
-      return;
-    }
-    const parsed = parseCustomerAddress(val) || {};
-    setParsedMeta(parsed);
-    const resolvedName = parsed.accountName || parsed.storeName || parsed.contactName || '';
-    const resolvedPhone = parsed.phone || parsed.phoneNumber || '';
-    const resolvedAddr = [
-      parsed.addressLine,
-      parsed.subDistrict,
-      parsed.district,
-      parsed.province,
-      parsed.postalCode || parsed.zipCode
-    ]
-      .filter(Boolean)
-      .join(' ');
-    setAccountName(resolvedName);
-    setPhone(resolvedPhone);
-    setAddressLine(resolvedAddr);
-  };
-
-  // R22: Pure In-Memory Duplicate Detection (0 Firestore Reads)
-  const matchRows = useMemo(() => {
-    const cleanName = (accountName || '').trim();
-    const cleanDigits = normalizePhone(phone || '');
-    if (!cleanName && cleanDigits.length < 4) return [];
-
-    const queryObj = {
-      ...parsedMeta,
-      accountName: cleanName,
-      storeName: cleanName,
-      phone: phone || '',
-      phones: cleanDigits ? [cleanDigits] : []
-    };
-
-    const matches = findBestCustomerMatches(queryObj, existingCustomers || [], 35, 4) || [];
-    return matches.map((m) => {
-      const reasons = Array.isArray(m.matchReasons) ? m.matchReasons.join(' ') : '';
-      const isPhoneMatch = reasons.includes('เบอร์') || reasons.toLowerCase().includes('phone');
-      return {
-        customer: m.candidate,
-        kind: isPhoneMatch ? 'phone' : 'name',
-        prefix: isPhoneMatch ? 'พบเบอร์เหมือน' : 'พบชื่อเหมือน',
-        score: m.score
-      };
-    });
-  }, [accountName, phone, parsedMeta, existingCustomers]);
-
-  const handleSaveNewCustomer = async () => {
-    const trimmedName = (accountName || '').trim();
-    if (!trimmedName || trimmedName === 'ลูกค้าใหม่') {
-      toast.error('กรุณาระบุชื่อร้าน หรือชื่อลูกค้าให้ชัดเจน');
-      return;
-    }
-
-    setIsSaving(true);
-    try {
-      const mergedParsed = {
-        ...parsedMeta,
-        accountName: trimmedName,
-        contactName: parsedMeta.contactName || trimmedName,
-        phone: (phone || '').trim() || 'สงวนสิทธิ์',
-        addressLine: addressLine || parsedMeta.addressLine || ''
-      };
-      const payload = quickCustomerService.buildCustomerPayload(mergedParsed, role);
-      const created = await quickCustomerService.executeCreateCustomer(payload);
-      toast.success(`เพิ่มลูกค้า "${trimmedName}" เรียบร้อย`);
-      onCustomerSelected?.(created, true);
-    } catch (err) {
-      console.error('[BillingV2] Quick add customer error:', err);
-      toast.error(`เพิ่มลูกค้าไม่สำเร็จ: ${err.message || 'กรุณาลองใหม่'}`);
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  const {
+    rawText,
+    formExpanded,
+    setFormExpanded,
+    isSaving,
+    accountName,
+    setAccountName,
+    phone,
+    setPhone,
+    role,
+    setRole,
+    addressLine,
+    setAddressLine,
+    matchRows,
+    handlePasteChange,
+    handleSelectExisting,
+    handleSaveNewCustomer
+  } = useQuickAddCustomer({
+    isOpen,
+    existingCustomers,
+    onCustomerSelected
+  });
 
   if (!isOpen) return null;
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] bg-slate-900/45 flex items-center justify-center p-4"
+      className="bv2-portal-root fixed inset-0 z-[100] bg-slate-900/45 flex items-center justify-center p-4"
       onClick={onClose}
-      style={{ fontFamily: "'Prompt', sans-serif" }}
     >
       <div
         className="w-full max-w-[540px] bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden"
@@ -190,10 +105,7 @@ export default function QuickAddCustomerV2Modal({
                 <button
                   key={`${m.kind}_${c.uid || c.id}`}
                   type="button"
-                  onClick={() => {
-                    toast.success(`เลือกลูกค้าเดิม "${name}" จากระบบแล้ว (ป้องกันข้อมูลซ้ำ)`);
-                    onCustomerSelected?.(c, false);
-                  }}
+                  onClick={() => handleSelectExisting(c)}
                   className={`bv2-pick-row match-${m.kind}`}
                 >
                   <div
@@ -216,15 +128,11 @@ export default function QuickAddCustomerV2Modal({
                       </span>
                       {name}
                     </div>
-                    <div
-                      className="text-[12px] text-slate-600 truncate"
-                      style={{
-                        fontFamily: "'IBM Plex Sans Thai', sans-serif",
-                        fontVariantNumeric: 'tabular-nums'
-                      }}
-                    >
+                    <div className="bv2-num text-[12px] text-slate-600 truncate">
                       {c.phone || c.phoneNumber || '-'} · {c.role || 'ทั่วไป'}
-                      {cWallet > 0 ? ` · Wallet ฿${cWallet.toLocaleString('th-TH', { minimumFractionDigits: 2 })}` : ''}
+                      {cWallet > 0
+                        ? ` · Wallet ฿${cWallet.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`
+                        : ''}
                     </div>
                   </div>
                   <span className="text-[12px] font-medium text-slate-700 shrink-0 inline-flex items-center gap-0.5">
@@ -268,11 +176,7 @@ export default function QuickAddCustomerV2Modal({
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="08x-xxx-xxxx"
-                    className="w-full h-9 px-3 text-[13.5px] bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
-                    style={{
-                      fontFamily: "'IBM Plex Sans Thai', sans-serif",
-                      fontVariantNumeric: 'tabular-nums'
-                    }}
+                    className="bv2-num w-full h-9 px-3 text-[13.5px] bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
                   />
                 </div>
 

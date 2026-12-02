@@ -1,0 +1,171 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
+import { printA5Element } from '../../../components/billing/pos/ReceiptTemplate';
+import { billingStatusTransaction } from '../../../firebase/billingStatusTransaction';
+import { billingDeleteService } from '../../../firebase/billingDeleteService';
+import { useAuth } from '../../../contexts/AuthContext';
+import { resolveStaffNickname, snipA5ElementToClipboard } from '../utils/billingV2Formatters';
+
+export function useReceiptSplitActions({
+  selectedOrder,
+  orderId,
+  docId,
+  paperHostRef,
+  onClose,
+  onOrderMutated,
+  onCloseMoreMenu
+}) {
+  const { user, profile, isManagerOrOwner } = useAuth();
+  const userUid = user?.uid || '';
+  const hasManagerAccess = typeof isManagerOrOwner === 'function' ? isManagerOrOwner() : false;
+  const currentStaffNickname = resolveStaffNickname(profile, user);
+
+  const [isSnipping, setIsSnipping] = useState(false);
+  const [snippedDone, setSnippedDone] = useState(false);
+  const [isActionBusy, setIsActionBusy] = useState(false);
+  const snipTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (snipTimerRef.current) clearTimeout(snipTimerRef.current);
+    };
+  }, []);
+
+  const resetSnipState = useCallback(() => {
+    if (snipTimerRef.current) {
+      clearTimeout(snipTimerRef.current);
+      snipTimerRef.current = null;
+    }
+    setSnippedDone(false);
+  }, []);
+
+  const handleSelectPrintMode = useCallback(
+    (mode) => {
+      const sheetsEl = paperHostRef.current?.querySelector('#bv2-split-printable-receipt');
+      if (!sheetsEl) {
+        toast.error('ไม่พบเทมเพลตบิล A5 สำหรับสั่งพิมพ์');
+        return;
+      }
+      const modeLabel =
+        mode === 'color' ? 'สี' : mode === 'copy' ? 'สำเนา' : 'ทั้งสี และ สำเนา';
+      printA5Element(sheetsEl, orderId, mode);
+      toast.success(`เปิดหน้าต่างพิมพ์บิล A5 (${orderId}) · ${modeLabel}`);
+    },
+    [orderId, paperHostRef]
+  );
+
+  const handleSnipA5 = useCallback(async () => {
+    const firstSheet = paperHostRef.current?.querySelector('.receipt-page-container');
+    if (!firstSheet) {
+      toast.error('ไม่พบแผ่นบิลสำหรับสนิปภาพ');
+      return;
+    }
+    setIsSnipping(true);
+    try {
+      const result = await snipA5ElementToClipboard(firstSheet, `${orderId || 'receipt'}.png`);
+      setSnippedDone(true);
+      if (result.mode === 'clipboard') {
+        toast.success(`สนิปภาพบิล ${orderId} ลง Clipboard แล้ว — กด Ctrl+V ส่งในแชตได้เลย`);
+      } else {
+        toast.success(`บันทึกภาพบิล ${orderId}.png ลงเครื่องเรียบร้อย`);
+      }
+      if (snipTimerRef.current) clearTimeout(snipTimerRef.current);
+      snipTimerRef.current = setTimeout(() => {
+        snipTimerRef.current = null;
+        setSnippedDone(false);
+      }, 2400);
+    } catch (err) {
+      console.error('[BillingV2] Snip error:', err);
+      toast.error(`สนิปภาพบิลไม่สำเร็จ: ${err.message || 'เกิดข้อผิดพลาด'}`);
+    } finally {
+      setIsSnipping(false);
+    }
+  }, [orderId, paperHostRef]);
+
+  const handleClaimWebOrder = useCallback(async () => {
+    if (!docId || !userUid) return;
+    setIsActionBusy(true);
+    try {
+      const res = await billingStatusTransaction.assignStaffHandler(
+        docId,
+        userUid,
+        currentStaffNickname
+      );
+      if (res?.assigned) {
+        toast.success(`รับเรื่องออเดอร์ออนไลน์ ${orderId} โดย "${currentStaffNickname}" แล้ว`);
+        onOrderMutated?.();
+      } else if (res?.staffNickname) {
+        toast(`ออเดอร์นี้มีผู้รับเรื่องแล้วโดย "${res.staffNickname}"`, { icon: 'ℹ️' });
+      }
+    } catch (err) {
+      console.error('[BillingV2] Claim web order error:', err);
+      toast.error(`รับเรื่องออเดอร์ไม่สำเร็จ: ${err?.message || 'กรุณาลองใหม่อีกครั้ง'}`);
+    } finally {
+      setIsActionBusy(false);
+    }
+  }, [currentStaffNickname, docId, onOrderMutated, orderId, userUid]);
+
+  const handleVoidOrder = useCallback(async () => {
+    onCloseMoreMenu?.();
+    const hasDeductedStock = Boolean(selectedOrder?.isStockDeducted);
+    const confirmMsg = hasDeductedStock
+      ? `ยืนยันยกเลิกบิล ${orderId} (Void) และคืนสต็อกสินค้าใช่หรือไม่?`
+      : `ยืนยันยกเลิกบิล ${orderId} (Void) ใช่หรือไม่?`;
+    if (!window.confirm(confirmMsg)) return;
+    setIsActionBusy(true);
+    try {
+      await billingStatusTransaction.updateOrderStatus(
+        docId,
+        'cancelled',
+        selectedOrder?.orderStatus || selectedOrder?.status,
+        userUid || 'system'
+      );
+      toast.success(
+        hasDeductedStock
+          ? `ยกเลิกบิล ${orderId} (Void) และคืนสต็อกเรียบร้อย`
+          : `ยกเลิกบิล ${orderId} (Void) เรียบร้อย`
+      );
+      onOrderMutated?.();
+    } catch (err) {
+      console.error('[BillingV2] Void order error:', err);
+      toast.error(`ยกเลิกบิลไม่สำเร็จ: ${err?.message || 'กรุณาลองใหม่อีกครั้ง'}`);
+    } finally {
+      setIsActionBusy(false);
+    }
+  }, [docId, onCloseMoreMenu, onOrderMutated, orderId, selectedOrder, userUid]);
+
+  const handleDeleteDraft = useCallback(async () => {
+    onCloseMoreMenu?.();
+    if (!hasManagerAccess) {
+      toast.error('เฉพาะผู้จัดการหรือแอดมินเท่านั้นที่สามารถลบบิลร่างได้');
+      return;
+    }
+    if (!window.confirm(`ยืนยันลบบิลร่าง ${orderId} ถาวรใช่หรือไม่? การลบไม่สามารถกู้คืนได้`)) return;
+    setIsActionBusy(true);
+    try {
+      await billingDeleteService.deleteOrderPermanently(docId, userUid || 'system');
+      toast.success(`ลบบิลร่าง ${orderId} เรียบร้อย`);
+      onClose?.();
+      onOrderMutated?.();
+    } catch (err) {
+      console.error('[BillingV2] Delete draft error:', err);
+      toast.error(`ลบบิลร่างไม่สำเร็จ: ${err?.message || 'กรุณาลองใหม่อีกครั้ง'}`);
+    } finally {
+      setIsActionBusy(false);
+    }
+  }, [docId, hasManagerAccess, onClose, onCloseMoreMenu, onOrderMutated, orderId, userUid]);
+
+  return {
+    hasManagerAccess,
+    currentStaffNickname,
+    isSnipping,
+    snippedDone,
+    isActionBusy,
+    resetSnipState,
+    handleSelectPrintMode,
+    handleSnipA5,
+    handleClaimWebOrder,
+    handleVoidOrder,
+    handleDeleteDraft
+  };
+}

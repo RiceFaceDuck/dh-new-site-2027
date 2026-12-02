@@ -59,6 +59,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+.bv2-portal-root {
+  font-family: 'Prompt', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.bv2-portal-root .bv2-num {
+  font-family: 'IBM Plex Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
 /* 4-Tier Button System (R18) */
 .billing-v2-root .bv2-btn {
   display: inline-flex;

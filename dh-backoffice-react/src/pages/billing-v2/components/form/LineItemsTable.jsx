@@ -1,76 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Barcode, Gift, PackagePlus, PenLine, Plus, X } from 'lucide-react';
-import { formatMoney } from '../../utils/billingV2Formatters';
+import { Barcode, Gift, PackagePlus, Plus, X } from 'lucide-react';
+import { formatMoney, NOTE_COLORS } from '../../utils/billingV2Formatters';
+import { buildProductSearchIndex, getRankedProductMatches } from '../../utils/productSearchRanker';
+import LineItemNoteEditor from './LineItemNoteEditor';
+import ProductSearchPortal from './ProductSearchPortal';
 
-const NOTE_COLORS = [
-  { key: 'rose', hex: '#e11d48', label: 'สีแดง' },
-  { key: 'blue', hex: '#2563eb', label: 'สีน้ำเงิน' },
-  { key: 'amber', hex: '#d97706', label: 'สีส้ม' },
-  { key: 'slate', hex: '#0f172a', label: 'สีเทาเข้ม' }
-];
-
-const QUICK_NOTE_CHIPS = [
-  'เทสก่อนส่ง',
-  'ประกัน 3 เดือน',
-  'ประกัน 6 เดือน',
-  'ห่อกันกระแทกพิเศษ'
-];
-
-const resolveStockNum = (p) =>
-  Number(p?.stockQuantity ?? p?.stock ?? p?.availableStock ?? p?.quantity ?? 0);
-
-/**
- * Smart Multi-Token Product Search & Relevance Ranking (0 Read In-Memory, Pre-Indexed)
- * Priority: Exact SKU > SKU Prefix > Name Prefix > Full Query Hit > In-Stock First > SKU Asc
- */
-function getRankedProductMatches(indexedProducts = [], rawQuery = '') {
-  const q = String(rawQuery || '').trim().toLowerCase();
-  const list = Array.isArray(indexedProducts) ? indexedProducts : [];
-
-  if (!q) {
-    return [...list]
-      .sort((a, b) => {
-        const stockDiff = (b.stock > 0 ? 1 : 0) - (a.stock > 0 ? 1 : 0);
-        if (stockDiff !== 0) return stockDiff;
-        return a.sku.localeCompare(b.sku, undefined, { numeric: true });
-      })
-      .slice(0, 18)
-      .map((item) => item.product);
+const renderStockBadge = (row) => {
+  if (row.stock === null || row.stock === undefined) {
+    return <span className="text-slate-400 text-[12px]">-</span>;
   }
-
-  const tokens = q.split(/\s+/).filter(Boolean);
-  const scored = [];
-
-  for (let i = 0; i < list.length; i += 1) {
-    const item = list[i];
-    const { product: p, sku, name, barcode, haystack, stock: stk } = item;
-
-    if (!tokens.every((t) => haystack.includes(t))) continue;
-
-    let score = 0;
-    if (sku === q || barcode === q) score += 2000;
-    else if (sku.startsWith(q)) score += 600;
-    else if (sku.includes(q)) score += 300;
-
-    if (name.startsWith(q)) score += 180;
-    else if (name.includes(q)) score += 80;
-
-    if (stk > 0) score += 250;
-
-    scored.push({ product: p, score, stock: stk, sku });
+  const stk = Number(row.stock);
+  if (stk <= 0) return <span className="text-red-600 font-semibold text-[12px]">หมด (0)</span>;
+  if (stk < Number(row.qty || 1)) {
+    return <span className="text-red-600 font-semibold text-[12px]">ไม่พอ ({stk})</span>;
   }
-
-  scored.sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    if ((b.stock > 0 ? 1 : 0) !== (a.stock > 0 ? 1 : 0)) {
-      return (b.stock > 0 ? 1 : 0) - (a.stock > 0 ? 1 : 0);
-    }
-    return a.sku.localeCompare(b.sku, undefined, { numeric: true });
-  });
-
-  return scored.slice(0, 20).map((s) => s.product);
-}
+  if (stk <= 3) return <span className="text-amber-600 font-semibold text-[12px]">เหลือ {stk}</span>;
+  return <span className="text-emerald-600 font-medium text-[12px]">{stk} ชิ้น</span>;
+};
 
 export default function LineItemsTable({
   draft,
@@ -131,22 +77,11 @@ export default function LineItemsTable({
     [onUpdateRow]
   );
 
-  // Pre-build lowercase search index once per catalog load (avoids allocating strings on every keystroke)
-  const indexedProducts = useMemo(() => {
-    const list = Array.isArray(products) ? products : [];
-    return list.map((p) => {
-      const sku = String(p.sku || '').toLowerCase();
-      const name = String(p.name || '').toLowerCase();
-      const barcode = String(p.barcode || '').toLowerCase();
-      const haystack = `${sku} ${name} ${barcode} ${String(p.category || '').toLowerCase()} ${String(p.brand || '').toLowerCase()}`;
-      return { product: p, sku, name, barcode, haystack, stock: resolveStockNum(p) };
-    });
-  }, [products]);
-
-  // Pre-sort top 18 products once per catalog load instead of re-sorting the entire catalog on every dropdown open
-  const defaultTopProducts = useMemo(() => {
-    return getRankedProductMatches(indexedProducts, '');
-  }, [indexedProducts]);
+  const indexedProducts = useMemo(() => buildProductSearchIndex(products), [products]);
+  const defaultTopProducts = useMemo(
+    () => getRankedProductMatches(indexedProducts, ''),
+    [indexedProducts]
+  );
 
   const activeRowQuery =
     openRowDropdown !== null ? draft.items?.[openRowDropdown]?.name || '' : '';
@@ -190,19 +125,6 @@ export default function LineItemsTable({
       window.removeEventListener('resize', handleReposition);
     };
   }, [openRowDropdown, updateDropdownPosition]);
-
-  const renderStockBadge = (row) => {
-    if (row.stock === null || row.stock === undefined) {
-      return <span className="text-slate-400 text-[12px]">-</span>;
-    }
-    const stk = Number(row.stock);
-    if (stk <= 0) return <span className="text-red-600 font-semibold text-[12px]">หมด (0)</span>;
-    if (stk < Number(row.qty || 1)) {
-      return <span className="text-red-600 font-semibold text-[12px]">ไม่พอ ({stk})</span>;
-    }
-    if (stk <= 3) return <span className="text-amber-600 font-semibold text-[12px]">เหลือ {stk}</span>;
-    return <span className="text-emerald-600 font-medium text-[12px]">{stk} ชิ้น</span>;
-  };
 
   return (
     <div className="space-y-3">
@@ -429,94 +351,11 @@ export default function LineItemsTable({
                         )}
                       </div>
 
-                      {/* Expanded Note Editor */}
                       {row.noteOpen && (
-                        <div className="mt-2 p-2 rounded-md bg-slate-50 border border-slate-200 space-y-1.5">
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              className="bv2-input"
-                              style={{
-                                height: '28px',
-                                fontSize: '12px',
-                                color: activeColorObj.hex,
-                                fontWeight: 600
-                              }}
-                              placeholder="พิมพ์หมายเหตุสินค้า (กด Enter เพื่อพับเก็บ)..."
-                              value={row.note || ''}
-                              onChange={(e) => onUpdateRow(idx, { note: e.target.value })}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  onUpdateRow(idx, {
-                                    note: (row.note || '').trim(),
-                                    noteOpen: false
-                                  });
-                                }
-                              }}
-                              autoFocus
-                            />
-
-                            <div className="flex items-center gap-1 shrink-0" title="เลือกสีข้อความบนบิล">
-                              {NOTE_COLORS.map((c) => (
-                                <button
-                                  key={c.key}
-                                  type="button"
-                                  aria-label={c.label}
-                                  onClick={() => onUpdateRow(idx, { noteColor: c.key })}
-                                  className={`w-4 h-4 rounded-full cursor-pointer transition-transform ${
-                                    row.noteColor === c.key ? 'ring-2 ring-offset-1 ring-slate-400 scale-110' : ''
-                                  }`}
-                                  style={{ background: c.hex }}
-                                />
-                              ))}
-                            </div>
-
-                            <button
-                              type="button"
-                              className="bv2-btn bv2-btn-primary"
-                              style={{ height: '26px', padding: '0 10px', fontSize: '11.5px' }}
-                              onClick={() =>
-                                onUpdateRow(idx, {
-                                  note: (row.note || '').trim(),
-                                  noteOpen: false
-                                })
-                              }
-                            >
-                              เสร็จ
-                            </button>
-
-                            <button
-                              type="button"
-                              className="p-1 text-slate-400 hover:text-red-500 cursor-pointer"
-                              onClick={() => onUpdateRow(idx, { note: '', noteOpen: false })}
-                              title="ลบหมายเหตุ"
-                            >
-                              <X size={13} />
-                            </button>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {QUICK_NOTE_CHIPS.map((chip) => (
-                              <button
-                                key={chip}
-                                type="button"
-                                onClick={() => {
-                                  const cur = (row.note || '').trim();
-                                  const next = cur
-                                    ? cur.includes(chip)
-                                      ? cur
-                                      : `${cur} / ${chip}`
-                                    : chip;
-                                  onUpdateRow(idx, { note: next });
-                                }}
-                                className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[11px] text-slate-600 hover:border-blue-400 hover:text-blue-600 cursor-pointer"
-                              >
-                                {chip}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
+                        <LineItemNoteEditor
+                          row={row}
+                          onUpdate={(patch) => onUpdateRow(idx, patch)}
+                        />
                       )}
                     </td>
 
@@ -649,204 +488,20 @@ export default function LineItemsTable({
         </div>
       </div>
 
-      {/* Portal Product Autocomplete Dropdown (Never clipped by table overflow) */}
-      {openRowDropdown !== null &&
-        dropdownRect &&
-        createPortal(
-          <div
-            style={{
-              position: 'fixed',
-              top: `${dropdownRect.top}px`,
-              left: `${dropdownRect.left}px`,
-              width: `${dropdownRect.width}px`,
-              maxHeight: `${dropdownRect.maxHeight}px`,
-              zIndex: 95,
-              fontFamily: "'Prompt', sans-serif"
-            }}
-            className="bg-white border border-slate-200 rounded-lg shadow-2xl overflow-y-auto"
-          >
-            <div className="sticky top-0 z-10 flex items-center justify-between px-3 py-1.5 bg-slate-50 border-b border-slate-200 text-[11px] text-slate-500">
-              <span>
-                {activeRowQuery.trim()
-                  ? `พบ ${activeMatches.length} รายการ (เรียงตาม SKU ตรงสุด & มีสต็อกก่อน)`
-                  : `รายการสินค้าพร้อมขาย (${activeMatches.length} รายการ)`}
-              </span>
-              <span>↑↓ เลือก · Enter ตกลง</span>
-            </div>
-
-            {activeMatches.length === 0 ? (
-              <div className="p-3 space-y-2">
-                <div className="text-[12px] text-slate-500 px-1">
-                  ไม่พบ &ldquo;<span className="font-semibold text-slate-700">{activeRowQuery.trim()}</span>&rdquo; ในคลังสินค้าพร้อมขาย
-                </div>
-
-                {activeRowQuery.trim() && (
-                  <button
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      handleCommitCustomItem(openRowDropdown, activeRowQuery);
-                    }}
-                    className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-left transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <PenLine size={15} className="text-slate-600 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="text-[13px] font-semibold text-slate-900 truncate">
-                          ใช้ &ldquo;{activeRowQuery.trim()}&rdquo; ลงรายการขายเลย
-                        </div>
-                        <div className="text-[11.5px] text-slate-500">
-                          ขายเป็นรายการพิมพ์เอง ไม่ตัดสต็อก (กรอกราคาต่อได้ทันที · กด Enter)
-                        </div>
-                      </div>
-                    </div>
-                  </button>
-                )}
-
-                {onOpenQuickSku && (
-                  <button
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      const currentRow = draft.items?.[openRowDropdown] || {};
-                      const targetRow = openRowDropdown;
-                      setOpenRowDropdown(null);
-                      onOpenQuickSku({
-                        rowIdx: targetRow,
-                        initialText: activeRowQuery.trim(),
-                        initialPrice: currentRow.price || 0,
-                        initialQty: currentRow.qty || 1
-                      });
-                    }}
-                    className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg bg-blue-50/70 hover:bg-blue-100/80 border border-blue-200 text-left transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <PackagePlus size={15} className="text-blue-600 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="text-[13px] font-semibold text-blue-800 truncate">
-                          + สร้าง SKU ใหม่แบบเร็ว / เปิดขาย SKU เดิม
-                        </div>
-                        <div className="text-[11.5px] text-blue-600">
-                          ตั้งรหัส SKU ลงคลังด่วน หรือเปิดขายรหัสเดิมที่ปิดอยู่แล้วแก้ไขทันที
-                        </div>
-                      </div>
-                    </div>
-                  </button>
-                )}
-              </div>
-            ) : (
-              <>
-                {activeMatches.map((p, mIdx) => {
-                  const pPrice =
-                    draft.priceMode === 'wholesale'
-                      ? Number(p.Price ?? p.retailPrice ?? 0)
-                      : Number(p.retailPrice ?? p.Price ?? 0);
-                  const pStock = resolveStockNum(p);
-                  const isHighlighted = mIdx === highlightIdx;
-
-                  return (
-                    <div
-                      key={p.sku || p.id}
-                      onMouseEnter={() => setHighlightIdx(mIdx)}
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        onPickProduct(openRowDropdown, p);
-                        setOpenRowDropdown(null);
-                      }}
-                      className={`flex items-start justify-between gap-3 px-3.5 py-2.5 border-b border-slate-100 last:border-none cursor-pointer transition-colors ${
-                        isHighlighted ? 'bg-blue-50' : 'bg-white hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span
-                            className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold border border-slate-200 shrink-0"
-                            style={{
-                              fontFamily: "'IBM Plex Sans Thai', sans-serif",
-                              fontVariantNumeric: 'tabular-nums'
-                            }}
-                          >
-                            {p.sku}
-                          </span>
-                          <span className="text-[13px] font-medium text-slate-900 line-clamp-2 leading-snug">
-                            {p.name}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <div
-                          className="text-[13.5px] font-bold text-slate-900 whitespace-nowrap"
-                          style={{
-                            fontFamily: "'IBM Plex Sans Thai', sans-serif",
-                            fontVariantNumeric: 'tabular-nums'
-                          }}
-                        >
-                          ฿{formatMoney(pPrice)}
-                        </div>
-                        <div
-                          className={`text-[11px] font-semibold whitespace-nowrap ${
-                            pStock <= 0
-                              ? 'text-red-500'
-                              : pStock <= 3
-                                ? 'text-amber-600'
-                                : 'text-emerald-600'
-                          }`}
-                        >
-                          {pStock <= 0 ? 'สินค้าหมด (0)' : `คงเหลือ ${pStock} ชิ้น`}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-
-                {/* Sticky Bottom Quick Actions (Custom Item + Quick SKU) */}
-                <div className="sticky bottom-0 z-10 flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-t border-slate-200 flex-wrap">
-                  {activeRowQuery.trim() ? (
-                    <button
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        handleCommitCustomItem(openRowDropdown, activeRowQuery);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 cursor-pointer"
-                    >
-                      <PenLine size={13} />
-                      ขาย &ldquo;{activeRowQuery.trim()}&rdquo; แบบพิมพ์เอง
-                    </button>
-                  ) : (
-                    <span className="text-[11.5px] text-slate-400">
-                      พิมพ์ชื่อเองได้เลยแม้ไม่มีในคลัง
-                    </span>
-                  )}
-
-                  {onOpenQuickSku && (
-                    <button
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        const currentRow = draft.items?.[openRowDropdown] || {};
-                        const targetRow = openRowDropdown;
-                        setOpenRowDropdown(null);
-                        onOpenQuickSku({
-                          rowIdx: targetRow,
-                          initialText: activeRowQuery.trim(),
-                          initialPrice: currentRow.price || 0,
-                          initialQty: currentRow.qty || 1
-                        });
-                      }}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] font-medium text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 cursor-pointer"
-                    >
-                      <PackagePlus size={13} />
-                      + สร้าง / เปิดขาย SKU ด่วน
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-          </div>,
-          document.body
-        )}
+      <ProductSearchPortal
+        openRowDropdown={openRowDropdown}
+        dropdownRect={dropdownRect}
+        activeRowQuery={activeRowQuery}
+        activeMatches={activeMatches}
+        highlightIdx={highlightIdx}
+        priceMode={draft.priceMode}
+        currentRow={openRowDropdown !== null ? draft.items?.[openRowDropdown] : null}
+        onHighlightIdx={setHighlightIdx}
+        onPickProduct={onPickProduct}
+        onCommitCustomItem={handleCommitCustomItem}
+        onOpenQuickSku={onOpenQuickSku}
+        onCloseDropdown={() => setOpenRowDropdown(null)}
+      />
 
       {/* Table Footer Actions */}
       <div className="flex items-center justify-between gap-3 flex-wrap">

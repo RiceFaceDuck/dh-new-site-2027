@@ -96,6 +96,9 @@ export default function ReceiptFormView({
           draft={draft}
           calc={calc}
           onUpdateDraft={form.updateDraft}
+          onUpdateOtherFeeRow={form.updateOtherFeeRow}
+          onRemoveOtherFeeRow={form.removeOtherFeeRow}
+          onAddOtherFeeRow={form.addOtherFeeRow}
           onOpenPromoModal={() => setShowPromoModal(true)}
         />
 
@@ -247,9 +250,8 @@ export default function ReceiptFormView({
       {form.showExitConfirm &&
         createPortal(
           <div
-            className="fixed inset-0 z-[110] bg-slate-900/45 flex items-center justify-center p-4"
+            className="bv2-portal-root fixed inset-0 z-[110] bg-slate-900/45 flex items-center justify-center p-4"
             onClick={form.cancelExitConfirm}
-            style={{ fontFamily: "'Prompt', sans-serif" }}
           >
             <div
               className="w-full max-w-[400px] bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden"

@@ -5,6 +5,9 @@ export default function SummarySlab({
   draft,
   calc,
   onUpdateDraft,
+  onUpdateOtherFeeRow,
+  onRemoveOtherFeeRow,
+  onAddOtherFeeRow,
   onOpenPromoModal
 }) {
   const MAX_BILL_NOTES = 3;
@@ -283,21 +286,6 @@ export default function SummarySlab({
             : [{ id: 'fee_default', name: draft.otherFeeName || '', amount: draft.otherFeeAmount || 0 }]
           ).map((feeRow, feeIdx, feeArr) => {
             const feeAmt = Number(feeRow.amount) || 0;
-            const updateFeeRow = (patch) => {
-              const next = feeArr.map((r, i) => (i === feeIdx ? { ...r, ...patch } : r));
-              const sumAmt = Math.round(next.reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) / 100;
-              const joinedName = next.map((r) => String(r.name || '').trim()).filter(Boolean).join(', ');
-              onUpdateDraft({ otherFeeItems: next, otherFeeAmount: sumAmt, otherFeeName: joinedName });
-            };
-            const removeFeeRow = () => {
-              const next =
-                feeArr.length <= 1
-                  ? [{ id: `fee_${Date.now()}`, name: '', amount: 0 }]
-                  : feeArr.filter((_, i) => i !== feeIdx);
-              const sumAmt = Math.round(next.reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) / 100;
-              const joinedName = next.map((r) => String(r.name || '').trim()).filter(Boolean).join(', ');
-              onUpdateDraft({ otherFeeItems: next, otherFeeAmount: sumAmt, otherFeeName: joinedName });
-            };
 
             return (
               <div
@@ -312,12 +300,12 @@ export default function SummarySlab({
                     placeholder="หักยอดค้าง / เพิ่มค่าประกัน"
                     title="ตั้งชื่อรายการปรับยอดได้อิสระ (คำนวณหลัง VAT และค่าจัดส่ง)"
                     value={feeRow.name || ''}
-                    onChange={(e) => updateFeeRow({ name: e.target.value })}
+                    onChange={(e) => onUpdateOtherFeeRow?.(feeIdx, { name: e.target.value })}
                   />
                   {(feeArr.length > 1 || feeRow.name || feeAmt !== 0) && (
                     <button
                       type="button"
-                      onClick={removeFeeRow}
+                      onClick={() => onRemoveOtherFeeRow?.(feeIdx)}
                       className="absolute right-1.5 p-0.5 rounded text-slate-400 hover:text-red-600 cursor-pointer"
                       title={feeArr.length <= 1 ? 'ล้างรายการนี้' : 'ลบรายการปรับยอดนี้'}
                     >
@@ -331,7 +319,9 @@ export default function SummarySlab({
                   className="bv2-input bv2-input-num"
                   style={{ width: '96px', height: '30px' }}
                   value={feeRow.amount}
-                  onChange={(e) => updateFeeRow({ amount: Number(e.target.value) || 0 })}
+                  onChange={(e) =>
+                    onUpdateOtherFeeRow?.(feeIdx, { amount: Number(e.target.value) || 0 })
+                  }
                 />
                 <span
                   className={`text-right bv2-num font-medium ${
@@ -347,18 +337,7 @@ export default function SummarySlab({
 
           <button
             type="button"
-            onClick={() => {
-              const cur =
-                Array.isArray(draft.otherFeeItems) && draft.otherFeeItems.length > 0
-                  ? draft.otherFeeItems
-                  : [{ id: 'fee_default', name: draft.otherFeeName || '', amount: draft.otherFeeAmount || 0 }];
-              onUpdateDraft({
-                otherFeeItems: [
-                  ...cur,
-                  { id: `fee_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`, name: '', amount: 0 }
-                ]
-              });
-            }}
+            onClick={() => onAddOtherFeeRow?.()}
             className="inline-flex items-center gap-1 text-[11.5px] font-medium text-blue-600 hover:text-blue-700 cursor-pointer"
           >
             <Plus size={12} /> เพิ่มรายการปรับยอด (+/-)
