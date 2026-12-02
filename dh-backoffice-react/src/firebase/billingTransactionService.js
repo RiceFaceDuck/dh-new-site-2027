@@ -20,7 +20,9 @@ const POINTS_RATE = 100;
 // ==========================================
 async function fetchDependencies(transaction, orderData, statusLower) {
   const customerUid = orderData.customerInfo?.uid || orderData.customer?.uid || orderData.customer?.id || null;
-  const oldDraftDocId = orderData.docId || orderData.id || null;
+  const existingOrderIdStr = String(orderData.orderId || '');
+  const hasExistingOfficialId = existingOrderIdStr.startsWith('DH-') && !existingOrderIdStr.startsWith('DH-TEMP-');
+  const oldDraftDocId = orderData.docId || orderData.id || (hasExistingOfficialId ? existingOrderIdStr : null);
   let oldDraftSnap = null;
   if (oldDraftDocId) {
     oldDraftSnap = await transaction.get(doc(db, COLLECTION_NAME, oldDraftDocId));
@@ -87,8 +89,6 @@ async function fetchDependencies(transaction, orderData, statusLower) {
   
   let counterSnap = null;
   let promoFreebieSnaps = [];
-  const existingOrderIdStr = String(orderData.orderId || '');
-  const hasExistingOfficialId = existingOrderIdStr.startsWith('DH-') && !existingOrderIdStr.startsWith('DH-TEMP-');
   const isOfficialStatus = (statusLower !== 'draft');
   const needsOfficialId = (isOfficialStatus || Boolean(orderData.alwaysAssignOfficialId)) && !hasExistingOfficialId;
   if (needsOfficialId) {
@@ -505,6 +505,14 @@ export const billingTransactionService = {
           const isOfficialOrder = isPaidOrApproved || isOnAccount;
           const shouldDeductWalletNow = isPaidOrApproved && walletToUse > 0 && !alreadyWalletDeducted;
           const isWalletDeducted = alreadyWalletDeducted || shouldDeductWalletNow;
+          const alreadyPointsAwarded = Boolean(
+            oldDraftData?.pointsAwarded ||
+            orderData.pointsAwarded ||
+            creditPreloadSnaps?.txSnap?.exists()
+          );
+          const effectiveEarnedPoints = isPaidOrApproved
+            ? (alreadyPointsAwarded ? Number(oldDraftData?.earnedPoints ?? earnedPoints) : earnedPoints)
+            : 0;
           const validCustomerUid = (customerUid && customerUid !== 'WALK-IN') ? customerUid : null;
 
           const isWebOrder = Boolean(dataToSave.isWebOrder || orderData.isWebOrder || dataToSave.channel === 'storefront' || orderData.channel === 'storefront');
@@ -528,7 +536,7 @@ export const billingTransactionService = {
             fulfillmentStatus: isOfficialOrder 
               ? ((dataToSave.fulfillmentType === 'StorePickup' || dataToSave.shippingMethod === 'pickup') ? 'ready_for_pickup' : 'pending_packing')
               : (dataToSave.fulfillmentStatus || 'pending_payment_verification'),
-            earnedPoints: isPaidOrApproved ? earnedPoints : 0, 
+            earnedPoints: effectiveEarnedPoints, 
             walletUsedAmount: walletToUse, 
             isStockDeducted: (isOfficialOrder && !skipStockDeduction) || alreadyStockDeducted, 
             isPromoQuotaDeducted: isOfficialOrder || alreadyQuotaDeducted,
@@ -550,16 +558,27 @@ export const billingTransactionService = {
               netTotal: finalSecureNetTotal,
               grandTotal: finalSecureNetTotal
             },
-            ...(earnedPoints > 0 && isPaidOrApproved ? { pointsAwarded: true, pendingCredits: 0 } : {}),
-            createdAt: orderData.createdAt || serverTimestamp()
+            ...((earnedPoints > 0 && isPaidOrApproved) || alreadyPointsAwarded ? { pointsAwarded: true, pendingCredits: 0 } : {}),
+            createdAt: oldDraftData?.createdAt || orderData.createdAt || serverTimestamp()
           }, { merge: true });
 
+          const prevStatusLower = String(oldDraftData?.orderStatus || oldDraftData?.status || '').toLowerCase();
+          const wasAlreadyPaid = (prevStatusLower === 'paid' || prevStatusLower === 'approved');
           if (statusLower === 'paid') {
             const now = new Date();
             const yyyyMM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
             const yyyyMMdd = `${yyyyMM}-${String(now.getDate()).padStart(2, '0')}`;
-            transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMM), { totalSales: increment(finalSecureNetTotal), orderCount: increment(1), updatedAt: serverTimestamp() }, { merge: true });
-            transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMMdd), { date: yyyyMMdd, totalSales: increment(finalSecureNetTotal), orderCount: increment(1), updatedAt: serverTimestamp() }, { merge: true });
+            if (!wasAlreadyPaid) {
+              transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMM), { totalSales: increment(finalSecureNetTotal), orderCount: increment(1), updatedAt: serverTimestamp() }, { merge: true });
+              transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMMdd), { date: yyyyMMdd, totalSales: increment(finalSecureNetTotal), orderCount: increment(1), updatedAt: serverTimestamp() }, { merge: true });
+            } else {
+              const prevTotal = Number(oldDraftData?.netTotal ?? oldDraftData?.finalTotal ?? 0);
+              const salesDelta = Math.round((finalSecureNetTotal - prevTotal) * 100) / 100;
+              if (salesDelta !== 0) {
+                transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMM), { totalSales: increment(salesDelta), updatedAt: serverTimestamp() }, { merge: true });
+                transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMMdd), { date: yyyyMMdd, totalSales: increment(salesDelta), updatedAt: serverTimestamp() }, { merge: true });
+              }
+            }
           }
 
           if (customerUid && customerUid !== 'WALK-IN' && userSnap?.exists()) {
@@ -594,7 +613,7 @@ export const billingTransactionService = {
 
             transaction.update(userRef, customerUpdates);
 
-            if (earnedPoints > 0 && isPaidOrApproved) {
+            if (earnedPoints > 0 && isPaidOrApproved && !alreadyPointsAwarded) {
               const creditRes = await adjustUserCreditWithTransaction(transaction, customerUid, earnedPoints, 'earn', 'ได้รับจากการซื้อสินค้า', actorUid, `TXP_${finalOrderId}`, creditPreloadSnaps);
               if (creditRes && typeof creditRes.newBalance === 'number') updatedCreditPoints = creditRes.newBalance;
             }
