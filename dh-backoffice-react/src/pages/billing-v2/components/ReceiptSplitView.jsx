@@ -187,7 +187,8 @@ export default function ReceiptSplitView({
             return (
               <div
                 key={o.id || oId}
-                onClick={() => onSelectOrder(o)}
+                onClick={() => (isActive ? onClose() : onSelectOrder(o))}
+                title={isActive ? 'คลิกอีกครั้งเพื่อหุบหน้าบิล' : undefined}
                 className={`bv2-split-master-item ${isActive ? 'active' : ''} ${
                   oWeb ? 'bv2-web-row' : ''
                 } ${oUnassigned ? 'bv2-web-unassigned' : ''}`}
