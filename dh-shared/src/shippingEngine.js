@@ -9,7 +9,7 @@ const safeNum = (val, defaultVal = 0) => {
 };
 
 const getCategoryOfItem = (item) => {
-  return item.productType || item.Category || item.category || 'All';
+  return item.productType || item.type || item.Category || item.category || 'All';
 };
 
 const getSkuOfItem = (item) => {
@@ -28,9 +28,13 @@ const getQtyOfItem = (item) => {
  * @returns {Object} { shippingOptions: [{ company, cost, ruleId, isDefault }], insuranceFee: number }
  */
 export const evaluateShippingRules = (cartItems, rules, defaultShippingFee = 60) => {
-  if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
+  const validCartItems = Array.isArray(cartItems)
+    ? cartItems.filter(i => i && !i.isFreebie && (i.sku || i.id || i.name))
+    : [];
+  if (validCartItems.length === 0) {
     return { shippingOptions: [], insuranceFee: 0 };
   }
+  cartItems = validCartItems;
 
   // Filter only active rules
   const activeRules = (rules || []).filter(r => r.isActive && !r.deletedAt);

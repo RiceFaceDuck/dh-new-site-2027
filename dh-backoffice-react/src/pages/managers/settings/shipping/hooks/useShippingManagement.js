@@ -38,7 +38,8 @@ export function useShippingManagement() {
       ]);
       setRules(rulesData);
       if (configData && configData.defaultShippingFee !== undefined) {
-        setDefaultShippingFee(Number(configData.defaultShippingFee) || 60);
+        const parsedFee = Number(configData.defaultShippingFee);
+        setDefaultShippingFee(Number.isFinite(parsedFee) && parsedFee >= 0 ? parsedFee : 60);
       }
     } catch (e) {
       console.error("🔥 Error:", e);
@@ -135,6 +136,10 @@ export function useShippingManagement() {
     
     const min = Number(form.minQty);
     const max = Number(form.maxQty);
+    const feeNum = Number(form.shippingFee);
+    if (!Number.isFinite(feeNum) || feeNum < 0) {
+      return toast.error("กรุณาระบุค่าจัดส่ง/ค่าประกันเป็นตัวเลข 0 ขึ้นไป");
+    }
     if (form.matchType !== 'combo' && min > max) {
       return toast.error("จำนวนต่ำสุดต้องไม่มากกว่าจำนวนสูงสุด");
     }

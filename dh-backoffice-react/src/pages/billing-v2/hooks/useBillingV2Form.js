@@ -12,6 +12,7 @@ import { billingService } from '../../../firebase/billingService';
 import { catalogHydrationService } from '../../../firebase/catalogHydrationService';
 import { promotionService } from '../../../firebase/promotionService';
 import { freebieService } from '../../../firebase/freebieService';
+import { shippingService } from '../../../firebase/shippingService';
 import { slipStorageService } from '../../../firebase/slipStorageService';
 import { syncRecentOrdersCatalog } from '../../../firebase/orderSyncService';
 import { fetchAndCacheRoleTiers, setCachedTiers } from '../../../firebase/credit/creditFormatService';
@@ -28,6 +29,9 @@ const MARKETING_CACHE_KEY_TIME = 'dh_pos_marketing_cache_time_v1';
 const CREDIT_CONFIG_CACHE_KEY = 'dh_pos_credit_config_cache_v1';
 const ROLE_TIERS_CACHE_KEY = 'dh_pos_role_tiers_cache_v1';
 const CREDIT_CACHE_TIME_KEY = 'dh_pos_credit_cache_time_v1';
+const SHIPPING_RULES_CACHE_KEY = 'dh_pos_shipping_rules_cache_v1';
+const SHIPPING_CONFIG_CACHE_KEY = 'dh_pos_shipping_config_cache_v1';
+const SHIPPING_CACHE_TIME_KEY = 'dh_pos_shipping_cache_time_v1';
 const CACHE_TTL = 10 * 60 * 1000;
 
 const createEmptyRow = (isFreebie = false, defaultTaxRate = 0) => ({
@@ -85,6 +89,7 @@ const createBlankDraft = (staffNickname) => ({
   fulfillmentType: 'Delivery',
   courier: 'KEX',
   shippingFee: 50,
+  autoShippingEnabled: false,
   vatType: 'exempt',
   vatOnShipping: false,
   overallDiscount: 0,
@@ -284,6 +289,8 @@ export function useBillingV2Form({
   const [activePromotions, setActivePromotions] = useState([]);
   const [activeFreebies, setActiveFreebies] = useState([]);
   const [creditConfig, setCreditConfig] = useState(null);
+  const [shippingRules, setShippingRules] = useState([]);
+  const [defaultShippingFee, setDefaultShippingFee] = useState(60);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingSlip, setIsUploadingSlip] = useState(false);
 
@@ -423,15 +430,71 @@ export function useBillingV2Form({
     };
   }, []);
 
+  // 4. Hydrate Shipping Rules & Default Fee (SessionStorage 10-min TTL Cache -> 0 Read warm, [] is valid cache)
+  useEffect(() => {
+    let active = true;
+    const loadShipping = async () => {
+      const now = Date.now();
+      try {
+        const ts = Number(sessionStorage.getItem(SHIPPING_CACHE_TIME_KEY) || 0);
+        if (ts && now - ts < CACHE_TTL) {
+          const cachedRules = safeJsonParse(sessionStorage.getItem(SHIPPING_RULES_CACHE_KEY));
+          const cachedCfg = safeJsonParse(sessionStorage.getItem(SHIPPING_CONFIG_CACHE_KEY));
+          if (Array.isArray(cachedRules)) {
+            if (active) {
+              setShippingRules(cachedRules);
+              if (cachedCfg && cachedCfg.defaultShippingFee !== undefined) {
+                const parsed = Number(cachedCfg.defaultShippingFee);
+                setDefaultShippingFee(Number.isFinite(parsed) && parsed >= 0 ? parsed : 60);
+              }
+            }
+            return;
+          }
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+
+      try {
+        const [rules, cfg] = await Promise.all([
+          shippingService.getActiveShippingRules?.() || [],
+          shippingService.getShippingConfig?.() || { defaultShippingFee: 60 }
+        ]);
+        const safeRules = Array.isArray(rules) ? rules : [];
+        const parsedFee = Number(cfg?.defaultShippingFee);
+        const safeDefaultFee = Number.isFinite(parsedFee) && parsedFee >= 0 ? parsedFee : 60;
+        try {
+          sessionStorage.setItem(SHIPPING_RULES_CACHE_KEY, JSON.stringify(safeRules));
+          sessionStorage.setItem(SHIPPING_CONFIG_CACHE_KEY, JSON.stringify({ defaultShippingFee: safeDefaultFee }));
+          sessionStorage.setItem(SHIPPING_CACHE_TIME_KEY, String(Date.now()));
+        } catch {
+          // Ignore storage write errors
+        }
+        if (active) {
+          setShippingRules(safeRules);
+          setDefaultShippingFee(safeDefaultFee);
+        }
+      } catch (err) {
+        console.warn('[BillingV2] Shipping rules warning:', err);
+      }
+    };
+    loadShipping();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const calc = useMemo(
     () =>
       calculateBillingV2Totals({
         draft,
         activePromotions,
         activeFreebies,
-        creditConfig
+        creditConfig,
+        shippingRules,
+        defaultShippingFee
       }),
-    [draft, activePromotions, activeFreebies, creditConfig]
+    [draft, activePromotions, activeFreebies, creditConfig, shippingRules, defaultShippingFee]
   );
 
   const updateDraft = useCallback((patch) => {

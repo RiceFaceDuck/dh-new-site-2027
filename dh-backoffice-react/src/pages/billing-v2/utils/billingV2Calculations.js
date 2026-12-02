@@ -1,6 +1,81 @@
 import { calculateDetailedVat } from 'dh-shared/src/taxEngine';
+import { evaluateShippingRules } from 'dh-shared/src/shippingEngine';
 import { calculateEarnedPoints } from '../../../firebase/credit/creditFormatService';
 import { round2 } from './billingV2Formatters';
+
+const COURIER_MATCH_KEYWORDS = {
+  KEX: ['kex', 'kerry'],
+  FLASH: ['flash'],
+  JT: ['j&t', 'jt'],
+  SPX: ['spx', 'shopee'],
+  EMS: ['ems', 'ไปรษณีย์', 'thaipost'],
+  GRAB: ['lalamove', 'grab', 'แมส']
+};
+
+export function resolveAutoShippingFee({
+  items = [],
+  courier = 'KEX',
+  fulfillmentType = 'Delivery',
+  shippingRules = [],
+  defaultShippingFee = 60
+}) {
+  const safeDefault = Number.isFinite(Number(defaultShippingFee)) && Number(defaultShippingFee) >= 0
+    ? Number(defaultShippingFee)
+    : 60;
+
+  if (
+    fulfillmentType === 'StorePickup' ||
+    fulfillmentType === 'ZeerBranch' ||
+    courier === 'StorePickup' ||
+    courier === 'ZeerBranch'
+  ) {
+    return { fee: 0, matchedLabel: 'รับสินค้าเอง (฿0)', insuranceFee: 0, isDefault: false };
+  }
+
+  const validItems = (items || []).filter((i) => i && !i.isFreebie && (i.sku || i.name));
+  if (validItems.length === 0) {
+    return { fee: round2(safeDefault), matchedLabel: 'ค่าส่งเริ่มต้น', insuranceFee: 0, isDefault: true };
+  }
+
+  const { shippingOptions = [], insuranceFee = 0 } = evaluateShippingRules(
+    validItems,
+    shippingRules,
+    safeDefault
+  );
+
+  const code = String(courier || '').toUpperCase();
+  const keywords = COURIER_MATCH_KEYWORDS[code] || [code.toLowerCase()];
+  const matchedOption = shippingOptions.find((opt) => {
+    const comp = String(opt.company || '').toLowerCase();
+    return keywords.some((kw) => kw && comp.includes(kw));
+  });
+
+  if (matchedOption) {
+    return {
+      fee: round2(matchedOption.cost),
+      matchedLabel: matchedOption.company,
+      insuranceFee: round2(insuranceFee),
+      isDefault: Boolean(matchedOption.isDefault)
+    };
+  }
+
+  const defaultOpt = shippingOptions.find((opt) => opt.isDefault);
+  if (defaultOpt) {
+    return {
+      fee: round2(defaultOpt.cost),
+      matchedLabel: 'ค่าส่งเริ่มต้น',
+      insuranceFee: round2(insuranceFee),
+      isDefault: true
+    };
+  }
+
+  return {
+    fee: round2(safeDefault),
+    matchedLabel: 'ค่าส่งเริ่มต้น',
+    insuranceFee: round2(insuranceFee),
+    isDefault: true
+  };
+}
 
 export const sanitizeNum = (val) => {
   const parsed = Number(val);
@@ -155,7 +230,9 @@ export function calculateBillingV2Totals({
   draft,
   activePromotions = [],
   activeFreebies = [],
-  creditConfig = null
+  creditConfig = null,
+  shippingRules = [],
+  defaultShippingFee = 60
 }) {
   const items = draft?.items || [];
   const validPaidItems = items.filter((i) => !i.isFreebie && (i.sku || i.name));
@@ -224,7 +301,16 @@ export function calculateBillingV2Totals({
   const afterDiscount = Math.max(0, round2(itemSubTotal - manualDiscount - promoDiscount));
   const taxableProductNet =
     itemSubTotal > 0 ? round2(afterDiscount * (taxableItemSubTotal / itemSubTotal)) : 0;
-  const shippingFee = Math.max(0, round2(sanitizeNum(draft?.shippingFee)));
+  const autoShipping = resolveAutoShippingFee({
+    items: validPaidItems,
+    courier: draft?.courier,
+    fulfillmentType: draft?.fulfillmentType,
+    shippingRules,
+    defaultShippingFee
+  });
+  const shippingFee = draft?.autoShippingEnabled
+    ? autoShipping.fee
+    : Math.max(0, round2(sanitizeNum(draft?.shippingFee)));
   const vatOnShipping = Boolean(draft?.vatOnShipping);
 
   const vatBreakdown = calculateDetailedVat({
@@ -291,6 +377,7 @@ export function calculateBillingV2Totals({
     eligibleFreebies,
     activeAutoFreebies,
     shippingFee,
+    autoShipping,
     vatAmount,
     vatBreakdown,
     otherFeeAmount,

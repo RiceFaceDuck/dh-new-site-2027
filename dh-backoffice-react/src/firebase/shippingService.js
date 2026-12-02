@@ -3,6 +3,16 @@ import { db } from './config';
 import { historyService } from './historyService';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 
+const invalidateShippingCache = () => {
+  try {
+    sessionStorage.removeItem('dh_pos_shipping_rules_cache_v1');
+    sessionStorage.removeItem('dh_pos_shipping_config_cache_v1');
+    sessionStorage.removeItem('dh_pos_shipping_cache_time_v1');
+  } catch {
+    // Ignore storage errors
+  }
+};
+
 export const shippingService = {
   async getShippingRules() {
     try {
@@ -57,6 +67,7 @@ export const shippingService = {
           uid
         );
       }
+      invalidateShippingCache();
       return { success: true, id: docRef.id };
     } catch (error) {
       console.error("🔥 Error adding shipping rule:", error);
@@ -88,6 +99,7 @@ export const shippingService = {
           uid
         );
       }
+      invalidateShippingCache();
       return { success: true };
     } catch (error) {
       console.error("🔥 Error updating shipping rule:", error);
@@ -109,6 +121,7 @@ export const shippingService = {
           uid
         );
       }
+      invalidateShippingCache();
       return { success: true };
     } catch (error) {
       console.error("🔥 Error updating shipping rule status:", error);
@@ -129,6 +142,7 @@ export const shippingService = {
           uid
         );
       }
+      invalidateShippingCache();
       return { success: true };
     } catch (error) {
       console.error("🔥 Error deleting shipping rule:", error);
@@ -160,9 +174,11 @@ export const shippingService = {
     try {
       const { setDoc } = await import('firebase/firestore');
       const docRef = doc(db, getCollectionPath('settings'), 'shipping');
+      const parsedDefault = Number(configData.defaultShippingFee);
+      const safeDefaultFee = Number.isFinite(parsedDefault) && parsedDefault >= 0 ? parsedDefault : 60;
       await setDoc(docRef, {
         ...configData,
-        defaultShippingFee: Number(configData.defaultShippingFee) || 60,
+        defaultShippingFee: safeDefaultFee,
         updatedAt: serverTimestamp()
       }, { merge: true });
 
@@ -171,10 +187,11 @@ export const shippingService = {
           'SystemConfig',
           'Update',
           'shipping',
-          `อัปเดตการตั้งค่าจัดส่งส่วนกลาง: ค่าส่งเริ่มต้น ${configData.defaultShippingFee || 60} บาท`,
+          `อัปเดตการตั้งค่าจัดส่งส่วนกลาง: ค่าส่งเริ่มต้น ${safeDefaultFee} บาท`,
           uid
         );
       }
+      invalidateShippingCache();
       return { success: true };
     } catch (error) {
       console.error("🔥 Error updating shipping config:", error);

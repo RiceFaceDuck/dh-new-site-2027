@@ -153,21 +153,54 @@ export default function SummarySlab({
           </div>
         </div>
 
-        {/* Shipping Fee */}
-        <div className="grid grid-cols-[1fr_auto_100px] items-center gap-2 text-[13.5px]">
-          <span className="text-slate-600">ค่าธรรมเนียมการจัดส่ง</span>
-          <input
-            type="number"
-            min={0}
-            step="any"
-            className="bv2-input bv2-input-num"
-            style={{ width: '96px', height: '30px' }}
-            value={draft.shippingFee}
-            onChange={(e) =>
-              onUpdateDraft({ shippingFee: Math.max(0, Number(e.target.value) || 0) })
-            }
-          />
-          <span className="text-right bv2-num text-slate-800">{formatMoney(calc.shippingFee)}</span>
+        {/* Shipping Fee + Auto-Shipping Rules Checkbox */}
+        <div className="space-y-1.5">
+          <div className="grid grid-cols-[1fr_auto_100px] items-center gap-2 text-[13.5px]">
+            <span className="text-slate-600">ค่าธรรมเนียมการจัดส่ง</span>
+            <input
+              type="number"
+              min={0}
+              step="any"
+              className={`bv2-input bv2-input-num ${
+                draft.autoShippingEnabled ? '!bg-emerald-50/70 !border-emerald-300 !text-emerald-800 font-semibold' : ''
+              }`}
+              style={{ width: '96px', height: '30px' }}
+              value={draft.autoShippingEnabled ? calc.shippingFee : draft.shippingFee}
+              onChange={(e) =>
+                onUpdateDraft({
+                  autoShippingEnabled: false,
+                  shippingFee: Math.max(0, Number(e.target.value) || 0)
+                })
+              }
+            />
+            <span className="text-right bv2-num text-slate-800">{formatMoney(calc.shippingFee)}</span>
+          </div>
+
+          <label
+            className={`flex items-center justify-between gap-2 text-[12px] select-none cursor-pointer ${
+              draft.autoShippingEnabled ? 'text-emerald-700 font-semibold' : 'text-slate-600'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={Boolean(draft.autoShippingEnabled)}
+                onChange={(e) => {
+                  const enabled = e.target.checked;
+                  onUpdateDraft({
+                    autoShippingEnabled: enabled,
+                    shippingFee: enabled ? calc.autoShipping?.fee ?? calc.shippingFee : calc.shippingFee
+                  });
+                }}
+              />
+              <span>ค่าขนส่งอัตโนมัติ (ดึงกฎจากหลังบ้าน)</span>
+            </span>
+            {draft.autoShippingEnabled && calc.autoShipping?.matchedLabel && (
+              <span className="text-[11px] px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 truncate max-w-[160px]">
+                {calc.autoShipping.matchedLabel}
+              </span>
+            )}
+          </label>
         </div>
 
         {/* R21: Always-visible VAT on Shipping Checkbox */}
