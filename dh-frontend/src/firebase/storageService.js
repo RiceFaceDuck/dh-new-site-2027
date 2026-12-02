@@ -1,6 +1,7 @@
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { storage, auth } from './config';
 import { driveService } from './driveService';
+import { compressImageWithCanvas } from 'dh-shared/src/utils/imageProcessingUtils.js';
 
 /**
  * Service สำหรับอัปโหลดรูปภาพร้านค้าและแกลเลอรี่ขึ้น Firebase Storage
@@ -80,5 +81,49 @@ export const storageService = {
       console.warn("⚠️ [FirebaseStorage] Upload review image failed, falling back to DriveService:", storageError);
       return await driveService.uploadAdImage(file, 'STORE_REVIEW');
     }
+  },
+
+  /**
+   * 🧾 อัปโหลดสลิปโอนเงินจากหน้าเว็บหลักเข้า Firebase Storage (ตัด GAS ออก 100%)
+   * บีบอัดมาตรฐานเดียวกับหลังบ้าน: WebP 720x1100px Quality 0.62 (~25-50KB)
+   * @param {File|Blob} file - ไฟล์รูปภาพสลิปต้นฉบับ
+   * @param {string} [userId] - UID ของลูกค้า
+   * @param {string} [orderRefId='CHECKOUT'] - รหัสออเดอร์อ้างอิง
+   * @returns {Promise<string>} Firebase Storage Download URL
+   */
+  uploadSlipImage: async (file, userId = null, orderRefId = 'CHECKOUT') => {
+    if (!file) throw new Error("กรุณาเลือกไฟล์สลิปโอนเงิน");
+    const uid = userId || auth.currentUser?.uid;
+    if (!uid) throw new Error("กรุณาเข้าสู่ระบบก่อนอัปโหลดสลิปโอนเงิน");
+
+    const compressedFile = await compressImageWithCanvas(file, {
+      maxWidth: 720,
+      maxHeight: 1100,
+      quality: 0.62,
+      fileType: 'image/webp'
+    });
+
+    const contentType = compressedFile.type || 'image/webp';
+    const ext = contentType === 'image/webp' ? 'webp' : (contentType === 'image/png' ? 'png' : 'jpg');
+    const safeOrderRef = String(orderRefId || 'CHECKOUT').replace(/[\/\\#\?\s]/g, '_');
+    const rand = Math.floor(Math.random() * 10000);
+    const storagePath = `slips/web/${uid}/${safeOrderRef}_${Date.now()}_${rand}.${ext}`;
+
+    const fileRef = ref(storage, storagePath);
+    const metadata = {
+      contentType,
+      cacheControl: 'public, max-age=31536000, immutable',
+      customMetadata: {
+        uploadedBy: uid,
+        orderId: safeOrderRef,
+        source: 'storefront',
+        uploadedAt: new Date().toISOString()
+      }
+    };
+
+    const snapshot = await uploadBytes(fileRef, compressedFile, metadata);
+    const downloadUrl = await getDownloadURL(snapshot.ref);
+    console.log(`✅ [FirebaseStorage] อัปโหลดสลิปสำเร็จ: ${storagePath}`);
+    return downloadUrl;
   }
 };

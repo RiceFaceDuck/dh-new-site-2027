@@ -4,6 +4,7 @@ import { gasHistoryService } from './gasHistoryService';
 import { withToastError } from '../utils/safeAsync';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 import { syncRecentOrdersCatalog } from './orderSyncService';
+import { slipStorageService } from './slipStorageService';
 
 const COLLECTION_NAME = getCollectionPath('orders');
 
@@ -126,6 +127,17 @@ export const billingDeleteService = {
           details: { legacy_details: `ลบบิลถาวรออกจากระบบ (รหัสอ้างอิง: ${orderData.orderId || orderId})` },
           actorOverride: { uid: actorUid || 'system', name: 'Unknown', email: 'N/A' }
       });
+
+      // 🧹 ลบไฟล์สลิปขยะใน Firebase Storage หลังลบบิลร่างสำเร็จ (non-blocking, ข้ามลิงก์ Drive เก่าอัตโนมัติ)
+      const orphanSlipRef =
+        orderData.slipStoragePath ||
+        orderData.paymentSlipUrl ||
+        orderData.slipUrl ||
+        orderData.slipImage ||
+        null;
+      if (orphanSlipRef) {
+        slipStorageService.deleteSlipByUrlOrPath(orphanSlipRef).catch(() => {});
+      }
 
       // ⚡ Refresh catalogs/recent_orders so deleted bill is removed from dashboard immediately
       syncRecentOrdersCatalog().catch(e => console.warn("[OrderSync] Delete sync error:", e));

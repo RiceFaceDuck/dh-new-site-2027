@@ -25,6 +25,16 @@ service firebase.storage {
     }
 
     // 1. ภาพสลิปโอนเงิน (Slips)
+    // 1.1 สลิปจากหน้าเว็บหลัก (ลูกค้าอัปโหลดและเปิดดูได้เฉพาะของตัวเอง ห้ามลบ/ทับ พนักงานดูและลบได้ทั้งหมด)
+    match /slips/web/{userId}/{allPaths=**} {
+      allow read: if isStaff() || (isAuthenticated() && request.auth.uid == userId);
+      allow create: if isAuthenticated() && request.auth.uid == userId
+                   && request.resource.size < 2 * 1024 * 1024
+                   && request.resource.contentType.matches('image/(webp|jpeg|png)');
+      allow update, delete: if isStaff();
+    }
+
+    // 1.2 สลิปจากระบบหลังบ้าน (POS / Billing v2 / Refund)
     match /slips/{allPaths=**} {
       allow read: if isStaff();
       // 🛡️ ปลอดภัยระดับสูงสุด: ลูกค้าที่ล็อกอินหรือพนักงานอัปโหลดสลิปใหม่ได้ แต่ห้ามคนนอก และห้ามลูกค้าลบ/เขียนทับสลิป

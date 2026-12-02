@@ -1,8 +1,7 @@
 import app, { storage, auth } from './config';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { compressImageWithCanvas, readFileAsBase64 } from 'dh-shared/src/utils/imageProcessingUtils.js';
-import { resilientFetch } from 'dh-shared/src/utils/httpResilienceClient.js';
+import { compressImageWithCanvas } from 'dh-shared/src/utils/imageProcessingUtils.js';
 
 const functions = typeof window !== 'undefined' ? getFunctions(app, 'asia-southeast1') : null;
 
@@ -12,15 +11,66 @@ const AppLogger = {
   error: (tag, msg, ...args) => console.error(`[${tag}] ${msg}`, ...args),
 };
 
-// GAS Endpoint for async Drive backup
-const DRIVE_SLIP_BACKUP_URL = "https://script.google.com/macros/s/AKfycbwccHnMx5LQ6zUUh8rQ8AUbs983rpA-2mTPccyF9qwWov_M94zfKwW81YcJykj8NNTj/exec";
-
 /**
  * 🧾 SlipStorageService: Dedicated Payment Slip Service
  * Single Responsibility Principle (SRP): Handles slip compression, Firebase Storage upload,
- * async GAS backup, and OCR verification.
+ * safe storage deletion, and OCR verification (GAS Backup removed — 100% Firebase Storage).
  */
 export const slipStorageService = {
+  /**
+   * แปลง Firebase Storage URL หรือ Storage Path ให้เป็น Path ภายใต้ `slips/`
+   * คืนค่า null หากเป็นลิงก์ภายนอก (เช่น Google Drive เก่า) หรือ path ที่ไม่อยู่ใต้ `slips/`
+   * @param {string|null|undefined} urlOrPath
+   * @returns {string|null}
+   */
+  extractSlipStoragePath: (urlOrPath) => {
+    if (!urlOrPath || typeof urlOrPath !== 'string') return null;
+    const raw = urlOrPath.trim();
+    if (!raw) return null;
+
+    if (raw.startsWith('slips/')) {
+      return raw.split('?')[0];
+    }
+
+    if (raw.includes('firebasestorage.googleapis.com') || raw.includes('firebasestorage.app')) {
+      const match = raw.match(/\/o\/([^?]+)/);
+      if (match && match[1]) {
+        try {
+          const decoded = decodeURIComponent(match[1]);
+          return decoded.startsWith('slips/') ? decoded : null;
+        } catch {
+          return null;
+        }
+      }
+    }
+
+    return null;
+  },
+
+  /**
+   * 🗑️ ลบไฟล์สลิปออกจาก Firebase Storage แบบปลอดภัย (Best-Effort)
+   * ข้ามลิงก์ Google Drive เก่าและไม่โยน Error หากไฟล์ถูกลบไปแล้ว
+   * @param {string|null|undefined} urlOrPath
+   * @returns {Promise<boolean>}
+   */
+  deleteSlipByUrlOrPath: async (urlOrPath) => {
+    const storagePath = slipStorageService.extractSlipStoragePath(urlOrPath);
+    if (!storagePath) return false;
+
+    try {
+      const fileRef = ref(storage, storagePath);
+      await deleteObject(fileRef);
+      AppLogger.info('slipStorageService', `Deleted slip from Firebase Storage: ${storagePath}`);
+      return true;
+    } catch (err) {
+      if (err?.code === 'storage/object-not-found') {
+        return false;
+      }
+      AppLogger.warn('slipStorageService', `Safe delete skipped for ${storagePath}:`, err?.message || err);
+      return false;
+    }
+  },
+
   /**
    * Upload payment slip to Firebase Storage
    * @param {File|Blob} file 
@@ -48,11 +98,13 @@ export const slipStorageService = {
       const timestamp = Date.now();
       const rand = Math.floor(Math.random() * 10000);
       const safeOrderId = String(orderId || 'UNASSIGNED').replace(/[\/\\#\?]/g, '_');
-      const storagePath = `slips/${safeOrderId}/${timestamp}_${rand}.webp`;
+      const contentType = compressedFile.type || 'image/webp';
+      const ext = contentType === 'image/webp' ? 'webp' : 'jpg';
+      const storagePath = `slips/${safeOrderId}/${timestamp}_${rand}.${ext}`;
       const storageRef = ref(storage, storagePath);
 
       const metadata = {
-        contentType: 'image/webp',
+        contentType,
         cacheControl: 'public, max-age=31536000, immutable',
         customMetadata: {
           uploadedBy: auth.currentUser?.uid || 'anonymous',
@@ -64,13 +116,6 @@ export const slipStorageService = {
       // 3. อัปโหลดขึ้น Firebase Storage
       const snapshot = await uploadBytes(storageRef, compressedFile, metadata);
       const slipUrl = await getDownloadURL(snapshot.ref);
-
-      if (typeof onProgress === 'function') onProgress(85, 'สำรองข้อมูลสลิปเข้า Google Drive...');
-
-      // 4. ทำ Asynchronous Backup ไปยัง Google Drive / GAS ในพื้นหลังด้วยไฟล์ที่บีบอัดแล้ว (ประหยัดพื้นที่ Drive)
-      slipStorageService.asyncBackupToGas(compressedFile, safeOrderId, slipUrl).catch(err => {
-        AppLogger.warn('slipStorageService', 'GAS async backup deferred', err);
-      });
 
       if (typeof onProgress === 'function') onProgress(100, 'อัปโหลดสำเร็จ!');
       return slipUrl;
@@ -208,35 +253,6 @@ export const slipStorageService = {
       requiresManualVerification: true,
       source: 'FALLBACK_UNVERIFIED'
     };
-  },
-
-  /**
-   * Async Dual-Write backup to Google Apps Script / Google Drive
-   * @param {File|Blob} file 
-   * @param {string} orderId 
-   * @param {string} storageUrl 
-   */
-  asyncBackupToGas: async (file, orderId, storageUrl) => {
-    try {
-      const base64Data = await readFileAsBase64(file);
-      const payload = {
-        base64: base64Data,
-        contentType: file.type || 'image/jpeg',
-        fileName: `SLIP_${orderId}_${Date.now()}`,
-        orderId,
-        firebaseUrl: storageUrl
-      };
-
-      await resilientFetch(DRIVE_SLIP_BACKUP_URL, {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      }, { timeoutMs: 15000, maxRetries: 1 });
-
-      AppLogger.info('slipStorageService', `GAS backup succeeded for order ${orderId}`);
-    } catch (err) {
-      // Background failure does not break the main transaction
-      AppLogger.warn('slipStorageService', `GAS backup failed for order ${orderId}`, err);
-    }
   }
 };
 

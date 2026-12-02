@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { db, auth } from '../../../../firebase/config';
 import { collection, doc, writeBatch, serverTimestamp } from 'firebase/firestore';
-import { driveService } from '../../../../firebase/driveService';
-import { compressImage } from '../../../../utils/imageCompression';
+import { storageService } from '../../../../firebase/storageService';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 
 export const useUploadSlip = (selectedOrder, closeModal) => {
@@ -36,8 +35,11 @@ export const useUploadSlip = (selectedOrder, closeModal) => {
     setErrorMsg('');
 
     try {
-      const compressedFile = await compressImage(file);
-      const finalSlipUrl = await driveService.uploadSlipImage(compressedFile);
+      const finalSlipUrl = await storageService.uploadSlipImage(
+        file,
+        auth.currentUser?.uid,
+        selectedOrder?.orderId || selectedOrder?.id || 'ORDER'
+      );
 
       const batch = writeBatch(db);
       const user = auth.currentUser;

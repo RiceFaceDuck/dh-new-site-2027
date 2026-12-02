@@ -4,7 +4,8 @@ if (getApps().length === 0) {
 }
 
 const verifySlipOcr = require('./slips/verifySlipOcr');
-const purgeOldSlips = require('./slips/purgeOldSlips');
+// Note: purgeOldSlips Cron retired in favor of GCS Bucket Lifecycle Rule (365-day auto-delete on prefix `slips/`).
+// Retiring this schedule frees 1 Cloud Scheduler slot (bringing total from 3/3 down to 2/3 within the Always Free tier).
 const nightlyChunkGuard = require('./inventory/nightlyChunkGuard');
 const walletFunctions = require('./inventory/walletFunctions');
 const ga4AdSync = require('./marketing/ga4AdSyncCron');
@@ -16,7 +17,6 @@ const userClaimsTrigger = require('./auth/userClaimsTrigger');
 
 module.exports = {
   ...verifySlipOcr,
-  ...purgeOldSlips,
   ...nightlyChunkGuard,
   ...walletFunctions,
   ...ga4AdSync,

@@ -5,7 +5,7 @@ import { submitOrder, createWholesaleRequest } from '../../../firebase/checkoutS
 import { auth } from '../../../firebase/config';
 import { onAuthStateChanged } from 'firebase/auth';
 import { useWalletBalance } from '../../../firebase/walletService';
-import { driveService } from '../../../firebase/driveService';
+import { storageService } from '../../../firebase/storageService';
 
 export function useCheckoutLogic() {
   const navigate = useNavigate();
@@ -135,7 +135,7 @@ export function useCheckoutLogic() {
     try {
       let uploadedSlipUrl = null;
       if (slipUrl && typeof slipUrl === 'object' && slipUrl instanceof File) {
-        uploadedSlipUrl = await driveService.uploadSlipImage(slipUrl);
+        uploadedSlipUrl = await storageService.uploadSlipImage(slipUrl, user?.uid, 'CHECKOUT');
       } else if (slipUrl) {
         uploadedSlipUrl = slipUrl; // Fallback in case it's already a string URL
       }

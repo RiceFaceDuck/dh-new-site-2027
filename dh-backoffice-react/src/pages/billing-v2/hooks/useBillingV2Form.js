@@ -297,14 +297,33 @@ export function useBillingV2Form({
   const customerInputRef = useRef(null);
   const firstItemInputRef = useRef(null);
   const cashInputRef = useRef(null);
+  const initialSlipPathRef = useRef(
+    slipStorageService.extractSlipStoragePath(
+      editingOrder?.slipStoragePath ||
+        editingOrder?.paymentSlipUrl ||
+        editingOrder?.slipUrl ||
+        editingOrder?.slipImage ||
+        null
+    )
+  );
+  const sessionUploadedSlipsRef = useRef(new Set());
 
   // Sync when editingOrder changes
   useEffect(() => {
     if (editingOrder) {
       setDraft(hydrateDraftFromOrder(editingOrder, customers, loggedInNickname));
+      initialSlipPathRef.current = slipStorageService.extractSlipStoragePath(
+        editingOrder.slipStoragePath ||
+          editingOrder.paymentSlipUrl ||
+          editingOrder.slipUrl ||
+          editingOrder.slipImage ||
+          null
+      );
     } else {
       setDraft(createBlankDraft(loggedInNickname));
+      initialSlipPathRef.current = null;
     }
+    sessionUploadedSlipsRef.current.clear();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingOrder?.id, editingOrder?.orderId]);
 
@@ -738,13 +757,10 @@ export function useBillingV2Form({
         const orderIdForSlip = draft.orderId || `DH-TEMP-${Math.floor(1000 + Math.random() * 9000)}`;
         const uploadedUrl = await slipStorageService.uploadSlip(file, orderIdForSlip);
 
-        let storagePath = `slips/${orderIdForSlip}`;
-        try {
-          const urlMatch = String(uploadedUrl || '').match(/\/o\/([^?]+)/);
-          if (urlMatch && urlMatch[1]) storagePath = decodeURIComponent(urlMatch[1]);
-        } catch {
-        // Ignore storage read errors
-      }
+        let storagePath = slipStorageService.extractSlipStoragePath(uploadedUrl) || `slips/${orderIdForSlip}`;
+        if (storagePath && storagePath.startsWith('slips/') && storagePath !== `slips/${orderIdForSlip}`) {
+          sessionUploadedSlipsRef.current.add(storagePath);
+        }
 
         let ocrData = null;
         let isOcrVerified = false;
@@ -806,6 +822,14 @@ export function useBillingV2Form({
   }, []);
 
   const confirmExitWithoutSaving = useCallback(() => {
+    // 🧹 ลบเฉพาะไฟล์สลิปที่เพิ่งอัปใหม่ในเซสชันนี้แต่ไม่ได้กดบันทึก (ไม่แตะต้องสลิปเดิมของบิล)
+    const unsavedPaths = Array.from(sessionUploadedSlipsRef.current);
+    sessionUploadedSlipsRef.current.clear();
+    unsavedPaths.forEach((p) => {
+      if (p && p !== initialSlipPathRef.current) {
+        slipStorageService.deleteSlipByUrlOrPath(p).catch(() => {});
+      }
+    });
     setShowExitConfirm(false);
     onBackToList?.();
   }, [onBackToList]);
@@ -1080,6 +1104,25 @@ export function useBillingV2Form({
 
         const savedId = await billingService.createOrder(orderPayload, staffUid, lockedNickname);
         const finalOrderId = typeof savedId === 'string' ? savedId : savedId?.orderId || draft.orderId;
+
+        // 🧹 Deferred Post-Commit Cleanup: ลบไฟล์สลิปเก่าที่ถูกถอด/ถูกแทนที่ หลังบันทึก Firestore สำเร็จเท่านั้น
+        const activeFinalSlipPath = slipStorageService.extractSlipStoragePath(
+          orderPayload.slipStoragePath || orderPayload.slipUrl || orderPayload.paymentSlipUrl || null
+        );
+        const pathsToDelete = new Set();
+        if (initialSlipPathRef.current && initialSlipPathRef.current !== activeFinalSlipPath) {
+          pathsToDelete.add(initialSlipPathRef.current);
+        }
+        sessionUploadedSlipsRef.current.forEach((p) => {
+          if (p && p !== activeFinalSlipPath) {
+            pathsToDelete.add(p);
+          }
+        });
+        initialSlipPathRef.current = activeFinalSlipPath;
+        sessionUploadedSlipsRef.current.clear();
+        pathsToDelete.forEach((p) => {
+          slipStorageService.deleteSlipByUrlOrPath(p).catch(() => {});
+        });
 
         if (resolvedStatus === 'Draft') {
           toast.success(`บันทึกร่าง ${finalOrderId} เรียบร้อย (ยังไม่ตัดสต็อก)`);
