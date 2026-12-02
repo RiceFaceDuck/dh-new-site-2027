@@ -587,12 +587,38 @@ export function useBillingV2Form({
           baseRetail,
           price: row.isFreebie ? 0 : targetPrice,
           stock: resolvedStock,
+          isCustom: false,
           image: product.image || product.imageUrl || (Array.isArray(product.images) && product.images[0]) || null
         };
       });
       return { ...prev, items: nextItems };
     });
   }, []);
+
+  const upsertLocalProduct = useCallback((product) => {
+    if (!product || !product.sku) return;
+    const upperSku = String(product.sku).trim().toUpperCase();
+    setProducts((prev) => {
+      const exists = prev.some((p) => String(p?.sku || '').trim().toUpperCase() === upperSku);
+      if (exists) {
+        return prev.map((p) =>
+          String(p?.sku || '').trim().toUpperCase() === upperSku ? { ...p, ...product } : p
+        );
+      }
+      return [product, ...prev];
+    });
+  }, []);
+
+  const handleQuickSkuReady = useCallback(
+    (rowIdx, product) => {
+      if (!product) return;
+      upsertLocalProduct(product);
+      if (typeof rowIdx === 'number' && rowIdx >= 0) {
+        pickProductForRow(rowIdx, product);
+      }
+    },
+    [pickProductForRow, upsertLocalProduct]
+  );
 
   const updateRow = useCallback((rowIdx, patch) => {
     setDraft((prev) => ({
@@ -1142,6 +1168,8 @@ export function useBillingV2Form({
     updateDraft,
     selectCustomer,
     pickProductForRow,
+    upsertLocalProduct,
+    handleQuickSkuReady,
     updateRow,
     addRow,
     removeRow,

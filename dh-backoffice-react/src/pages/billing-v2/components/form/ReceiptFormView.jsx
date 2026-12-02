@@ -8,6 +8,7 @@ import LineItemsTable from './LineItemsTable';
 import SummarySlab from './SummarySlab';
 import PaymentAndSlipSection from './PaymentAndSlipSection';
 import QuickAddCustomerV2Modal from '../modals/QuickAddCustomerV2Modal';
+import QuickCreateSkuV2Modal from '../modals/QuickCreateSkuV2Modal';
 import PromoV2Modal from '../modals/PromoV2Modal';
 import FreebieV2Modal from '../modals/FreebieV2Modal';
 
@@ -16,6 +17,7 @@ export default function ReceiptFormView({
   customers
 }) {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
+  const [quickSkuTarget, setQuickSkuTarget] = useState(null);
   const [showPromoModal, setShowPromoModal] = useState(false);
   const [showFreebieModal, setShowFreebieModal] = useState(false);
   const [showA5Preview, setShowA5Preview] = useState(false);
@@ -77,6 +79,7 @@ export default function ReceiptFormView({
           onBarcodeMatch={form.handleBarcodeMatch}
           onToggleFreebieItem={form.toggleFreebieItem}
           onOpenFreebieModal={() => setShowFreebieModal(true)}
+          onOpenQuickSku={(target) => setQuickSkuTarget(target)}
         />
 
         <SummarySlab
@@ -154,6 +157,19 @@ export default function ReceiptFormView({
         onCustomerSelected={(cust, isNew) => {
           form.handleQuickCustomerSelected(cust, isNew);
           setShowQuickAdd(false);
+        }}
+      />
+
+      <QuickCreateSkuV2Modal
+        isOpen={Boolean(quickSkuTarget)}
+        initialText={quickSkuTarget?.initialText || ''}
+        initialPrice={quickSkuTarget?.initialPrice || 0}
+        initialQty={quickSkuTarget?.initialQty || 1}
+        existingProducts={products}
+        onClose={() => setQuickSkuTarget(null)}
+        onProductReady={(prod) => {
+          form.handleQuickSkuReady(quickSkuTarget?.rowIdx, prod);
+          setQuickSkuTarget(null);
         }}
       />
 
