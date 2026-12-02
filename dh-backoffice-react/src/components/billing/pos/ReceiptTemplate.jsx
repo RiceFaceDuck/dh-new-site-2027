@@ -300,7 +300,7 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                 .copy-page .receipt-page-container svg {
                     filter: grayscale(100%) !important;
                 }
-                .copy-page .receipt-page-container *:not(.receipt-qty-badge) {
+                .copy-page .receipt-page-container *:not(.receipt-qty-multi) {
                     color: #0f172a !important;
                     border-color: #cbd5e1 !important;
                 }
@@ -337,20 +337,13 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                 .copy-page .receipt-page-container .border-amber-500 {
                     border-left-color: #475569 !important;
                 }
-                .copy-page .receipt-qty-badge {
-                    background-color: #fef9c3 !important;
-                    color: #0f172a !important;
-                    border: 1px solid #eab308 !important;
-                    font-size: 13px !important;
-                    font-weight: 700 !important;
-                    padding: 2.5px 6px !important;
-                }
                 .copy-page .receipt-qty-badge.receipt-qty-multi {
                     background-color: #fde047 !important;
                     color: #0f172a !important;
                     border: 1.5px solid #a16207 !important;
                     font-size: 13.5px !important;
                     font-weight: 800 !important;
+                    padding: 2.5px 6px !important;
                 }
                 #printable-receipt, .printable-receipt-sheets { 
                     width: 100% !important; 
