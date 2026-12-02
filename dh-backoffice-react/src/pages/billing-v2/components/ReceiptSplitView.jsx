@@ -54,10 +54,14 @@ export default function ReceiptSplitView({
   const [isActionBusy, setIsActionBusy] = useState(false);
   const [scale, setScale] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fullscreenScale, setFullscreenScale] = useState(1);
+  const [fullscreenContentH, setFullscreenContentH] = useState(A5_BASE_H);
 
   const canvasRef = useRef(null);
   const paperHostRef = useRef(null);
   const moreMenuRef = useRef(null);
+  const fullscreenScrollRef = useRef(null);
+  const fullscreenPaperRef = useRef(null);
 
   const orderId = selectedOrder?.orderId || selectedOrder?.id || '';
   const docId = selectedOrder?.id || selectedOrder?.orderId || '';
@@ -82,6 +86,34 @@ export default function ReceiptSplitView({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isFullscreen]);
+
+  // Fit-to-width proportional A5 scaling in Fullscreen viewer (preserves aspect ratio)
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const computeFullscreenLayout = () => {
+      const scrollEl = fullscreenScrollRef.current;
+      const paperEl = fullscreenPaperRef.current;
+      if (scrollEl) {
+        const availW = Math.max(240, scrollEl.clientWidth - 44);
+        const nextScale = Math.max(0.5, Number((availW / A5_BASE_W).toFixed(3)));
+        setFullscreenScale(nextScale);
+      }
+      if (paperEl) {
+        setFullscreenContentH(Math.max(A5_BASE_H, paperEl.offsetHeight));
+      }
+    };
+    computeFullscreenLayout();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(computeFullscreenLayout) : null;
+    if (ro) {
+      if (fullscreenScrollRef.current) ro.observe(fullscreenScrollRef.current);
+      if (fullscreenPaperRef.current) ro.observe(fullscreenPaperRef.current);
+    }
+    window.addEventListener('resize', computeFullscreenLayout);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', computeFullscreenLayout);
+    };
+  }, [isFullscreen, orderId, a5Format]);
 
   // R10: Auto-Fit true A5 (559x794) inside visible Split View pane without clipping
   useEffect(() => {
@@ -458,13 +490,13 @@ export default function ReceiptSplitView({
         createPortal(
           <div
             onClick={() => setIsFullscreen(false)}
-            className="fixed inset-0 z-[120] bg-slate-900/75 backdrop-blur-[2px] flex flex-col items-center p-4 cursor-pointer"
+            className="fixed inset-0 z-[120] bg-slate-900/75 backdrop-blur-[2px] flex flex-col items-center p-3 sm:p-4 cursor-pointer"
             style={{ fontFamily: "'IBM Plex Sans Thai', 'Prompt', sans-serif" }}
           >
             {/* Fullscreen Top Bar */}
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[175mm] flex items-center justify-between gap-3 bg-white px-4 py-2.5 rounded-t-xl border-b border-slate-200 shadow-sm cursor-default shrink-0"
+              className="w-full flex items-center justify-between gap-3 bg-white px-4 py-2.5 rounded-t-xl border-b border-slate-200 shadow-sm cursor-default shrink-0"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="font-semibold text-[14px] text-slate-900 truncate">
@@ -504,24 +536,35 @@ export default function ReceiptSplitView({
               </div>
             </div>
 
-            {/* Fullscreen Scrollable A5 Sheet */}
+            {/* Fullscreen Scrollable A5 Sheet (Fit-to-Width, Preserves A5 Aspect Ratio) */}
             <div
+              ref={fullscreenScrollRef}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[175mm] flex-1 min-h-0 overflow-y-auto bg-slate-200/95 rounded-b-xl p-6 flex justify-center items-start cursor-default"
+              className="w-full flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-slate-200/95 rounded-b-xl p-5 flex justify-center items-start cursor-default"
             >
               <div
                 style={{
-                  transform: 'scale(1.12)',
-                  transformOrigin: 'top center',
-                  paddingBottom: '48px'
+                  width: `${Math.round(A5_BASE_W * fullscreenScale)}px`,
+                  height: `${Math.round(fullscreenContentH * fullscreenScale)}px`,
+                  position: 'relative',
+                  flexShrink: 0
                 }}
               >
-                <ReceiptA5Sheets
-                  orderData={selectedOrder}
-                  format={a5Format}
-                  convertToThaiBahtText={convertToThaiBahtText}
-                  containerId="bv2-fullscreen-printable-receipt"
-                />
+                <div
+                  ref={fullscreenPaperRef}
+                  style={{
+                    width: `${A5_BASE_W}px`,
+                    transform: `scale(${fullscreenScale})`,
+                    transformOrigin: 'top left'
+                  }}
+                >
+                  <ReceiptA5Sheets
+                    orderData={selectedOrder}
+                    format={a5Format}
+                    convertToThaiBahtText={convertToThaiBahtText}
+                    containerId="bv2-fullscreen-printable-receipt"
+                  />
+                </div>
               </div>
             </div>
           </div>,
