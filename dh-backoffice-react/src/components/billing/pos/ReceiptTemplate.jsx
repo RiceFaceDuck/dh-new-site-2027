@@ -276,7 +276,7 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                 @page { size: A5 portrait; margin: 0; }
                 * { box-sizing: border-box; }
                 html, body { 
-                    width: 148mm;
+                    width: 100%;
                     font-family: "IBM Plex Sans Thai", "Sarabun", -apple-system, BlinkMacSystemFont, sans-serif;
                     font-variant-numeric: tabular-nums;
                     background: white !important; 
@@ -296,7 +296,7 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                 }
                 .copy-page { filter: grayscale(100%); }
                 #printable-receipt, .printable-receipt-sheets { 
-                    width: 148mm !important; 
+                    width: 100% !important; 
                     gap: 0 !important;
                     padding: 0 !important; 
                     margin: 0 !important; 
@@ -305,13 +305,12 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                     display: block !important; 
                 }
                 .receipt-page-container { 
-                    width: 148mm !important;
-                    height: 209.5mm !important;
+                    width: 100% !important;
+                    max-width: 148mm !important;
+                    height: auto !important;
                     min-height: 0 !important;
-                    max-height: 209.5mm !important;
-                    overflow: hidden !important;
-                    padding: 6mm 6.5mm !important;
-                    margin: 0 !important; 
+                    padding: 4mm 6mm !important;
+                    margin: 0 auto !important; 
                     box-shadow: none !important;
                     display: flex !important; 
                     flex-direction: column !important;
