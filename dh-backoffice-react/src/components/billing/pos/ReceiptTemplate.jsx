@@ -273,24 +273,31 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
             <title>A5 Receipt - ${orderId || 'Draft'}</title>
             ${styles}
             <style>
-                @page { size: A5 portrait; margin: 5mm; }
+                @page { size: A5 portrait; margin: 0; }
                 * { box-sizing: border-box; }
-                body { 
+                html, body { 
+                    width: 148mm;
                     font-family: "IBM Plex Sans Thai", "Sarabun", -apple-system, BlinkMacSystemFont, sans-serif;
                     font-variant-numeric: tabular-nums;
                     background: white !important; 
-                    margin: 0; 
-                    padding: 0; 
+                    margin: 0 !important; 
+                    padding: 0 !important; 
                     -webkit-print-color-adjust: exact !important; 
                     print-color-adjust: exact !important; 
                 }
                 table { width: 100%; border-collapse: collapse; }
                 th, td { text-align: left; }
-                .print-page { page-break-after: always; position: relative; padding: 5px; }
-                .print-page:last-child { page-break-after: auto; }
+                .print-page { 
+                    position: relative; 
+                    margin: 0 !important; 
+                    padding: 0 !important; 
+                    page-break-after: auto; 
+                    break-after: auto;
+                }
                 .copy-page { filter: grayscale(100%); }
                 #printable-receipt, .printable-receipt-sheets { 
-                    width: 100% !important; 
+                    width: 148mm !important; 
+                    gap: 0 !important;
                     padding: 0 !important; 
                     margin: 0 !important; 
                     box-shadow: none !important; 
@@ -298,13 +305,25 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                     display: block !important; 
                 }
                 .receipt-page-container { 
-                    page-break-after: always !important; 
-                    display: block !important; 
+                    width: 148mm !important;
+                    height: 209.5mm !important;
+                    min-height: 0 !important;
+                    max-height: 209.5mm !important;
+                    overflow: hidden !important;
+                    padding: 6mm 6.5mm !important;
+                    margin: 0 !important; 
+                    box-shadow: none !important;
+                    display: flex !important; 
+                    flex-direction: column !important;
                     position: relative !important; 
-                    margin-bottom: 0 !important; 
+                    page-break-after: always !important; 
+                    break-after: page !important;
+                    page-break-inside: avoid !important;
+                    break-inside: avoid !important;
                 }
                 .print-page:last-child .receipt-page-container:last-child {
                     page-break-after: auto !important;
+                    break-after: auto !important;
                 }
                 .copy-page .receipt-page-container::before {
                     content: 'สำเนา';

@@ -19,11 +19,11 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
             <thead>
                 <tr className="border-t border-slate-200 border-b-[1.5px] border-b-slate-900">
                     <th className="py-1.5 text-center w-6 text-[10.5px] font-semibold text-slate-600">#</th>
-                    <th className="py-1.5 text-left pl-1 w-[98px] text-[10.5px] font-semibold text-slate-600 whitespace-nowrap">SKU</th>
-                    <th className="py-1.5 text-left pl-1 text-[10.5px] font-semibold text-slate-600">รายการสินค้า</th>
-                    <th className="py-1.5 text-center w-8 text-[10.5px] font-semibold text-slate-600">Qty</th>
-                    <th className="py-1.5 text-right w-[66px] text-[10.5px] font-semibold text-slate-600 pr-1 whitespace-nowrap">ราคา/หน่วย</th>
-                    <th className="py-1.5 text-right w-[74px] text-[10.5px] font-semibold text-slate-600 pr-1 whitespace-nowrap">จำนวนเงิน</th>
+                    <th className="py-1.5 text-left pl-1 w-[72px] text-[10.5px] font-semibold text-slate-600 whitespace-nowrap">SKU</th>
+                    <th className="py-1.5 text-left pl-1 pr-3 text-[10.5px] font-semibold text-slate-600">รายการสินค้า</th>
+                    <th className="py-1.5 text-center w-[44px] text-[10.5px] font-semibold text-slate-700">Qty</th>
+                    <th className="py-1.5 text-right w-[64px] text-[10.5px] font-semibold text-slate-600 pr-1 whitespace-nowrap">ราคา/หน่วย</th>
+                    <th className="py-1.5 text-right w-[72px] text-[10.5px] font-semibold text-slate-600 pr-1 whitespace-nowrap">จำนวนเงิน</th>
                 </tr>
             </thead>
             <tbody>
@@ -81,7 +81,7 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                                     {item.sku || '-'}
                                 </span>
                             </td>
-                            <td className="pt-1.5 pb-1 pl-1 max-w-0 overflow-hidden align-top">
+                            <td className="pt-1.5 pb-1 pl-1 pr-3 max-w-0 overflow-hidden align-top">
                                 <p className={`font-normal text-[11.5px] text-slate-900 leading-snug line-clamp-2 break-words ${isFreebie ? 'italic text-slate-600' : ''}`} title={itemName}>
                                     {itemName}
                                 </p>
@@ -103,7 +103,17 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                                     </div>
                                 )}
                             </td>
-                            <td className="pt-1.5 pb-1 text-center font-medium text-[11px] text-slate-900 align-top">{qty}</td>
+                            <td className="pt-1 pb-1 text-center align-top">
+                                <span
+                                    className={`inline-flex items-center justify-center min-w-[26px] px-1.5 py-[2.5px] rounded-[4px] text-[13px] font-bold leading-none ${
+                                        qty > 1
+                                            ? 'bg-slate-900 text-white border border-slate-900'
+                                            : 'bg-slate-100 text-slate-900 border border-slate-300'
+                                    }`}
+                                >
+                                    {qty}
+                                </span>
+                            </td>
                             <td className="pt-1.5 pb-1 text-right pr-1 align-top whitespace-nowrap">
                                 <span className={`font-normal text-[11px] block leading-snug ${isFreebie ? 'text-slate-400' : 'text-slate-600'}`}>
                                     {unitPriceDisplay.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
