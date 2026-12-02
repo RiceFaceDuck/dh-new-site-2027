@@ -226,27 +226,74 @@ const rebuildAllChunksLogic = async (db) => {
       db.collection("orders").get()
     ]);
 
-    // Build latest order date map by customer UID and Phone
+    // Build latest order date map + rolling 30D paid-out stats by customer UID, Account ID, and Phone (0 extra reads)
     const customerLastOrderMap = new Map();
+    const active30dCutoffMs = Date.now() - (30 * 24 * 60 * 60 * 1000);
+    const active30dCustomers = {};
+    const active30dPhoneMap = {};
+    const active30dAccountMap = {};
+
+    const excludedStatuses = ['cancelled', 'void', 'deleted', 'draft', 'rejected', 'superseded', 'ยกเลิก', 'pending', 'on_account', 'waiting_payment', 'waiting_verification', 'รอชำระ', 'รอตรวจสอบ'];
+    const excludedPayStatuses = ['unpaid', 'failed', 'pending', 'draft', 'on_account', 'waiting_payment', 'waiting_verification', 'รอชำระ', 'รอตรวจสอบ', 'ยกเลิก', 'cancelled'];
+    const paidStatuses = ['paid', 'completed', 'success', 'approved', 'delivered', 'shipped', 'ปกติ', 'อนุมัติแล้ว'];
+    const paidPayStatuses = ['paid', 'completed', 'verified', 'success', 'ชำระแล้ว'];
+
     ordersSnap.forEach(oDoc => {
       const oData = oDoc.data() || {};
-      const oStatus = (oData.status || oData.orderStatus || '').toLowerCase();
-      const oPaymentStatus = (oData.paymentStatus || '').toLowerCase();
-      if (['cancelled', 'void', 'deleted', 'ยกเลิก'].includes(oStatus) || ['cancelled', 'ยกเลิก'].includes(oPaymentStatus)) return;
+      const statusLower = String(oData.status || '').toLowerCase().trim();
+      const orderStatusLower = String(oData.orderStatus || '').toLowerCase().trim();
+      const effectiveStatus = orderStatusLower || statusLower;
+      const oPaymentStatus = String(oData.paymentStatus || '').toLowerCase().trim();
+      if (['cancelled', 'void', 'deleted', 'superseded', 'ยกเลิก'].includes(effectiveStatus) || ['cancelled', 'ยกเลิก'].includes(oPaymentStatus)) return;
 
       const orderTime = oData.createdAt?.toMillis ? oData.createdAt.toMillis() : (oData.createdAt?.seconds ? oData.createdAt.seconds * 1000 : (typeof oData.createdAt === 'number' ? oData.createdAt : 0));
       if (!orderTime) return;
 
-      const uid = oData.customer?.uid || oData.customerUid || oData.customerId;
-      const phone = String(oData.customer?.phone || oData.customerPhone || oData.phone || '').replace(/\D/g, '');
+      const rawUid = oData.customer?.uid || oData.customerInfo?.uid || oData.customerUid || oData.customerId || oData.userId || null;
+      const uid = rawUid && rawUid !== 'WALK-IN' ? String(rawUid).trim() : null;
+      const rawAccountId = oData.customer?.accountId || oData.customerInfo?.accountId || oData.customer?.customerCode || null;
+      const accountId = rawAccountId ? String(rawAccountId).trim().toUpperCase() : null;
+      const phone = String(oData.customer?.phone || oData.customerInfo?.phone || oData.customerPhone || oData.phone || oData.walkInPhone || '').replace(/\D/g, '');
+      const normPhone = phone.startsWith('66') && phone.length === 11 ? ('0' + phone.substring(2)) : phone;
 
-      if (uid && uid !== 'WALK-IN') {
+      if (uid) {
         const prev = customerLastOrderMap.get(uid) || 0;
         if (orderTime > prev) customerLastOrderMap.set(uid, orderTime);
       }
-      if (phone && phone.length >= 9) {
-        const prev = customerLastOrderMap.get(phone) || 0;
-        if (orderTime > prev) customerLastOrderMap.set(phone, orderTime);
+      if (normPhone && normPhone.length >= 9) {
+        const prev = customerLastOrderMap.get(normPhone) || 0;
+        if (orderTime > prev) customerLastOrderMap.set(normPhone, orderTime);
+      }
+
+      // Rolling 30D Paid Out aggregation
+      const isPaid =
+        !excludedStatuses.includes(statusLower) &&
+        !excludedStatuses.includes(orderStatusLower) &&
+        !excludedPayStatuses.includes(oPaymentStatus) &&
+        (oData.isPaid === true || paidPayStatuses.includes(oPaymentStatus) || paidStatuses.includes(effectiveStatus));
+
+      if (isPaid && orderTime >= active30dCutoffMs) {
+        const rawAmt = oData.netTotal ?? oData.totals?.netTotal ?? oData.summary?.finalTotal ?? oData.finalTotal ?? oData.grandTotal ?? oData.total ?? oData.totalAmount ?? 0;
+        const orderAmount = Number.isFinite(Number(rawAmt)) && Number(rawAmt) > 0 ? Math.round(Number(rawAmt) * 100) / 100 : 0;
+        const primaryKey = uid || accountId || (normPhone && normPhone.length >= 9 ? normPhone : null);
+        if (primaryKey) {
+          if (!active30dCustomers[primaryKey]) {
+            active30dCustomers[primaryKey] = {
+              uid: uid || null,
+              accountId: accountId || null,
+              phone: normPhone && normPhone.length >= 9 ? normPhone : null,
+              sales30Days: 0,
+              orderCount30Days: 0,
+              lastOrderDate: 0
+            };
+          }
+          const entry = active30dCustomers[primaryKey];
+          entry.sales30Days = Math.round((entry.sales30Days + orderAmount) * 100) / 100;
+          entry.orderCount30Days += 1;
+          if (orderTime > entry.lastOrderDate) entry.lastOrderDate = orderTime;
+          if (accountId && !active30dAccountMap[accountId]) active30dAccountMap[accountId] = primaryKey;
+          if (normPhone && normPhone.length >= 9 && !active30dPhoneMap[normPhone]) active30dPhoneMap[normPhone] = primaryKey;
+        }
       }
     });
 
@@ -264,11 +311,16 @@ const rebuildAllChunksLogic = async (db) => {
         const resolvedAccountId = data.accountId || data.customerCode || docSnap.id.substring(0, 8).toUpperCase();
         
         const cleanP = String(resolvedPhone).replace(/\D/g, '');
-        const aggregatedLastOrder = customerLastOrderMap.get(docSnap.id) || (cleanP.length >= 9 ? customerLastOrderMap.get(cleanP) : 0) || 0;
+        const normP = cleanP.startsWith('66') && cleanP.length === 11 ? ('0' + cleanP.substring(2)) : cleanP;
+        const aggregatedLastOrder = customerLastOrderMap.get(docSnap.id) || (normP.length >= 9 ? customerLastOrderMap.get(normP) : 0) || 0;
         const resolvedLastOrderDate = Math.max(
           aggregatedLastOrder,
           data.lastOrderDate?.toMillis ? data.lastOrderDate.toMillis() : (typeof data.lastOrderDate === 'number' ? data.lastOrderDate : 0)
         );
+        const active30Key = active30dCustomers[docSnap.id]
+          ? docSnap.id
+          : (active30dAccountMap[resolvedAccountId] || (normP.length >= 9 ? active30dPhoneMap[normP] : null));
+        const active30Stats = active30Key ? active30dCustomers[active30Key] : null;
 
         customerList.push({
           uid: docSnap.id,
@@ -288,8 +340,8 @@ const rebuildAllChunksLogic = async (db) => {
           totalAccumulatedPoints: Number(data.totalAccumulatedPoints || data.points || 0),
           creditPoints: Number(data.creditPoints || 0),
           lastOrderDate: resolvedLastOrderDate > 0 ? resolvedLastOrderDate : null,
-          sales30Days: Number(data.sales30Days || data.totalSpent30D || 0),
-          orderCount30Days: Number(data.orderCount30Days || 0),
+          sales30Days: Number(active30Stats?.sales30Days || 0),
+          orderCount30Days: Number(active30Stats?.orderCount30Days || 0),
           address: data.address || null,
           taxId: data.taxId || null,
           contactName: data.contactName || data.firstName || '',
@@ -316,6 +368,18 @@ const rebuildAllChunksLogic = async (db) => {
 
     await db.collection("catalogs").doc("customers_directory").set(customersDirectoryPayload, { merge: true });
     results.customersIndexed = customerList.length;
+
+    // 5.1 เขียนก้อนสรุปยอด 30D PAID OUT `catalogs/customers_active_30d` (1 Write, ล้างบิลเก่าเกิน 30 วันอัตโนมัติ)
+    await db.collection("catalogs").doc("customers_active_30d").set({
+      version: Date.now(),
+      updatedAt: FieldValue.serverTimestamp(),
+      windowDays: 30,
+      activeCount: Object.keys(active30dCustomers).length,
+      customers: active30dCustomers,
+      phoneMap: active30dPhoneMap,
+      accountMap: active30dAccountMap
+    });
+    results.customersActive30d = Object.keys(active30dCustomers).length;
 
     // -------------------------------------------------------------
     // 5.5. รวบก้อนพาร์ทเนอร์ร้านช่าง `catalogs/active_partners_bundle` (Smart Starter Bundle)

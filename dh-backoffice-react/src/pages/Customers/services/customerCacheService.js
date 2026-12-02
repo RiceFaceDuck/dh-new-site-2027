@@ -500,11 +500,23 @@ export const patchCachedCustomerLocally = async (customerPatch) => {
         typeof customerPatch.walletBalance === 'number'
           ? customerPatch.walletBalance
           : c.walletBalance;
+      const hasSales30 = typeof customerPatch.sales30Days === 'number';
+      const hasCount30 = typeof customerPatch.orderCount30Days === 'number';
       return {
         ...c,
         ...(mergedLastOrder > 0 ? { lastOrderDate: mergedLastOrder } : {}),
         ...(nextPoints !== undefined ? { creditPoints: nextPoints, points: nextPoints } : {}),
-        ...(nextWallet !== undefined ? { walletBalance: nextWallet } : {})
+        ...(nextWallet !== undefined ? { walletBalance: nextWallet } : {}),
+        ...(hasSales30 ? { sales30Days: customerPatch.sales30Days } : {}),
+        ...(hasCount30 ? { orderCount30Days: customerPatch.orderCount30Days } : {}),
+        ...(hasSales30 || hasCount30 ? {
+          stats: {
+            ...(c.stats || {}),
+            ...(mergedLastOrder > 0 ? { lastOrderDate: mergedLastOrder } : {}),
+            ...(hasSales30 ? { sales30Days: customerPatch.sales30Days } : {}),
+            ...(hasCount30 ? { orderCount30Days: customerPatch.orderCount30Days } : {})
+          }
+        } : {})
       };
     });
 

@@ -1,15 +1,48 @@
-import { doc, getDoc } from 'firebase/firestore';
+import {
+  doc,
+  getDoc,
+  setDoc,
+  collection,
+  query,
+  where,
+  limit,
+  getDocs,
+  runTransaction,
+  serverTimestamp,
+  Timestamp
+} from 'firebase/firestore';
 import { db } from '../../../firebase/config';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 import { normalizePhone } from './customerMatchService';
+import { patchCachedCustomerLocally } from './customerCacheService';
 
 export const CUSTOMER_ACTIVE_META_KEY = 'dh_customers_active_meta_v1';
 export const CUSTOMER_ACTIVE_30D_KEY = 'dh_customers_active_30d_v1';
 
-// ๐’ Tier 1: In-Memory Stats Cache
+// 💎 Tier 1: In-Memory Stats Cache
 let activeCatalogMemoryCache = null;
 const pageStatsMemoryCache = new Map();
 const STATS_CACHE_TTL_MS = 5 * 60 * 1000;
+const ACTIVE_30D_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const ACTIVE_30D_STALE_MS = 12 * 60 * 60 * 1000; // Auto-heal if server snapshot > 12h old
+let inFlightRecomputePromise = null;
+
+const roundCurrency = (val) => Math.round(Number(val || 0) * 100) / 100;
+
+export const resolveOrderNetTotal = (orderData) => {
+  if (!orderData) return 0;
+  const raw =
+    orderData.netTotal ??
+    orderData.totals?.netTotal ??
+    orderData.summary?.finalTotal ??
+    orderData.finalTotal ??
+    orderData.grandTotal ??
+    orderData.total ??
+    orderData.totalAmount ??
+    0;
+  const num = Number(raw);
+  return Number.isFinite(num) && num > 0 ? roundCurrency(num) : 0;
+};
 
 export const clearCustomerStatsCache = (uid = null) => {
   if (uid) {
@@ -30,7 +63,7 @@ export const clearCustomerStatsCache = (uid = null) => {
 };
 
 /**
- * ๐ ๏ธ Parse any date/timestamp representation safely into epoch milliseconds.
+ * 🛠️ Parse any date/timestamp representation safely into epoch milliseconds.
  * Supports Firestore Timestamp (.toMillis(), .toDate()), seconds object, number, and date string.
  */
 export const parseTimestamp = (val) => {
@@ -44,37 +77,348 @@ export const parseTimestamp = (val) => {
 };
 
 /**
- * ๐ก๏ธ Strict Paid Order Detection
- * Excludes cancelled, void, draft, pending, unpaid, or rejected orders.
- * Accurately detects completed / paid transactions.
+ * 🛡️ Strict Paid Order Detection
+ * Excludes cancelled, void, draft, pending, unpaid, on_account, superseded, or rejected orders.
+ * Accurately detects completed / paid transactions across both `orderStatus` and `status`.
  */
 export const isOrderPaid = (orderData) => {
   if (!orderData) return false;
-  const statusLower = (orderData.status || '').toLowerCase().trim();
-  const paymentStatusLower = (orderData.paymentStatus || '').toLowerCase().trim();
+  const statusLower = String(orderData.status || '').toLowerCase().trim();
+  const orderStatusLower = String(orderData.orderStatus || '').toLowerCase().trim();
+  const effectiveStatus = orderStatusLower || statusLower;
+  const paymentStatusLower = String(orderData.paymentStatus || '').toLowerCase().trim();
 
-  // 1. Explicitly cancelled, void, draft, deleted, rejected, or unpaid
-  if (['cancelled', 'void', 'deleted', 'draft', 'rejected', 'ยกเลิก'].includes(statusLower)) return false;
-  if (['unpaid', 'failed', 'pending', 'draft', 'waiting_payment', 'waiting_verification', 'รอชำระ', 'รอตรวจสอบ', 'ยกเลิก'].includes(paymentStatusLower)) return false;
-  if (['pending', 'draft', 'waiting_payment', 'waiting_verification', 'รอชำระ', 'รอตรวจสอบ'].includes(statusLower)) return false;
+  const excludedStatuses = [
+    'cancelled', 'void', 'deleted', 'draft', 'rejected', 'superseded', 'ยกเลิก',
+    'pending', 'on_account', 'waiting_payment', 'waiting_verification', 'รอชำระ', 'รอตรวจสอบ'
+  ];
+  const excludedPayStatuses = [
+    'unpaid', 'failed', 'pending', 'draft', 'on_account',
+    'waiting_payment', 'waiting_verification', 'รอชำระ', 'รอตรวจสอบ', 'ยกเลิก', 'cancelled'
+  ];
+
+  // 1. Explicitly cancelled, void, draft, deleted, rejected, superseded, on_account, or unpaid
+  if (excludedStatuses.includes(statusLower) || excludedStatuses.includes(orderStatusLower)) return false;
+  if (excludedPayStatuses.includes(paymentStatusLower)) return false;
 
   // 2. Explicitly paid flags
   if (orderData.isPaid === true) return true;
   if (['paid', 'completed', 'verified', 'success', 'ชำระแล้ว'].includes(paymentStatusLower)) return true;
-  if (['paid', 'completed', 'success', 'approved', 'delivered', 'shipped', 'ปกติ', 'อนุมัติแล้ว'].includes(statusLower)) return true;
+  if (['paid', 'completed', 'success', 'approved', 'delivered', 'shipped', 'ปกติ', 'อนุมัติแล้ว'].includes(effectiveStatus)) return true;
 
   return false;
 };
 
+const hydrateLocalActive30dCache = (serverData, customersMap, serverVersion) => {
+  activeCatalogMemoryCache = {
+    ...(serverData || {}),
+    version: serverVersion,
+    customers: customersMap
+  };
+
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.setItem(CUSTOMER_ACTIVE_META_KEY, JSON.stringify({
+        version: serverVersion,
+        updatedAt: parseTimestamp(serverData?.updatedAt) || Date.now(),
+        activeCount: serverData?.activeCount ?? Object.keys(customersMap).length
+      }));
+      window.sessionStorage.setItem(CUSTOMER_ACTIVE_30D_KEY, JSON.stringify(customersMap));
+    } catch (storageErr) {
+      console.warn("⚠️ [customerOrderStatsService] SessionStorage write warning:", storageErr.message);
+    }
+  }
+
+  pageStatsMemoryCache.clear();
+  Object.entries(customersMap).forEach(([key, stats]) => {
+    const statsObj = {
+      lastOrderDate: Number(stats.lastOrderDate || 0),
+      sales30Days: Number(stats.sales30Days || 0),
+      orderCount30Days: Number(stats.orderCount30Days || 0)
+    };
+    pageStatsMemoryCache.set(key, { timestamp: Date.now(), data: statsObj });
+    if (stats.uid) pageStatsMemoryCache.set(stats.uid, { timestamp: Date.now(), data: statsObj });
+    if (stats.accountId) pageStatsMemoryCache.set(String(stats.accountId).toUpperCase(), { timestamp: Date.now(), data: statsObj });
+    if (stats.phone) {
+      const norm = normalizePhone(stats.phone);
+      if (norm) pageStatsMemoryCache.set(norm, { timestamp: Date.now(), data: statsObj });
+    }
+  });
+};
+
 /**
- * โก Fetch pre-aggregated 30-day active customer stats (Zero-Read Cache & Overwrite)
+ * 🔄 Single Canonical Aggregator: Recompute `catalogs/customers_active_30d` from paid orders in the last 30 days.
+ * Bounded to `createdAt >= now - 30d` (capped at limit 1000) and writes 1 pre-aggregated document shared by all terminals.
+ */
+export const recomputeActive30dCatalog = async () => {
+  if (inFlightRecomputePromise) {
+    return inFlightRecomputePromise;
+  }
+
+  inFlightRecomputePromise = (async () => {
+    try {
+      const now = Date.now();
+      const cutoffMillis = now - ACTIVE_30D_WINDOW_MS;
+      const ordersRef = collection(db, getCollectionPath('orders'));
+      const q = query(
+        ordersRef,
+        where('createdAt', '>=', Timestamp.fromMillis(cutoffMillis)),
+        limit(1000)
+      );
+      const snapshot = await getDocs(q);
+
+      const customersMap = {};
+      const phoneMap = {};
+      const accountMap = {};
+
+      snapshot.forEach((oDoc) => {
+        const oData = oDoc.data() || {};
+        if (!isOrderPaid(oData)) return;
+
+        const orderTime = parseTimestamp(oData.createdAt);
+        if (!orderTime || orderTime < cutoffMillis) return;
+
+        const orderAmount = resolveOrderNetTotal(oData);
+
+        const rawUid = oData.customer?.uid || oData.customerInfo?.uid || oData.customerUid || oData.customerId || oData.userId || null;
+        const uid = rawUid && rawUid !== 'WALK-IN' ? String(rawUid).trim() : null;
+        const rawAccountId = oData.customer?.accountId || oData.customerInfo?.accountId || oData.customer?.customerCode || null;
+        const accountId = rawAccountId ? String(rawAccountId).trim().toUpperCase() : null;
+        const rawPhone = oData.customer?.phone || oData.customerInfo?.phone || oData.customerPhone || oData.phone || oData.walkInPhone || null;
+        const normPhone = rawPhone ? normalizePhone(rawPhone) : null;
+
+        const primaryKey = uid || accountId || (normPhone && normPhone.length >= 9 ? normPhone : null);
+        if (!primaryKey) return;
+
+        if (!customersMap[primaryKey]) {
+          customersMap[primaryKey] = {
+            uid: uid || null,
+            accountId: accountId || null,
+            phone: normPhone && normPhone.length >= 9 ? normPhone : null,
+            sales30Days: 0,
+            orderCount30Days: 0,
+            lastOrderDate: 0
+          };
+        }
+
+        const entry = customersMap[primaryKey];
+        entry.sales30Days = roundCurrency(entry.sales30Days + orderAmount);
+        entry.orderCount30Days += 1;
+        if (orderTime > entry.lastOrderDate) {
+          entry.lastOrderDate = orderTime;
+        }
+        if (uid && !entry.uid) entry.uid = uid;
+        if (accountId && !entry.accountId) entry.accountId = accountId;
+        if (normPhone && normPhone.length >= 9 && !entry.phone) entry.phone = normPhone;
+
+        if (accountId && !accountMap[accountId]) accountMap[accountId] = primaryKey;
+        if (normPhone && normPhone.length >= 9 && !phoneMap[normPhone]) phoneMap[normPhone] = primaryKey;
+      });
+
+      const version = Date.now();
+      const activeDocRef = doc(db, getCollectionPath('catalogs'), 'customers_active_30d');
+      const payload = {
+        version,
+        updatedAt: serverTimestamp(),
+        windowDays: 30,
+        activeCount: Object.keys(customersMap).length,
+        customers: customersMap,
+        phoneMap,
+        accountMap
+      };
+
+      await setDoc(activeDocRef, payload);
+
+      hydrateLocalActive30dCache(
+        { ...payload, updatedAt: version },
+        customersMap,
+        version
+      );
+
+      console.log(`✅ [30D Stats] Recomputed catalogs/customers_active_30d (${Object.keys(customersMap).length} active customers from ${snapshot.size} orders)`);
+      return {
+        hasChanges: true,
+        customersMap,
+        version
+      };
+    } catch (err) {
+      console.error("Error recomputing active 30D customer stats:", err);
+      return {
+        hasChanges: false,
+        customersMap: activeCatalogMemoryCache?.customers || {},
+        version: Number(activeCatalogMemoryCache?.version || 0)
+      };
+    } finally {
+      inFlightRecomputePromise = null;
+    }
+  })();
+
+  return inFlightRecomputePromise;
+};
+
+/**
+ * ⚡ Real-Time Incremental Delta Updater (1 Read + 1 Write)
+ * Called non-blocking after billing mutations (Paid, Edit Paid, Revert/Cancel Paid)
+ * so `/customers` reflects updated 30D PAID OUT immediately without rescanning `orders`.
+ */
+export const applyOrderDeltaToActive30d = async ({
+  customerUid = null,
+  accountId = null,
+  phone = null,
+  salesDelta = 0,
+  countDelta = 0,
+  orderTimestamp = Date.now()
+} = {}) => {
+  const cleanSalesDelta = roundCurrency(salesDelta);
+  const cleanCountDelta = Number(countDelta || 0);
+  if (cleanSalesDelta === 0 && cleanCountDelta === 0) {
+    return { skipped: true, reason: 'NO_DELTA' };
+  }
+
+  const orderTs = parseTimestamp(orderTimestamp) || Date.now();
+  if (Date.now() - orderTs > ACTIVE_30D_WINDOW_MS) {
+    return { skipped: true, reason: 'OUTSIDE_30D_WINDOW' };
+  }
+
+  const uid = customerUid && customerUid !== 'WALK-IN' && customerUid !== 'Unknown' ? String(customerUid).trim() : null;
+  const normAccount = accountId ? String(accountId).trim().toUpperCase() : null;
+  const normPhone = phone ? normalizePhone(phone) : null;
+  const primaryKey = uid || normAccount || (normPhone && normPhone.length >= 9 ? normPhone : null);
+  if (!primaryKey) {
+    return { skipped: true, reason: 'NO_CUSTOMER_KEY' };
+  }
+
+  try {
+    const activeDocRef = doc(db, getCollectionPath('catalogs'), 'customers_active_30d');
+    let needsFullRecompute = false;
+    let updatedSnapshot = null;
+
+    await runTransaction(db, async (transaction) => {
+      const snap = await transaction.get(activeDocRef);
+      if (!snap.exists()) {
+        needsFullRecompute = true;
+        return;
+      }
+
+      const data = snap.data() || {};
+      const updatedAtMs = parseTimestamp(data.updatedAt) || Number(data.version || 0);
+      if (!updatedAtMs || (Date.now() - updatedAtMs > ACTIVE_30D_STALE_MS)) {
+        needsFullRecompute = true;
+        return;
+      }
+
+      const customers = { ...(data.customers || {}) };
+      const phoneMap = { ...(data.phoneMap || {}) };
+      const accountMap = { ...(data.accountMap || {}) };
+
+      // Resolve existing entry key if matched via accountMap or phoneMap
+      let targetKey = primaryKey;
+      if (!customers[targetKey]) {
+        if (normAccount && accountMap[normAccount] && customers[accountMap[normAccount]]) {
+          targetKey = accountMap[normAccount];
+        } else if (normPhone && phoneMap[normPhone] && customers[phoneMap[normPhone]]) {
+          targetKey = phoneMap[normPhone];
+        }
+      }
+
+      const prev = customers[targetKey] || {
+        uid: uid || null,
+        accountId: normAccount || null,
+        phone: normPhone && normPhone.length >= 9 ? normPhone : null,
+        sales30Days: 0,
+        orderCount30Days: 0,
+        lastOrderDate: 0
+      };
+
+      const nextSales = Math.max(0, roundCurrency(Number(prev.sales30Days || 0) + cleanSalesDelta));
+      const nextCount = Math.max(0, Number(prev.orderCount30Days || 0) + cleanCountDelta);
+      const nextLastOrder = Math.max(Number(prev.lastOrderDate || 0), cleanCountDelta > 0 ? orderTs : 0);
+
+      if (nextSales <= 0 && nextCount <= 0) {
+        delete customers[targetKey];
+      } else {
+        customers[targetKey] = {
+          ...prev,
+          uid: prev.uid || uid || null,
+          accountId: prev.accountId || normAccount || null,
+          phone: prev.phone || (normPhone && normPhone.length >= 9 ? normPhone : null),
+          sales30Days: nextSales,
+          orderCount30Days: nextCount,
+          lastOrderDate: nextLastOrder
+        };
+        if (normAccount) accountMap[normAccount] = targetKey;
+        if (normPhone && normPhone.length >= 9) phoneMap[normPhone] = targetKey;
+      }
+
+      const version = Date.now();
+      const nextPayload = {
+        version,
+        updatedAt: serverTimestamp(),
+        windowDays: 30,
+        activeCount: Object.keys(customers).length,
+        customers,
+        phoneMap,
+        accountMap
+      };
+
+      transaction.set(activeDocRef, nextPayload);
+      updatedSnapshot = {
+        version,
+        customers,
+        phoneMap,
+        accountMap,
+        targetEntry: customers[targetKey] || { sales30Days: 0, orderCount30Days: 0, lastOrderDate: nextLastOrder }
+      };
+    });
+
+    if (needsFullRecompute) {
+      return await recomputeActive30dCatalog();
+    }
+
+    if (updatedSnapshot) {
+      hydrateLocalActive30dCache(
+        {
+          version: updatedSnapshot.version,
+          updatedAt: updatedSnapshot.version,
+          activeCount: Object.keys(updatedSnapshot.customers).length,
+          phoneMap: updatedSnapshot.phoneMap,
+          accountMap: updatedSnapshot.accountMap
+        },
+        updatedSnapshot.customers,
+        updatedSnapshot.version
+      );
+
+      if (uid) {
+        patchCachedCustomerLocally({
+          uid,
+          id: uid,
+          sales30Days: updatedSnapshot.targetEntry.sales30Days,
+          orderCount30Days: updatedSnapshot.targetEntry.orderCount30Days,
+          ...(updatedSnapshot.targetEntry.lastOrderDate > 0 ? { lastOrderDate: updatedSnapshot.targetEntry.lastOrderDate } : {})
+        }).catch(() => {});
+      }
+    }
+
+    return { success: true, updated: Boolean(updatedSnapshot) };
+  } catch (err) {
+    console.warn("⚠️ [30D Stats] Non-blocking delta sync warning:", err?.message || err);
+    return { success: false, error: err?.message || String(err) };
+  }
+};
+
+/**
+ * ⚡ Fetch pre-aggregated 30-day active customer stats (Zero-Read Cache & Auto-Heal)
  * - Reads single pre-aggregated document `catalogs/customers_active_30d` (1 Read).
- * - Compares server `version` / `updatedAt` against cached metadata in SessionStorage.
+ * - If missing or stale (> 12h), or when `force === true` (manual refresh), recomputes from 30D paid orders.
  * - Returns `{ hasChanges, customersMap, version }`.
- * - 0 Reads if cached version matches.
  */
 export const fetchActiveCustomerStats = async (force = false) => {
   try {
+    // Manual Refresh -> always recompute fresh 30D stats from orders
+    if (force) {
+      return await recomputeActive30dCatalog();
+    }
+
     // 1. Read cached metadata from SessionStorage
     let localMeta = null;
     let localCustomers = null;
@@ -88,7 +432,7 @@ export const fetchActiveCustomerStats = async (force = false) => {
     }
 
     // 1.5 Fast-path guard: if already checked and missing recently within TTL, skip redundant Firestore read
-    if (!force && activeCatalogMemoryCache?.missing && (Date.now() - (activeCatalogMemoryCache.checkedAt || 0) < STATS_CACHE_TTL_MS)) {
+    if (activeCatalogMemoryCache?.missing && (Date.now() - (activeCatalogMemoryCache.checkedAt || 0) < STATS_CACHE_TTL_MS)) {
       return { hasChanges: false, customersMap: {}, version: 0 };
     }
 
@@ -97,23 +441,25 @@ export const fetchActiveCustomerStats = async (force = false) => {
     const docSnap = await getDoc(activeDocRef);
 
     if (!docSnap || !docSnap.exists || !docSnap.exists()) {
-      activeCatalogMemoryCache = {
-        missing: true,
-        checkedAt: Date.now(),
-        customers: {},
-        version: 0
-      };
-      return { hasChanges: false, customersMap: {}, version: 0 };
+      // Auto-Heal missing document
+      return await recomputeActive30dCatalog();
     }
 
     const serverData = docSnap.data() || {};
+    const serverUpdatedAt = parseTimestamp(serverData.updatedAt) || Number(serverData.version || 0);
+
+    // 🛡️ Auto-Heal Staleness Guard: If server snapshot is older than 12 hours, recompute once for all terminals
+    if (!serverUpdatedAt || (Date.now() - serverUpdatedAt > ACTIVE_30D_STALE_MS)) {
+      return await recomputeActive30dCatalog();
+    }
+
     const serverVersion = Number(serverData.version || 0);
     const customersMap = serverData.customers || serverData.items || {};
 
     const isSameVersion = localMeta && localMeta.version === serverVersion && localMeta.version > 0;
 
     // Fast-path: return cached map without re-processing sessionStorage
-    if (!force && isSameVersion && (activeCatalogMemoryCache || localCustomers)) {
+    if (isSameVersion && (activeCatalogMemoryCache || localCustomers)) {
       if (!activeCatalogMemoryCache) {
         activeCatalogMemoryCache = {
           ...serverData,
@@ -128,35 +474,7 @@ export const fetchActiveCustomerStats = async (force = false) => {
     }
 
     // Version changed or cold fetch -> update In-Memory and SessionStorage
-    activeCatalogMemoryCache = serverData;
-    if (typeof window !== 'undefined') {
-      try {
-        window.sessionStorage.setItem(CUSTOMER_ACTIVE_META_KEY, JSON.stringify({
-          version: serverVersion,
-          updatedAt: parseTimestamp(serverData.updatedAt) || Date.now(),
-          activeCount: serverData.activeCount || Object.keys(customersMap).length
-        }));
-        window.sessionStorage.setItem(CUSTOMER_ACTIVE_30D_KEY, JSON.stringify(customersMap));
-      } catch (storageErr) {
-        console.warn("โ ๏ธ [customerOrderStatsService] SessionStorage write warning:", storageErr.message);
-      }
-    }
-
-    // Populate pageStatsMemoryCache for quick individual key lookups
-    Object.entries(customersMap).forEach(([key, stats]) => {
-      const statsObj = {
-        lastOrderDate: Number(stats.lastOrderDate || 0),
-        sales30Days: Number(stats.sales30Days || 0),
-        orderCount30Days: Number(stats.orderCount30Days || 0)
-      };
-      pageStatsMemoryCache.set(key, { timestamp: Date.now(), data: statsObj });
-      if (stats.uid) pageStatsMemoryCache.set(stats.uid, { timestamp: Date.now(), data: statsObj });
-      if (stats.accountId) pageStatsMemoryCache.set(String(stats.accountId).toUpperCase(), { timestamp: Date.now(), data: statsObj });
-      if (stats.phone) {
-        const norm = normalizePhone(stats.phone);
-        if (norm) pageStatsMemoryCache.set(norm, { timestamp: Date.now(), data: statsObj });
-      }
-    });
+    hydrateLocalActive30dCache(serverData, customersMap, serverVersion);
 
     return {
       hasChanges: true,
@@ -174,7 +492,7 @@ export const fetchActiveCustomerStats = async (force = false) => {
 };
 
 /**
- * ๐ฏ Instant zero-read lookup against cached `customers_active_30d` map for current page.
+ * 🎯 Instant zero-read lookup against cached `customers_active_30d` map for current page.
  * Strictly 0 queries to `orders` collection.
  */
 export const fetchOrderStatsForPage = async (pageCustomers) => {
@@ -243,9 +561,9 @@ export const fetchOrderStatsForPage = async (pageCustomers) => {
     }
 
     const fallbackLastOrder = parseTimestamp(
-      cust.lastOrderDate || 
-      cust.stats?.lastOrderDate || 
-      cust.stats?.lastPurchaseDate || 
+      cust.lastOrderDate ||
+      cust.stats?.lastOrderDate ||
+      cust.stats?.lastPurchaseDate ||
       cust.lastPurchaseDate || 0
     );
 

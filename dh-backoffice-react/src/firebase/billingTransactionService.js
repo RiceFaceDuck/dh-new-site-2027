@@ -12,6 +12,7 @@ import { resolveEffectiveBuffer, calculateNetTotal } from 'dh-shared';
 import { calculateDetailedVat } from 'dh-shared/src/taxEngine';
 import { syncRecentOrdersCatalog } from './orderSyncService';
 import { patchCachedCustomerLocally } from '../pages/Customers/services/customerCacheService';
+import { applyOrderDeltaToActive30d } from '../pages/Customers/services/customerOrderStatsService';
 import { resolveBillingStockSyncEnabled } from './billing/statusStockHandler';
 
 const COLLECTION_NAME = getCollectionPath('orders');
@@ -338,6 +339,7 @@ export const billingTransactionService = {
       let successfulUpdates = [];
       let logsToPost = [];
       let updatedCreditPoints = null;
+      let active30dDelta = null;
       const statusLower = (orderData.orderStatus || orderData.status || '').toLowerCase();
       const customerUid = orderData.customerInfo?.uid || orderData.customer?.uid || orderData.customer?.id || null;
       // ⚡ Preload Role Tier Config into memory cache (0 reads if already cached)
@@ -606,21 +608,25 @@ export const billingTransactionService = {
           const yyyyMMdd = `${yyyyMM}-${String(statsDate.getDate()).padStart(2, '0')}`;
           const prevTotal = Number(oldDraftData?.netTotal ?? oldDraftData?.finalTotal ?? 0);
 
+          active30dDelta = null;
           if (isPaidOrApproved) {
             if (!wasAlreadyPaid) {
               transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMM), { totalSales: increment(finalSecureNetTotal), orderCount: increment(1), updatedAt: serverTimestamp() }, { merge: true });
               transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMMdd), { date: yyyyMMdd, totalSales: increment(finalSecureNetTotal), orderCount: increment(1), updatedAt: serverTimestamp() }, { merge: true });
+              active30dDelta = { salesDelta: finalSecureNetTotal, countDelta: 1, orderTimestamp: statsDate.getTime() };
             } else {
               const salesDelta = Math.round((finalSecureNetTotal - prevTotal) * 100) / 100;
               if (salesDelta !== 0) {
                 transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMM), { totalSales: increment(salesDelta), updatedAt: serverTimestamp() }, { merge: true });
                 transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMMdd), { date: yyyyMMdd, totalSales: increment(salesDelta), updatedAt: serverTimestamp() }, { merge: true });
+                active30dDelta = { salesDelta, countDelta: 0, orderTimestamp: statsDate.getTime() };
               }
             }
           } else if (wasAlreadyPaid && prevTotal > 0) {
             // Reverted a Paid order back to Draft/Pending/OnAccount: deduct previous total from original date's sales_stats
             transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMM), { totalSales: increment(-prevTotal), orderCount: increment(-1), updatedAt: serverTimestamp() }, { merge: true });
             transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMMdd), { date: yyyyMMdd, totalSales: increment(-prevTotal), orderCount: increment(-1), updatedAt: serverTimestamp() }, { merge: true });
+            active30dDelta = { salesDelta: -prevTotal, countDelta: -1, orderTimestamp: statsDate.getTime() };
           }
 
           if (customerUid && customerUid !== 'WALK-IN' && userSnap?.exists()) {
@@ -725,6 +731,18 @@ export const billingTransactionService = {
           ...(updatedCreditPoints !== null ? { creditPoints: updatedCreditPoints, points: updatedCreditPoints } : {})
         };
         patchCachedCustomerLocally(customerPayload).catch(() => {});
+      }
+
+      // ⚡ Real-Time 30D PAID OUT Delta Sync (1 Read + 1 Write to catalogs/customers_active_30d)
+      if (active30dDelta && (active30dDelta.salesDelta !== 0 || active30dDelta.countDelta !== 0)) {
+        applyOrderDeltaToActive30d({
+          customerUid,
+          accountId: orderData.customer?.accountId || orderData.customerInfo?.accountId || null,
+          phone: orderData.customer?.phone || orderData.customerInfo?.phone || orderData.walkInPhone || null,
+          salesDelta: active30dDelta.salesDelta,
+          countDelta: active30dDelta.countDelta,
+          orderTimestamp: active30dDelta.orderTimestamp
+        }).catch(() => {});
       }
 
       // 🧹 Best-effort cleanup of old temp draft (firestore.rules allows deleting superseded / DH-TEMP-* directly — saves 1 extra write)

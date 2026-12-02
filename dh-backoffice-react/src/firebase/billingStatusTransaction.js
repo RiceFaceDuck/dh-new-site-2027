@@ -11,6 +11,7 @@ import { withToastError } from '../utils/safeAsync';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 import { syncRecentOrdersCatalog } from './orderSyncService';
 import { patchCachedCustomerLocally } from '../pages/Customers/services/customerCacheService';
+import { applyOrderDeltaToActive30d } from '../pages/Customers/services/customerOrderStatsService';
 
 const COLLECTION_NAME = getCollectionPath('orders');
 
@@ -386,16 +387,31 @@ export const billingStatusTransaction = {
              transaction.update(docRef, updates);
           }
           
+          const resolvedOrderTotal = Number(orderData.netTotal ?? orderData.totals?.netTotal ?? orderData.summary?.finalTotal ?? orderData.finalTotal ?? orderData.finalPayable ?? 0);
+          let sales30Delta = 0;
+          let count30Delta = 0;
+          if ((isConfirmingPayment || isSettlingOnAccount) && !wasAlreadyPaid && resolvedOrderTotal > 0) {
+              sales30Delta = resolvedOrderTotal;
+              count30Delta = 1;
+          } else if (isCancelling && wasAlreadyPaid && resolvedOrderTotal > 0) {
+              sales30Delta = -resolvedOrderTotal;
+              count30Delta = -1;
+          }
+
           // Return necessary data for outside-transaction side-effects
           return {
               finalOrderId: finalResultOrderId,
               manualRefundAmount: isCancelling ? (totalSaleAmount - walletUsed) : 0,
               customerUid: customerUid || 'Unknown',
+              customerAccountId: orderData.customer?.accountId || orderData.customerInfo?.accountId || null,
               customerName: orderData.customer?.name || orderData.customer?.displayName || orderData.customer?.accountName || 'ลูกค้า',
               customerPhone: orderData.customer?.phone || orderData.customerInfo?.phone || '',
               walletUsed,
               normalizedCurrentStatus,
-              updatedCreditPoints
+              updatedCreditPoints,
+              orderCreatedAt: orderData.createdAt || null,
+              sales30Delta,
+              count30Delta
           };
       }, { maxAttempts: 15 });
 
@@ -418,6 +434,18 @@ export const billingStatusTransaction = {
           id: result.customerUid,
           creditPoints: result.updatedCreditPoints,
           points: result.updatedCreditPoints
+        }).catch(() => {});
+      }
+
+      // ⚡ Real-Time 30D PAID OUT Delta Sync (1 Read + 1 Write to catalogs/customers_active_30d)
+      if (result && (result.sales30Delta !== 0 || result.count30Delta !== 0)) {
+        applyOrderDeltaToActive30d({
+          customerUid: result.customerUid,
+          accountId: result.customerAccountId,
+          phone: result.customerPhone,
+          salesDelta: result.sales30Delta,
+          countDelta: result.count30Delta,
+          orderTimestamp: result.orderCreatedAt || Date.now()
         }).catch(() => {});
       }
 
