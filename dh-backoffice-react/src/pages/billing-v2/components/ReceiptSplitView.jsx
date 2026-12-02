@@ -129,7 +129,7 @@ export default function ReceiptSplitView({
       if (ro) ro.disconnect();
       window.removeEventListener('resize', computeFullscreenLayout);
     };
-  }, [isFullscreen, orderId, a5Format]);
+  }, [isFullscreen, orderId, a5Format, renderableSlipUrl]);
 
   // R10: Auto-Fit true A5 (559x794) inside visible Split View pane without clipping
   useEffect(() => {
@@ -317,7 +317,7 @@ export default function ReceiptSplitView({
       </aside>
 
       {/* Right Detail Pane */}
-      <section className="flex-1 flex flex-col min-w-0 min-h-0 bg-slate-100/80">
+      <section className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#dde3ec]">
         {/* Header Bar */}
         <div className="flex items-center justify-between gap-3 px-5 py-3 bg-white border-b border-slate-200 shrink-0">
           <div className="flex items-center gap-3 flex-wrap min-w-0">
@@ -574,7 +574,7 @@ export default function ReceiptSplitView({
                   <X size={18} />
                 </button>
               </div>
-              <div className="p-4 bg-slate-100 overflow-auto flex items-center justify-center">
+              <div className="p-4 bg-[#dde3ec] overflow-auto flex items-center justify-center">
                 <img
                   src={renderableSlipUrl}
                   alt={`สลิปการโอน ${orderId}`}
@@ -599,7 +599,9 @@ export default function ReceiptSplitView({
             {/* Fullscreen Top Bar */}
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[48vw] min-w-[340px] flex items-center justify-between gap-3 bg-white px-4 py-2.5 rounded-t-xl border-b border-slate-200 shadow-sm cursor-default shrink-0"
+              className={`w-full ${
+                renderableSlipUrl ? 'max-w-[84vw] xl:max-w-[1220px]' : 'max-w-[48vw]'
+              } min-w-[340px] flex items-center justify-between gap-3 bg-white px-4 py-2.5 rounded-t-xl border-b border-slate-200 shadow-sm cursor-default shrink-0`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="font-semibold text-[14px] text-slate-900 truncate">
@@ -639,36 +641,76 @@ export default function ReceiptSplitView({
               </div>
             </div>
 
-            {/* Fullscreen Scrollable A5 Sheet (Fit-to-Width 48vw, Preserves A5 Aspect Ratio) */}
+            {/* Fullscreen Body: Enlarged A5 Sheet + Enlarged Side-by-Side Transfer Slip */}
             <div
-              ref={fullscreenScrollRef}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[48vw] min-w-[340px] flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-slate-200/95 rounded-b-xl p-5 flex justify-center items-start cursor-default"
+              className={`w-full ${
+                renderableSlipUrl ? 'max-w-[84vw] xl:max-w-[1220px]' : 'max-w-[48vw]'
+              } min-w-[340px] flex-1 min-h-0 flex flex-col md:flex-row bg-[#dde3ec] rounded-b-xl overflow-hidden cursor-default`}
             >
+              {/* Left Pane: Fullscreen Scrollable A5 Sheet */}
               <div
-                style={{
-                  width: `${Math.round(A5_BASE_W * fullscreenScale)}px`,
-                  height: `${Math.round(fullscreenContentH * fullscreenScale)}px`,
-                  position: 'relative',
-                  flexShrink: 0
-                }}
+                ref={fullscreenScrollRef}
+                className="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden p-5 flex justify-center items-start"
               >
                 <div
-                  ref={fullscreenPaperRef}
                   style={{
-                    width: `${A5_BASE_W}px`,
-                    transform: `scale(${fullscreenScale})`,
-                    transformOrigin: 'top left'
+                    width: `${Math.round(A5_BASE_W * fullscreenScale)}px`,
+                    height: `${Math.round(fullscreenContentH * fullscreenScale)}px`,
+                    position: 'relative',
+                    flexShrink: 0
                   }}
                 >
-                  <ReceiptA5Sheets
-                    orderData={selectedOrder}
-                    format={a5Format}
-                    convertToThaiBahtText={convertToThaiBahtText}
-                    containerId="bv2-fullscreen-printable-receipt"
-                  />
+                  <div
+                    ref={fullscreenPaperRef}
+                    style={{
+                      width: `${A5_BASE_W}px`,
+                      transform: `scale(${fullscreenScale})`,
+                      transformOrigin: 'top left'
+                    }}
+                  >
+                    <ReceiptA5Sheets
+                      orderData={selectedOrder}
+                      format={a5Format}
+                      convertToThaiBahtText={convertToThaiBahtText}
+                      containerId="bv2-fullscreen-printable-receipt"
+                    />
+                  </div>
                 </div>
               </div>
+
+              {/* Right Pane: Enlarged Transfer Slip (Accounting Comparison) */}
+              {renderableSlipUrl && (
+                <aside className="w-full md:w-[340px] lg:w-[400px] shrink-0 border-t md:border-t-0 md:border-l border-slate-300/90 bg-[#d5dce7]/80 flex flex-col min-h-0">
+                  <div className="flex items-center justify-between px-4 py-2.5 bg-white/90 border-b border-slate-200 shrink-0">
+                    <span className="text-[13px] font-semibold text-slate-800">สลิปการโอน</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsSlipFullscreen(true)}
+                      title="ซูมสลิปเต็มจอ"
+                      className="inline-flex items-center gap-1 text-[12px] text-slate-500 hover:text-blue-600 transition-colors cursor-pointer"
+                    >
+                      <ZoomIn size={14} /> ซูมเต็มจอ
+                    </button>
+                  </div>
+                  <div className="flex-1 min-h-0 overflow-y-auto p-4 flex items-start justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setIsSlipFullscreen(true)}
+                      title="คลิกเพื่อซูมสลิปเต็มจอ"
+                      className="block w-full bg-white p-2 rounded-lg border border-slate-200 shadow-xs hover:border-blue-300 transition-colors cursor-zoom-in"
+                    >
+                      <img
+                        src={renderableSlipUrl}
+                        alt={`สลิปการโอน ${orderId}`}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => handleImageError(e, rawSlipUrl)}
+                        className="w-full max-h-[calc(100vh-165px)] object-contain rounded-[4px] mx-auto"
+                      />
+                    </button>
+                  </div>
+                </aside>
+              )}
             </div>
           </div>,
           document.body
