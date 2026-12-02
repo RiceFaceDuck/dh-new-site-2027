@@ -517,12 +517,12 @@ namespace DHNotebook.DeployCenter
                     {
                         string targetsStr = string.Join(",", fnTargets.ToArray());
                         deployItems[3].ChangeDetails = string.Format("พบโค้ดใหม่ (เป้าหมาย: {0})", targetsStr);
-                        deployItems[3].DeployCommand = string.Format("firebase deploy --only functions:{0} --non-interactive", targetsStr);
+                        deployItems[3].DeployCommand = string.Format("firebase deploy --only functions:{0} --non-interactive --force", targetsStr);
                     }
                     else
                     {
                         deployItems[3].ChangeDetails = "พบการแก้ไขใน functions/ (ยังไม่ได้ Deploy)";
-                        deployItems[3].DeployCommand = "firebase deploy --only functions --non-interactive";
+                        deployItems[3].DeployCommand = "firebase deploy --only functions --non-interactive --force";
                     }
                 }
 
@@ -786,7 +786,7 @@ namespace DHNotebook.DeployCenter
                 {
                     string cmd = !string.IsNullOrEmpty(selectedItem.DeployCommand) 
                         ? selectedItem.DeployCommand 
-                        : "firebase deploy --only functions --non-interactive";
+                        : "firebase deploy --only functions --non-interactive --force";
                     int code = ExecuteProcessWithLog("cmd.exe", "/c " + cmd, rootPath);
                     if (code == 0)
                     {
