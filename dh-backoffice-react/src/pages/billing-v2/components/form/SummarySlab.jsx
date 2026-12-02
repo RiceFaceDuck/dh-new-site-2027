@@ -27,14 +27,14 @@ export default function SummarySlab({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-6 items-start">
-      {/* Left: Bill Note (Up to 3 lines via Enter) */}
-      <div>
-        <div className="flex items-center justify-between mb-1.5">
-          <label className="block text-[13px] font-medium text-slate-700">บันทึกย่อ</label>
+    <div className="grid grid-cols-1 lg:grid-cols-[1fr_445px] gap-4 items-start">
+      {/* Left: Bill Note Card (Level 1 Sheet) */}
+      <div className="bv2-sheet p-4">
+        <div className="flex items-center justify-between mb-2">
+          <label className="block text-[13px] font-semibold text-slate-800">บันทึกย่อท้ายบิล</label>
           <span
             className={`text-[11.5px] font-medium tabular-nums ${
-              activeNoteCount >= MAX_BILL_NOTES ? 'text-amber-600' : 'text-slate-400'
+              activeNoteCount >= MAX_BILL_NOTES ? 'text-amber-600' : 'text-slate-500'
             }`}
           >
             {activeNoteCount}/{MAX_BILL_NOTES} โน้ต
@@ -48,13 +48,14 @@ export default function SummarySlab({
           onKeyDown={handleBillNoteKeyDown}
           onChange={handleBillNoteChange}
         />
-        <div className="text-[12px] text-slate-400 mt-1">
+        <div className="text-[12px] text-slate-500 mt-1.5">
           กด Enter เพื่อขึ้นโน้ตใหม่ได้สูงสุด 3 บรรทัด (แสดงในใบเสร็จการขาย A5)
         </div>
       </div>
 
-      {/* Right: Soft Summary Slab (#F8FAFC) */}
+      {/* Right: Elevated Financial Summary Slab (Level 2 Shadow + Dark Grand Total Bar) */}
       <div className="bv2-summary-slab">
+        <div className="p-4 sm:px-5 flex flex-col gap-2.5">
         {/* Subtotal */}
         <div className="flex items-start justify-between gap-3 text-[13.5px]">
           <div>
@@ -362,17 +363,19 @@ export default function SummarySlab({
           </div>
         )}
 
-        {/* Grand Net Payable */}
-        <div className="flex items-center justify-between pt-3 border-t border-slate-300">
+        </div>
+
+        {/* High-Contrast Grand Net Payable Anchor Bar */}
+        <div className="bv2-grand-total-bar">
           <div>
-            <div className="text-[15px] font-semibold text-slate-900">ผลรวมสุทธิ (฿)</div>
+            <div className="text-[14px] font-semibold text-slate-200">ผลรวมสุทธิที่ต้องชำระ (฿)</div>
             {calc.earnedPoints > 0 && (
-              <div className="inline-flex items-center gap-1 text-[11.5px] text-amber-600 font-medium mt-0.5 bv2-num">
+              <div className="inline-flex items-center gap-1 text-[11.5px] text-emerald-400 font-medium mt-0.5 bv2-num">
                 <Sparkles size={11} /> ได้รับแต้มสะสม +{calc.earnedPoints.toLocaleString()} แต้ม
               </div>
             )}
           </div>
-          <span className="text-[20px] font-bold text-slate-900 bv2-num">
+          <span className="text-[22px] font-bold text-white bv2-num tracking-tight">
             {formatMoney(calc.remainingToPay)}
           </span>
         </div>

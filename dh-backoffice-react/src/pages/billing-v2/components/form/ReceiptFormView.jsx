@@ -44,37 +44,53 @@ export default function ReceiptFormView({
   }, [handleRequestClose]);
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 bg-white">
-      {/* Sticky Topbar */}
-      <div className="flex items-center justify-between gap-4 px-7 py-3.5 border-b border-slate-200 bg-white shrink-0">
-        <div className="flex items-center gap-2.5">
-          <ReceiptText size={20} className="text-slate-700" strokeWidth={1.75} />
-          <h1 className="text-[19px] font-semibold text-slate-900">
+    <div className="flex flex-col flex-1 min-h-0 bg-[var(--bv2-canvas)]">
+      {/* Sticky Navy Topbar (DH Backoffice Standard) */}
+      <div className="bv2-page-topbar flex items-center justify-between gap-4 px-7 py-3 shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+            <ReceiptText size={18} className="text-white" strokeWidth={1.85} />
+          </div>
+          <h1 className="text-[17.5px] font-semibold text-white tracking-tight">
             {draft.isEditing ? `แก้ไขใบเสร็จการขาย (${draft.orderId})` : 'ใบเสร็จการขายใหม่'}
           </h1>
+          <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/15 text-blue-100 border border-white/20">
+            {draft.isEditing ? 'โหมดแก้ไขเอกสาร' : 'โหมดเปิดบิล · ฉบับร่างใหม่'}
+          </span>
         </div>
         <button
           type="button"
-          className="bv2-btn bv2-btn-ghost-muted bv2-btn-sm"
+          className="bv2-topbar-btn"
           onClick={form.handleRequestClose}
         >
           <X size={15} /> ปิด
         </button>
       </div>
 
-      {/* Linear Document Scroll Area */}
-      <div className="flex-1 overflow-y-auto min-h-0 px-7 py-6 space-y-6">
-        <FormHeaderSection
-          draft={draft}
-          customers={customers}
-          customerInputRef={form.customerInputRef}
-          onSelectCustomer={form.selectCustomer}
-          onOpenQuickAddCustomer={() => setShowQuickAdd(true)}
-          onUpdateDraft={form.updateDraft}
-          onShippingChange={form.handleShippingChange}
-        />
-
-        <hr className="border-slate-200" />
+      {/* Linear Document Scroll Area on Cool Slate Desk */}
+      <div className="flex-1 overflow-y-auto min-h-0 px-6 py-4 space-y-4">
+        <section className="bv2-sheet z-[30]">
+          <div className="bv2-sheet-head">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-800">
+              <span className="bv2-step-dot">1</span>
+              <span>ข้อมูลลูกค้าและเอกสาร</span>
+            </div>
+            <span className="text-[11.5px] text-slate-500">
+              กด F2 เพื่อค้นหาลูกค้าจากแคชทันที
+            </span>
+          </div>
+          <div className="p-4 sm:px-5">
+            <FormHeaderSection
+              draft={draft}
+              customers={customers}
+              customerInputRef={form.customerInputRef}
+              onSelectCustomer={form.selectCustomer}
+              onOpenQuickAddCustomer={() => setShowQuickAdd(true)}
+              onUpdateDraft={form.updateDraft}
+              onShippingChange={form.handleShippingChange}
+            />
+          </div>
+        </section>
 
         <LineItemsTable
           draft={draft}
@@ -102,8 +118,6 @@ export default function ReceiptFormView({
           onOpenPromoModal={() => setShowPromoModal(true)}
         />
 
-        <hr className="border-slate-200" />
-
         <PaymentAndSlipSection
           draft={draft}
           calc={calc}
@@ -118,7 +132,7 @@ export default function ReceiptFormView({
           onToggleAutoSlipOcr={form.toggleAutoSlipOcr}
         />
 
-        <div className="h-6" />
+        <div className="h-4" />
       </div>
 
       {/* Zoho Signature Sticky Footer Bar (R18 4-Tier Button System) */}
@@ -152,13 +166,13 @@ export default function ReceiptFormView({
           </button>
         </div>
 
-        <div className="flex items-center gap-3 text-[12.5px] text-slate-500">
+        <div className="flex items-center gap-3 text-[12.5px] text-slate-600">
           <span>
-            เทมเพลต PDF: <strong className="text-slate-700">&apos;ใบเสร็จ A5 มาตรฐาน DH&apos;</strong>
+            เทมเพลต PDF: <strong className="text-slate-900">&apos;ใบเสร็จ A5 มาตรฐาน DH&apos;</strong>
           </span>
           <button
             type="button"
-            className="bv2-btn bv2-btn-ghost bv2-btn-sm"
+            className="bv2-btn bv2-btn-soft-blue bv2-btn-sm"
             onClick={() => setShowA5Preview(true)}
           >
             <Eye size={14} /> ดูตัวอย่าง A5

@@ -127,28 +127,37 @@ export default function LineItemsTable({
   }, [openRowDropdown, updateDropdownPosition]);
 
   return (
-    <div className="space-y-3">
-      {/* Tax Mode + Quick Barcode Bar */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <select
-          className={`bv2-select font-semibold transition-colors ${
-            draft.vatType === 'excluded'
-              ? '!bg-blue-50 !border-blue-400 !text-blue-700'
-              : draft.vatType === 'included'
-                ? '!bg-violet-50 !border-violet-400 !text-violet-700'
-                : 'text-slate-700'
-          }`}
-          style={{ width: '275px' }}
-          value={draft.vatType}
-          onChange={(e) => onUpdateDraft({ vatType: e.target.value })}
-          aria-label="รูปแบบภาษี"
-        >
-          <option value="exempt">ไม่คิดภาษี (ไม่มี VAT)</option>
-          <option value="excluded">แบบคิด บวกเพิ่ม Vat +7%</option>
-          <option value="included">แบบรวม (Vat%) ในสินค้าแล้ว</option>
-        </select>
+    <section className="bv2-sheet">
+      {/* Sheet Header: Title + Tax Mode + Quick Barcode Bar */}
+      <div className="bv2-sheet-head">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-800">
+            <span className="bv2-step-dot">2</span>
+            <span>ตารางของรายการ</span>
+          </div>
+          <select
+            className={`bv2-select font-semibold transition-colors ${
+              draft.vatType === 'excluded'
+                ? '!bg-blue-50 !border-blue-500 !text-blue-700'
+                : draft.vatType === 'included'
+                  ? '!bg-violet-50 !border-violet-500 !text-violet-700'
+                  : 'text-slate-800'
+            }`}
+            style={{ width: '265px', height: '33px' }}
+            value={draft.vatType}
+            onChange={(e) => onUpdateDraft({ vatType: e.target.value })}
+            aria-label="รูปแบบภาษี"
+          >
+            <option value="exempt">ไม่คิดภาษี (ไม่มี VAT)</option>
+            <option value="excluded">แบบคิด บวกเพิ่ม Vat +7%</option>
+            <option value="included">แบบรวม (Vat%) ในสินค้าแล้ว</option>
+          </select>
+        </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span className="hidden xl:inline text-[11.5px] text-slate-500">
+            0 Read Cache · กด F3
+          </span>
           {showBarcodeBox && (
             <form
               onSubmit={(e) => {
@@ -170,7 +179,7 @@ export default function LineItemsTable({
           )}
           <button
             type="button"
-            className="bv2-btn bv2-btn-ghost bv2-btn-sm"
+            className="bv2-btn bv2-btn-soft-blue bv2-btn-sm"
             onClick={() => setShowBarcodeBox((v) => !v)}
           >
             <Barcode size={15} /> สแกนบาร์โค้ด / ยิง SKU ด่วน
@@ -178,46 +187,43 @@ export default function LineItemsTable({
         </div>
       </div>
 
-      {/* Bordered Line Items Table */}
-      <div className="border border-slate-200 rounded-md overflow-hidden bg-white">
-        <div className="flex items-center justify-between px-3.5 py-2 bg-slate-50 border-b border-slate-200">
-          <span className="text-[13px] font-semibold text-slate-800">ตารางของรายการ</span>
-          <span className="text-[12px] text-slate-400">
-            พิมพ์ SKU หรือชื่ออะไหล่เพื่อเลือกจากคลัง DH (0 Read Cache · กด F3)
-          </span>
-        </div>
+      {/* Deep Slate Header Line Items Table */}
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr className="bg-[var(--bv2-table-head)] text-slate-50 text-[12px]">
+              <th className="py-2.5 px-3 text-left font-semibold">รายละเอียดรายการ</th>
+              <th className="py-2.5 px-2 text-center font-semibold w-[86px]">คงเหลือ</th>
+              <th className="py-2.5 px-2 text-right font-semibold w-[84px]">ปริมาณ</th>
+              <th className="py-2.5 px-2 text-right font-semibold w-[112px]">อัตรา (฿)</th>
+              <th className="py-2.5 px-2 text-right font-semibold w-[98px]">ส่วนลด/ชิ้น</th>
+              {draft.vatType !== 'exempt' && (
+                <th className="py-2.5 px-2 text-center font-semibold w-[112px]">ภาษี</th>
+              )}
+              <th className="py-2.5 px-3 text-right font-semibold w-[116px]">จำนวนเงิน</th>
+              <th className="py-2.5 px-2 w-[38px]" />
+            </tr>
+          </thead>
+          <tbody>
+            {(draft.items || []).map((row, idx) => {
+              const lineTotal = row.isFreebie
+                ? 0
+                : Math.max(
+                    0,
+                    (Number(row.qty) || 0) * (Number(row.price) || 0) -
+                      (Number(row.discount) || 0) * (Number(row.qty) || 0)
+                  );
+              const activeColorObj =
+                NOTE_COLORS.find((c) => c.key === row.noteColor) || NOTE_COLORS[0];
+              const hasSavedNote = Boolean(row.note && row.note.trim());
 
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-[13px]">
-            <thead>
-              <tr className="bg-slate-50/70 border-b border-slate-200 text-slate-600 text-[12px]">
-                <th className="py-2.5 px-3 text-left font-semibold">รายละเอียดรายการ</th>
-                <th className="py-2.5 px-2 text-center font-semibold w-[86px]">คงเหลือ</th>
-                <th className="py-2.5 px-2 text-right font-semibold w-[84px]">ปริมาณ</th>
-                <th className="py-2.5 px-2 text-right font-semibold w-[112px]">อัตรา (฿)</th>
-                <th className="py-2.5 px-2 text-right font-semibold w-[98px]">ส่วนลด/ชิ้น</th>
-                {draft.vatType !== 'exempt' && (
-                  <th className="py-2.5 px-2 text-center font-semibold w-[112px]">ภาษี</th>
-                )}
-                <th className="py-2.5 px-3 text-right font-semibold w-[116px]">จำนวนเงิน</th>
-                <th className="py-2.5 px-2 w-[38px]" />
-              </tr>
-            </thead>
-            <tbody>
-              {(draft.items || []).map((row, idx) => {
-                const lineTotal = row.isFreebie
-                  ? 0
-                  : Math.max(
-                      0,
-                      (Number(row.qty) || 0) * (Number(row.price) || 0) -
-                        (Number(row.discount) || 0) * (Number(row.qty) || 0)
-                    );
-                const activeColorObj =
-                  NOTE_COLORS.find((c) => c.key === row.noteColor) || NOTE_COLORS[0];
-                const hasSavedNote = Boolean(row.note && row.note.trim());
-
-                return (
-                  <tr key={row.rowKey || idx} className="border-b border-slate-100 align-top">
+              return (
+                <tr
+                  key={row.rowKey || idx}
+                  className={`border-b border-slate-200 align-top ${
+                    idx % 2 === 0 ? 'bg-[#f8fafc]' : 'bg-[#f1f5f9]'
+                  }`}
+                >
                     <td className="p-2.5">
                       <input
                         ref={(el) => {
@@ -483,9 +489,8 @@ export default function LineItemsTable({
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table>
-        </div>
+          </tbody>
+        </table>
       </div>
 
       <ProductSearchPortal
@@ -504,7 +509,7 @@ export default function LineItemsTable({
       />
 
       {/* Table Footer Actions */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+      <div className="flex items-center justify-between gap-3 flex-wrap px-4 py-2.5 bg-[var(--bv2-subtle)] border-t border-slate-200">
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
@@ -535,12 +540,12 @@ export default function LineItemsTable({
           </button>
         </div>
 
-        <span className="text-[12px] text-slate-400">
+        <span className="text-[12px] text-slate-500">
           {calc.activeAutoFreebies.length > 0
             ? `จัดวางของแถมอัตโนมัติแล้ว ${calc.activeAutoFreebies.length} รายการ`
             : 'ของแถมอัตโนมัติปิดเป็นค่าเริ่มต้น (กดปุ่มของแถมเพื่อเปิดหรือเลือกเอง)'}
         </span>
       </div>
-    </div>
+    </section>
   );
 }

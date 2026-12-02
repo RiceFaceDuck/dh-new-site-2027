@@ -167,8 +167,8 @@ export default function ReceiptSplitView({
     <div className="bv2-split-shell">
       {/* Left Master List */}
       <aside className="bv2-split-master hidden md:flex">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 shrink-0">
-          <strong className="text-[13.5px] font-semibold text-slate-800">
+        <div className="bv2-page-topbar flex items-center justify-between px-4 py-3 shrink-0">
+          <strong className="text-[13.5px] font-semibold text-white">
             ใบเสร็จการขาย ({filteredOrders.length})
           </strong>
           <button type="button" className="bv2-btn bv2-btn-primary bv2-btn-sm" onClick={onNewBill}>
@@ -217,20 +217,22 @@ export default function ReceiptSplitView({
 
       {/* Right Detail Pane */}
       <section className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#dde3ec]">
-        {/* Header Bar */}
-        <div className="flex items-center justify-between gap-3 px-5 py-3 bg-white border-b border-slate-200 shrink-0">
+        {/* Solid Navy Header Bar */}
+        <div className="bv2-page-topbar flex items-center justify-between gap-3 px-5 py-3 shrink-0">
           <div className="flex items-center gap-3 flex-wrap min-w-0">
             <button
               type="button"
-              className="bv2-btn bv2-btn-ghost-muted bv2-btn-sm"
+              className="bv2-topbar-btn"
               onClick={onClose}
             >
               <ArrowLeft size={14} /> ตารางทั้งหมด
             </button>
-            <strong className="text-[17px] font-semibold text-slate-900 bv2-num">{orderId}</strong>
-            <span className={`bv2-status ${statusInfo.className}`}>{statusInfo.label}</span>
+            <strong className="text-[17px] font-semibold text-white bv2-num">{orderId}</strong>
+            <span className="px-2 py-0.5 rounded-full text-[11.5px] font-semibold bg-white/15 text-white border border-white/25">
+              {statusInfo.label}
+            </span>
             {fromWeb && (
-              <span className="inline-flex items-center gap-1 text-[12px] text-sky-600 font-medium">
+              <span className="inline-flex items-center gap-1 text-[12px] text-sky-200 font-medium">
                 <Globe size={13} /> ออเดอร์ออนไลน์
               </span>
             )}
@@ -238,7 +240,7 @@ export default function ReceiptSplitView({
 
           <button
             type="button"
-            className="bv2-btn bv2-btn-ghost-muted bv2-btn-sm"
+            className="bv2-topbar-btn"
             onClick={onClose}
           >
             <X size={15} /> ปิด
@@ -263,7 +265,7 @@ export default function ReceiptSplitView({
         )}
 
         {/* Toolbar */}
-        <div className="flex items-center justify-between gap-2 flex-wrap px-5 py-2.5 bg-white border-b border-slate-200 shrink-0">
+        <div className="flex items-center justify-between gap-2 flex-wrap px-5 py-2.5 bg-[var(--bv2-subtle)] border-b border-slate-300 shadow-xs shrink-0">
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"

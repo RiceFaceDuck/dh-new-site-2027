@@ -22,26 +22,27 @@ export default function PaymentAndSlipSection({
   const cashDiff = Math.round((cashReceivedNum - calc.remainingToPay) * 100) / 100;
 
   return (
-    <div className="space-y-6">
-      {/* Terms + Slip Dropzone */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        <div>
-          <label className="block text-[13px] font-medium text-slate-700 mb-1.5">
-            ข้อกำหนดและเงื่อนไข
-          </label>
-          <textarea
-            className="bv2-textarea"
-            rows={4}
-            value={draft.terms}
-            onChange={(e) => onUpdateDraft({ terms: e.target.value })}
-          />
-        </div>
+    <div className="space-y-4">
+      {/* Sheet 3: Terms + Slip Dropzone */}
+      <section className="bv2-sheet p-4 sm:px-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+          <div>
+            <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+              ข้อกำหนดและเงื่อนไข
+            </label>
+            <textarea
+              className="bv2-textarea"
+              rows={4}
+              value={draft.terms}
+              onChange={(e) => onUpdateDraft({ terms: e.target.value })}
+            />
+          </div>
 
-        <div>
-          <label className="block text-[13px] font-medium text-slate-700 mb-1.5">
-            แนบสลิปโอนเงิน / ไฟล์ประกอบ
-          </label>
-          <div className="p-4 rounded-md border border-dashed border-slate-300 bg-slate-50/70 space-y-3">
+          <div>
+            <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+              แนบสลิปโอนเงิน / ไฟล์ประกอบ
+            </label>
+            <div className="p-4 rounded-md border border-dashed border-slate-400 bg-white space-y-3">
             <div className="flex items-center gap-3 flex-wrap">
               <input
                 ref={fileInputRef}
@@ -139,14 +140,20 @@ export default function PaymentAndSlipSection({
               </div>
             )}
           </div>
+          </div>
         </div>
-      </div>
+      </section>
 
-      <hr className="border-slate-200" />
-
-      {/* Payment Mode & Reference */}
-      <div className="space-y-3.5 max-w-[940px]">
-        <h2 className="text-[15.5px] font-semibold text-slate-900">รายละเอียดการชำระเงิน</h2>
+      {/* Sheet 4: Payment Mode & Reference */}
+      <section className="bv2-sheet">
+        <div className="bv2-sheet-head">
+          <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-800">
+            <span className="bv2-step-dot">3</span>
+            <span>รายละเอียดการชำระเงิน</span>
+          </div>
+          <span className="text-[11.5px] text-slate-500">เลือกบัญชีรับโอน / เลขพัสดุ</span>
+        </div>
+        <div className="p-4 sm:px-5 space-y-3.5 max-w-[940px]">
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
@@ -255,7 +262,8 @@ export default function PaymentAndSlipSection({
               ))}
           </div>
         )}
-      </div>
+        </div>
+      </section>
     </div>
   );
 }

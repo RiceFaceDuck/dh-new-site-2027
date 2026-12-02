@@ -135,7 +135,7 @@ export default function FormHeaderSection({
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            className="bv2-btn bv2-btn-ghost bv2-btn-sm"
+            className="bv2-btn bv2-btn-soft-blue bv2-btn-sm"
             onClick={onOpenQuickAddCustomer}
           >
             <UserPlus size={14} /> + เพิ่มลูกค้าใหม่
@@ -176,13 +176,13 @@ export default function FormHeaderSection({
         </label>
         <input
           type="text"
-          className={`bv2-input bg-slate-50 ${
-            draft.orderId ? 'bv2-num text-slate-800 font-semibold' : 'text-slate-400 italic'
+          className={`bv2-input bv2-input-readonly ${
+            draft.orderId ? 'bv2-num text-slate-800 font-semibold' : 'text-slate-500 italic'
           }`}
           value={draft.orderId || 'จะสร้างเลขที่บิลเมื่อกดบันทึก'}
           readOnly
         />
-        <span className="text-[12px] text-slate-400">
+        <span className="text-[12px] text-slate-500">
           ออกเลขจริง DH-26-XXXX อัตโนมัติเมื่อกดบันทึกร่างหรือรับชำระ
         </span>
       </div>
@@ -195,16 +195,16 @@ export default function FormHeaderSection({
         <div className="relative">
           <input
             type="text"
-            className="bv2-input bg-slate-50 text-slate-600 cursor-not-allowed pr-8"
+            className="bv2-input bv2-input-readonly text-slate-700 font-medium pr-8"
             value={draft.staffNickname || '-'}
             readOnly
           />
           <Lock
             size={13}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-amber-600 pointer-events-none"
           />
         </div>
-        <span className="text-[12px] text-slate-400">
+        <span className="text-[12px] text-slate-500">
           ล็อกอัตโนมัติตามผู้ล็อกอิน / ผู้เปิดบิลเดิม (ไม่สามารถแก้ไขได้)
         </span>
       </div>
@@ -223,7 +223,7 @@ export default function FormHeaderSection({
             </option>
           ))}
         </select>
-        <span className="text-[12px] text-slate-400">
+        <span className="text-[12px] text-slate-500">
           เปลี่ยนช่องทางแล้วปรับค่าส่งเริ่มต้นให้อัตโนมัติ
         </span>
       </div>

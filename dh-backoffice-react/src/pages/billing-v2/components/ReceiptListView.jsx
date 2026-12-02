@@ -110,14 +110,14 @@ export default function ReceiptListView({
   ];
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 bg-white">
-      {/* Top Header */}
-      <div className="flex items-center justify-between gap-4 px-7 py-4 border-b border-slate-200 shrink-0">
+    <div className="flex flex-col flex-1 min-h-0 bg-[var(--bv2-canvas)]">
+      {/* Solid Navy Top Header (DH Backoffice Standard) */}
+      <div className="bv2-page-topbar flex items-center justify-between gap-4 px-7 py-3.5 shrink-0">
         <div className="flex items-baseline gap-3">
-          <h1 className="text-[20px] font-semibold text-slate-900 tracking-tight">
+          <h1 className="text-[19px] font-semibold text-white tracking-tight">
             ใบเสร็จการขาย ทั้งหมด
           </h1>
-          <span className="text-[13px] text-slate-500 bv2-num">
+          <span className="text-[12.5px] text-blue-200 bv2-num">
             ({filteredOrders.length} รายการ)
           </span>
         </div>
@@ -125,7 +125,7 @@ export default function ReceiptListView({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            className="bv2-btn bv2-btn-secondary bv2-btn-sm"
+            className="bv2-topbar-btn"
             onClick={onRefresh}
             disabled={loading}
             title="อัปเดตรายการล่าสุดจากเซิร์ฟเวอร์"
@@ -141,7 +141,7 @@ export default function ReceiptListView({
       </div>
 
       {/* Filter Tabs + Search Bar */}
-      <div className="flex items-center justify-between gap-4 flex-wrap px-7 py-3 border-b border-slate-200 bg-slate-50/70 shrink-0">
+      <div className="flex items-center justify-between gap-4 flex-wrap px-7 py-3 border-b border-slate-300 bg-[var(--bv2-subtle)] shadow-xs shrink-0">
         <div className="flex items-center gap-1.5 flex-wrap" role="tablist">
           {filterTabs.map((tab) => {
             const active = filter === tab.id;
@@ -154,8 +154,8 @@ export default function ReceiptListView({
                 onClick={() => setFilter(tab.id)}
                 className={`px-3 py-1.5 rounded-md text-[13px] font-medium transition-colors cursor-pointer ${
                   active
-                    ? 'bg-blue-50 text-blue-600 border border-blue-200'
-                    : 'text-slate-600 hover:bg-slate-200/60 border border-transparent'
+                    ? 'bg-white text-blue-700 border border-blue-300 shadow-xs font-semibold'
+                    : 'text-slate-700 hover:bg-white/70 border border-transparent'
                 }`}
               >
                 {tab.label}
@@ -218,8 +218,9 @@ export default function ReceiptListView({
         </div>
       </div>
 
-      {/* Full-Width Zoho Ledger Table */}
-      <div className="flex-1 overflow-auto min-h-0">
+      {/* Full-Width Zoho Ledger Table on Elevated Sheet */}
+      <div className="flex-1 overflow-auto min-h-0 p-4 sm:px-6">
+        <div className="bv2-sheet overflow-x-auto">
         <table className="bv2-zoho-table">
           <thead>
             <tr>
@@ -227,14 +228,14 @@ export default function ReceiptListView({
                 <button
                   type="button"
                   onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
-                  className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-blue-600 cursor-pointer select-none"
+                  className="inline-flex items-center gap-1.5 font-semibold text-white hover:text-blue-200 cursor-pointer select-none"
                   title="คลิกเพื่อสลับเรียงลำดับหมายเลขใบเสร็จ (เฉพาะรายการในช่วงที่เลือก)"
                 >
                   <span>หมายเลขใบเสร็จการขาย</span>
                   {sortOrder === 'desc' ? (
-                    <ArrowDown size={13} className="text-blue-600" />
+                    <ArrowDown size={13} className="text-blue-300" />
                   ) : (
-                    <ArrowUp size={13} className="text-blue-600" />
+                    <ArrowUp size={13} className="text-blue-300" />
                   )}
                 </button>
               </th>
@@ -398,6 +399,7 @@ export default function ReceiptListView({
             )}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );
