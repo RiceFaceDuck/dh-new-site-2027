@@ -496,7 +496,7 @@ export default function ReceiptSplitView({
             {/* Fullscreen Top Bar */}
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full flex items-center justify-between gap-3 bg-white px-4 py-2.5 rounded-t-xl border-b border-slate-200 shadow-sm cursor-default shrink-0"
+              className="w-full max-w-[60vw] min-w-[340px] flex items-center justify-between gap-3 bg-white px-4 py-2.5 rounded-t-xl border-b border-slate-200 shadow-sm cursor-default shrink-0"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="font-semibold text-[14px] text-slate-900 truncate">
@@ -536,11 +536,11 @@ export default function ReceiptSplitView({
               </div>
             </div>
 
-            {/* Fullscreen Scrollable A5 Sheet (Fit-to-Width, Preserves A5 Aspect Ratio) */}
+            {/* Fullscreen Scrollable A5 Sheet (Fit-to-Width 60vw, Preserves A5 Aspect Ratio) */}
             <div
               ref={fullscreenScrollRef}
               onClick={(e) => e.stopPropagation()}
-              className="w-full flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-slate-200/95 rounded-b-xl p-5 flex justify-center items-start cursor-default"
+              className="w-full max-w-[60vw] min-w-[340px] flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-slate-200/95 rounded-b-xl p-5 flex justify-center items-start cursor-default"
             >
               <div
                 style={{
