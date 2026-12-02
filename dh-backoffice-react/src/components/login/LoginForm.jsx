@@ -37,10 +37,15 @@ export default function LoginForm({
                 ) : (
                     <>
                         <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" className="w-5 h-5 group-hover:scale-110 transition-transform"  loading="lazy" />
-                        <span className="text-sm tracking-wide">เข้าสู่ระบบด้วยบัญชีองค์กร</span>
+                        <span className="text-sm tracking-wide">เข้าสู่ระบบ / สมัครพนักงานด้วย Google</span>
                     </>
                 )}
             </button>
+            {!loading && (
+                <p className="text-[11px] text-center text-slate-400 dark:text-slate-500 -mt-2">
+                    พนักงานใหม่กดปุ่มนี้ได้เลย ระบบจะพาเข้าหน้ากรอกประวัติขอสิทธิ์อัตโนมัติ
+                </p>
+            )}
             
             {!loading && (
                 <div className="flex items-center justify-center gap-2 py-1">

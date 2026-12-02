@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { signInWithPopup, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, googleProvider, db } from '../../../firebase/config';
 import { userService, SUPER_ADMINS } from '../../../firebase/userService';
+import { VALID_STAFF_ROLES } from '../../../firebase/userStaffService';
 import { todoService } from '../../../firebase/todoService';
 import { gasHistoryService } from '../../../firebase/gasHistoryService';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 
-
+const PENDING_ROLES = ['pending', 'pending_approval', 'pending-staff'];
+const ACTIVE_STAFF_ROLES = VALID_STAFF_ROLES.filter(r => !PENDING_ROLES.includes(r));
 
 export const useAuthFlow = () => {
     const [loading, setLoading] = useState(false);
@@ -18,7 +20,7 @@ export const useAuthFlow = () => {
     const [statusData, setStatusData] = useState({ type: '', title: '', message: '' }); // type: 'pending', 'unauthorized', 'success'
 
     // ==========================================
-    // 🔐 1. โหมดเข้าสู่ระบบ (LOGIN)
+    // 🔐 1. โหมดเข้าสู่ระบบ (UNIFIED GOOGLE SIGN-IN)
     // ==========================================
     const handleGoogleLogin = async () => {
         setError('');
@@ -29,10 +31,12 @@ export const useAuthFlow = () => {
         try {
             const result = await signInWithPopup(auth, googleProvider);
             const user = result.user;
-            setAttemptedEmail(user.email); 
+            setAttemptedEmail(user.email);
 
-            setStatusText('กำลังตรวจสอบข้อมูลในระบบ...');
-            const profile = await userService.syncUserProfile(user);
+            setStatusText('กำลังตรวจสอบสิทธิ์ในระบบ...');
+            // 🛡️ Unified Sign-In: อ่านโปรไฟล์จริงก่อน ห้ามแอบสร้าง role: 'user' (ลูกค้า) ที่ประตูหลังบ้าน
+            const profile = await userService.getUserProfile(user.uid);
+            const roleLower = String(profile?.role || '').toLowerCase().trim();
 
             // 🛡️ 1. ตรวจสอบกลุ่มเจ้าของร้าน / ผู้ดูแลสูงสุดก่อนเสมอ (ป้องกัน Owner ติดสถานะ Pending)
             const userEmail = (user.email || '').toLowerCase().trim();
@@ -41,13 +45,16 @@ export const useAuthFlow = () => {
             if (isOwner) {
                 setStatusText('กำลังเปิดสิทธิ์ระดับผู้ดูแลสูงสุด (Owner)...');
                 try {
+                    if (!profile) {
+                        await userService.syncUserProfile(user);
+                    }
                     await userService.updateUserRole(user.uid, 'owner');
                     const userRef = doc(db, getCollectionPath('users'), user.uid);
-                    await updateDoc(userRef, { isStaff: true, isActive: true, role: 'owner', roles: ['Owner'] });
+                    await updateDoc(userRef, { isStaff: true, isActive: true, isApproved: true, role: 'owner', roles: ['Owner'] });
                 } catch (e) { console.error("Force owner role failed", e); }
-            } else if (profile?.role === 'pending_approval' || profile?.role === 'pending') {
-                // 🛑 ตรวจสอบว่าพนักงานรายนี้รออนุมัติอยู่หรือไม่?
-                await signOut(auth); // เตะออกเพื่อความปลอดภัย
+            } else if (PENDING_ROLES.includes(roleLower) || profile?.status === 'pending') {
+                // 🛑 พนักงานรายนี้ส่งคำขอไว้แล้ว อยู่ระหว่างรออนุมัติ
+                await signOut(auth);
                 setStatusData({
                     type: 'pending',
                     title: 'ผู้มีอำนาจกำลังตัดสินใจ',
@@ -56,17 +63,26 @@ export const useAuthFlow = () => {
                 setViewMode('status');
                 setLoading(false);
                 return;
-            } else if (!profile?.isStaff && !['admin', 'manager', 'staff', 'packer'].includes(profile?.role)) {
-                // กรณีมีบัญชีแต่ไม่มีสิทธิ์เป็นพนักงาน
+            } else if (profile && (profile.isActive === false || profile.status === 'suspended')) {
+                // 🚫 บัญชีถูกระงับการใช้งาน
                 await signOut(auth);
                 setStatusData({
                     type: 'unauthorized',
-                    title: 'คุณไม่มีสิทธิ์',
-                    message: 'คุณไม่ใช้เจ้าหน้าที่พนักงานของ DH Notebook'
+                    title: 'บัญชีถูกระงับการใช้งาน',
+                    message: 'บัญชีของคุณถูกระงับสิทธิ์การเข้าถึง กรุณาติดต่อผู้จัดการระบบ'
                 });
                 setViewMode('status');
                 setLoading(false);
                 return;
+            } else if (!profile?.isStaff && !ACTIVE_STAFF_ROLES.includes(roleLower)) {
+                // ✨ บัญชีใหม่ หรือยังไม่มีสิทธิ์พนักงาน -> ปล่อยผ่านไปหน้า ProfileSetup อัตโนมัติ (ไม่สร้าง role: 'user' และไม่ signOut)
+                setStatusText('พบบัญชีใหม่ กำลังเปิดหน้าลงทะเบียนพนักงาน...');
+                setLoading(false);
+                return;
+            } else {
+                // อัปเดตเวลาเข้าสู่ระบบล่าสุดแบบ non-blocking สำหรับพนักงานที่มีสิทธิ์แล้ว
+                const userRef = doc(db, getCollectionPath('users'), user.uid);
+                updateDoc(userRef, { 'metadata.lastLogin': serverTimestamp() }).catch(() => {});
             }
 
             setStatusData({
@@ -115,7 +131,8 @@ export const useAuthFlow = () => {
             const user = result.user;
 
             setStatusText('กำลังตรวจสอบข้อมูลในระบบ...');
-            const profile = await userService.syncUserProfile(user);
+            const profile = await userService.getUserProfile(user.uid);
+            const roleLower = String(profile?.role || '').toLowerCase().trim();
 
             // 🛡️ 1. ตรวจสอบกลุ่มเจ้าของร้าน / ผู้ดูแลสูงสุดก่อนเสมอ (ป้องกัน Owner ติดสถานะ Pending)
             const userEmail = (user.email || '').toLowerCase().trim();
@@ -124,11 +141,14 @@ export const useAuthFlow = () => {
             if (isOwner) {
                 setStatusText('กำลังเปิดสิทธิ์ระดับผู้ดูแลสูงสุด (Owner)...');
                 try {
+                    if (!profile) {
+                        await userService.syncUserProfile(user);
+                    }
                     await userService.updateUserRole(user.uid, 'owner');
                     const userRef = doc(db, getCollectionPath('users'), user.uid);
-                    await updateDoc(userRef, { isStaff: true, isActive: true, role: 'owner', roles: ['Owner'] });
+                    await updateDoc(userRef, { isStaff: true, isActive: true, isApproved: true, role: 'owner', roles: ['Owner'] });
                 } catch (e) { console.error("Force owner role failed", e); }
-            } else if (profile?.role === 'pending_approval' || profile?.role === 'pending') {
+            } else if (PENDING_ROLES.includes(roleLower) || profile?.status === 'pending') {
                 await signOut(auth);
                 setStatusData({
                     type: 'pending',
@@ -138,16 +158,19 @@ export const useAuthFlow = () => {
                 setViewMode('status');
                 setLoading(false);
                 return;
-            } else if (!profile?.isStaff && !['admin', 'manager', 'staff', 'packer'].includes(profile?.role)) {
+            } else if (!profile?.isStaff && !ACTIVE_STAFF_ROLES.includes(roleLower)) {
                 await signOut(auth);
                 setStatusData({
                     type: 'unauthorized',
                     title: 'คุณไม่มีสิทธิ์',
-                    message: 'คุณไม่ใช้เจ้าหน้าที่พนักงานของ DH Notebook'
+                    message: 'คุณไม่ใช่เจ้าหน้าที่พนักงานของ DH Notebook'
                 });
                 setViewMode('status');
                 setLoading(false);
                 return;
+            } else {
+                const userRef = doc(db, getCollectionPath('users'), user.uid);
+                updateDoc(userRef, { 'metadata.lastLogin': serverTimestamp() }).catch(() => {});
             }
 
             setStatusData({
@@ -207,8 +230,9 @@ export const useAuthFlow = () => {
 
             // เช็คว่ามีบัญชีแล้วหรือยัง
             const existingProfile = await userService.getUserProfile(user.uid);
-            if (existingProfile && existingProfile.role && existingProfile.role !== 'user') {
-                if (existingProfile.role === 'pending_approval' || existingProfile.role === 'pending') {
+            const existingRole = String(existingProfile?.role || '').toLowerCase().trim();
+            if (existingProfile && existingRole && !['user', 'customer', 'retail'].includes(existingRole)) {
+                if (PENDING_ROLES.includes(existingRole)) {
                     setStatusData({
                         type: 'pending',
                         title: 'ส่งคำขอสำเร็จแล้ว',
@@ -228,7 +252,10 @@ export const useAuthFlow = () => {
             setStatusText('กำลังส่งคำร้องขอเข้าทำงานไปยังผู้จัดการ...');
             
             // 1. ลงทะเบียนเป็นสถานะ Pending
-            await userService.registerPendingStaff(user.uid, user.email, regForm);
+            await userService.registerPendingStaff(user.uid, user.email, {
+                ...regForm,
+                photoURL: user.photoURL || null
+            });
             
             // 2. สร้าง To-do ให้ผู้จัดการอนุมัติ
             await todoService.createStaffApprovalTask({

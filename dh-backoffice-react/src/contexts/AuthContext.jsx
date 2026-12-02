@@ -203,15 +203,15 @@ export const AuthProvider = ({ children }) => {
 
           const currentRoleStr = String(roleStr || roleData?.userType || '').toLowerCase();
           
-          // Check Staff role
-          const isStaffMember = roleData?.isStaff || VALID_STAFF_ROLES.includes(currentRoleStr);
-          
-          const isPending = currentRoleStr === 'pending_approval' || currentRoleStr === 'pending' || roleData?.status === 'pending';
+          const isPending = currentRoleStr === 'pending_approval' || currentRoleStr === 'pending' || currentRoleStr === 'pending-staff' || roleData?.status === 'pending';
+          // Check Approved Staff role (exclude pending states from active staff check)
+          const isStaffMember = Boolean(roleData?.isStaff) || (VALID_STAFF_ROLES.includes(currentRoleStr) && !isPending);
           const isSuspended = roleData?.isActive === false || roleData?.status === 'suspended';
-          const needsSetup = !roleData?.role && !roleData?.firstName; // Slightly modified, depending on legacy data
+          const isUnassignedAccount = !roleData || ['', 'user', 'customer', 'retail'].includes(currentRoleStr);
+          const needsSetup = !isExecutive && !isPending && !isStaffMember && !isSuspended && isUnassignedAccount;
 
-          // Determine Profile Setup
-          if (needsSetup && !isPending && !isStaffMember && !isExecutive) {
+          // Determine Profile Setup (Unified Google Onboarding for new or unassigned accounts)
+          if (needsSetup) {
              setIsCheckingAuth(false);
              setIsProfileSetupRequired(true);
              setIsPendingApproval(false);

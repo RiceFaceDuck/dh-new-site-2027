@@ -108,6 +108,7 @@ export const registerPendingStaff = async (uid, email, staffData) => {
     try {
         const userRef = getUserDocRef(uid);
         const snap = await getDoc(userRef);
+        const existingData = snap.exists() ? snap.data() : null;
 
         const newStaffPayload = {
             uid: uid,
@@ -117,22 +118,27 @@ export const registerPendingStaff = async (uid, email, staffData) => {
             nickname: staffData.nickname || '',
             age: Number(staffData.age) || null,
             displayName: `${staffData.firstName} ${staffData.lastName}`.trim() || email.split('@')[0],
+            photoURL: staffData.photoURL || existingData?.photoURL || null,
             gender: staffData.gender || 'unspecified',
             startDate: staffData.startDate || null,
             requestedRole: staffData.position || 'staff',
-            role: 'pending_approval', 
-            status: 'active', 
-            // 🐛 FIX: Ensure pending staff are hidden from normal active filters if needed, 
+            role: 'pending_approval',
+            // 🐛 FIX: Ensure pending staff are hidden from normal active filters if needed,
             // but we explicitly define isStaff and isActive flags for clarity
-            isActive: false, 
+            isActive: false,
             isStaff: false,
             isApproved: false,
             metadata: {
-                createdAt: snap.exists() ? snap.data().metadata?.createdAt : serverTimestamp(),
+                createdAt: existingData?.metadata?.createdAt || serverTimestamp(),
                 updatedAt: serverTimestamp(),
                 registeredVia: 'staff_onboarding_portal'
             }
         };
+
+        // 🛡️ Firestore Rules Guard: allow update blocks touching 'status' for non-staff users
+        if (!snap.exists()) {
+            newStaffPayload.status = 'active';
+        }
 
         await setDoc(userRef, newStaffPayload, { merge: true });
         console.log(`✅ [UserStaffService] Staff Onboarding Submitted for: ${email}`);
