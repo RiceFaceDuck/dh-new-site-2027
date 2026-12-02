@@ -31,6 +31,8 @@ export const useAuthFlow = () => {
         try {
             const result = await signInWithPopup(auth, googleProvider);
             const user = result.user;
+            // 🔄 อัปเดตเวลาใช้งานทันทีหลัง Login ป้องกัน 12-Hour Inactivity Guard ใน AuthContext เตะออกด้วยค่าเก่า
+            localStorage.setItem('dh_last_activity', Date.now().toString());
             setAttemptedEmail(user.email);
 
             setStatusText('กำลังตรวจสอบสิทธิ์ในระบบ...');
@@ -43,15 +45,27 @@ export const useAuthFlow = () => {
             const isOwner = SUPER_ADMINS.map(e => e.toLowerCase().trim()).includes(userEmail);
 
             if (isOwner) {
-                setStatusText('กำลังเปิดสิทธิ์ระดับผู้ดูแลสูงสุด (Owner)...');
-                try {
-                    if (!profile) {
-                        await userService.syncUserProfile(user);
-                    }
-                    await userService.updateUserRole(user.uid, 'owner');
+                const hasCompleteOwnerProfile =
+                    Boolean(profile) &&
+                    profile.isStaff === true &&
+                    profile.isActive === true &&
+                    profile.isApproved === true &&
+                    roleLower === 'owner';
+
+                if (!hasCompleteOwnerProfile) {
+                    setStatusText('กำลังเปิดสิทธิ์ระดับผู้ดูแลสูงสุด (Owner)...');
+                    try {
+                        if (!profile) {
+                            await userService.syncUserProfile(user);
+                        }
+                        await userService.updateUserRole(user.uid, 'owner');
+                        const userRef = doc(db, getCollectionPath('users'), user.uid);
+                        await updateDoc(userRef, { isStaff: true, isActive: true, isApproved: true, role: 'owner', roles: ['Owner'] });
+                    } catch (e) { console.error("Force owner role failed", e); }
+                } else {
                     const userRef = doc(db, getCollectionPath('users'), user.uid);
-                    await updateDoc(userRef, { isStaff: true, isActive: true, isApproved: true, role: 'owner', roles: ['Owner'] });
-                } catch (e) { console.error("Force owner role failed", e); }
+                    updateDoc(userRef, { 'metadata.lastLogin': serverTimestamp() }).catch(() => {});
+                }
             } else if (PENDING_ROLES.includes(roleLower) || profile?.status === 'pending') {
                 // 🛑 พนักงานรายนี้ส่งคำขอไว้แล้ว อยู่ระหว่างรออนุมัติ
                 await signOut(auth);
@@ -102,12 +116,9 @@ export const useAuthFlow = () => {
                 actorOverride: { uid: user.uid, email: user.email, name: profile?.firstName || user.displayName || 'Staff' }
             });
 
-            // 🔄 ป้องกันปัญหาเด้งหลุดทันทีหลัง Login ด้วยข้อมูลเก่า
+            // 🔄 ปล่อยให้ AuthContext + React Router พาเข้าพื้นที่ทำงานรอบเดียวจบ (ไม่ใช้ window.location.replace เพื่อกันโหลดซ้ำ)
             localStorage.setItem('dh_last_activity', Date.now().toString());
-
-            setTimeout(() => {
-                window.location.replace('/overview'); 
-            }, 1500);
+            setLoading(false);
 
         } catch (err) {
             console.error("Login Error:", err);
@@ -129,6 +140,7 @@ export const useAuthFlow = () => {
         try {
             const result = await signInWithEmailAndPassword(auth, email, password);
             const user = result.user;
+            localStorage.setItem('dh_last_activity', Date.now().toString());
 
             setStatusText('กำลังตรวจสอบข้อมูลในระบบ...');
             const profile = await userService.getUserProfile(user.uid);
@@ -139,15 +151,27 @@ export const useAuthFlow = () => {
             const isOwner = SUPER_ADMINS.map(e => e.toLowerCase().trim()).includes(userEmail);
 
             if (isOwner) {
-                setStatusText('กำลังเปิดสิทธิ์ระดับผู้ดูแลสูงสุด (Owner)...');
-                try {
-                    if (!profile) {
-                        await userService.syncUserProfile(user);
-                    }
-                    await userService.updateUserRole(user.uid, 'owner');
+                const hasCompleteOwnerProfile =
+                    Boolean(profile) &&
+                    profile.isStaff === true &&
+                    profile.isActive === true &&
+                    profile.isApproved === true &&
+                    roleLower === 'owner';
+
+                if (!hasCompleteOwnerProfile) {
+                    setStatusText('กำลังเปิดสิทธิ์ระดับผู้ดูแลสูงสุด (Owner)...');
+                    try {
+                        if (!profile) {
+                            await userService.syncUserProfile(user);
+                        }
+                        await userService.updateUserRole(user.uid, 'owner');
+                        const userRef = doc(db, getCollectionPath('users'), user.uid);
+                        await updateDoc(userRef, { isStaff: true, isActive: true, isApproved: true, role: 'owner', roles: ['Owner'] });
+                    } catch (e) { console.error("Force owner role failed", e); }
+                } else {
                     const userRef = doc(db, getCollectionPath('users'), user.uid);
-                    await updateDoc(userRef, { isStaff: true, isActive: true, isApproved: true, role: 'owner', roles: ['Owner'] });
-                } catch (e) { console.error("Force owner role failed", e); }
+                    updateDoc(userRef, { 'metadata.lastLogin': serverTimestamp() }).catch(() => {});
+                }
             } else if (PENDING_ROLES.includes(roleLower) || profile?.status === 'pending') {
                 await signOut(auth);
                 setStatusData({
@@ -191,10 +215,7 @@ export const useAuthFlow = () => {
             });
 
             localStorage.setItem('dh_last_activity', Date.now().toString());
-
-            setTimeout(() => {
-                window.location.replace('/overview'); 
-            }, 1500);
+            setLoading(false);
 
         } catch (err) {
             console.error("Login Error:", err);
@@ -243,8 +264,9 @@ export const useAuthFlow = () => {
                     setLoading(false);
                     return;
                 } else {
-                    // ถ้าเป็นพนักงานอยู่แล้ว ให้เข้าสู่ระบบเลย
-                    window.location.replace('/overview');
+                    // ถ้าเป็นพนักงานอยู่แล้ว ปล่อยให้ AuthContext พาเข้าพื้นที่ทำงานอัตโนมัติ (ไม่สั่งรีโหลดซ้ำ)
+                    localStorage.setItem('dh_last_activity', Date.now().toString());
+                    setLoading(false);
                     return;
                 }
             }
