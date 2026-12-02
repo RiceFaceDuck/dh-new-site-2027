@@ -70,6 +70,7 @@ export default function ReceiptFooter({
     }
 
     const vatAmount = vatBreakdown?.vatAmount || 0;
+    const showVatRow = (isVatIncluded || isVatExcluded) && vatAmount > 0;
 
     let promoLabel = 'ส่วนลด (โปรโมชั่น)';
     if (appliedPromoDetails) {
@@ -89,7 +90,7 @@ export default function ReceiptFooter({
         }
     }
 
-    const DEFAULT_UNBOXING_NOTE = '⚠️จะไม่มีการเคลม หรือรับผิดชอบใดๆ หากไม่มีวีดีโอตอนแกะกล่อง อย่างชัดเจน⚠️';
+    const DEFAULT_UNBOXING_NOTE = '⚠️กรุณาทดสอบสินค้าให้เรียบร้อย ก่อนลอกฟิลม์ และ อย่าทำลายแพ็คเกจจิ้ง จะทำให้ไม่สามารถคืนสินค้าได้⚠️';
     const customBillNoteLines = typeof billNote === 'string'
         ? billNote
             .split(/\r?\n/)
@@ -173,14 +174,16 @@ export default function ReceiptFooter({
                                         {displayShipping > 0 ? displayShipping.toLocaleString('th-TH', { minimumFractionDigits: 2 }) : '0.00'}
                                     </td>
                                 </tr>
-                                <tr>
-                                    <td className={`py-[3px] px-0.5 font-normal ${vatAmount > 0 ? 'text-slate-800' : 'text-slate-600'}`}>
-                                        {vatLabel}
-                                    </td>
-                                    <td className={`py-[3px] px-0.5 text-right whitespace-nowrap ${vatAmount > 0 ? 'font-medium text-slate-900' : 'font-normal text-slate-600'}`}>
-                                        {vatAmount > 0 ? `+ ${vatAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}` : '0.00'}
-                                    </td>
-                                </tr>
+                                {showVatRow && (
+                                    <tr>
+                                        <td className="py-[3px] px-0.5 font-normal text-slate-800">
+                                            {vatLabel}
+                                        </td>
+                                        <td className="py-[3px] px-0.5 text-right whitespace-nowrap font-medium text-slate-900">
+                                            {`+ ${vatAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`}
+                                        </td>
+                                    </tr>
+                                )}
                                 {Array.isArray(_otherFeeItems) && _otherFeeItems.some((f) => Number(f?.amount || 0) !== 0) ? (
                                     _otherFeeItems
                                         .filter((f) => Number(f?.amount || 0) !== 0)
