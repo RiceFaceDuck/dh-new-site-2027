@@ -167,14 +167,22 @@ function hydrateDraftFromOrder(order, customersList, fallbackStaffNickname) {
         ? fallbackStaffNickname
         : fallbackStaffNickname;
 
+  const savedDateStr =
+    typeof (order.receiptDate || order.date) === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(String(order.receiptDate || order.date).trim())
+      ? String(order.receiptDate || order.date).trim()
+      : null;
+
   const createdDate =
     order.createdAt?.toDate?.() ||
     (order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000) : null);
-  const dateStr = createdDate
-    ? `${createdDate.getFullYear()}-${String(createdDate.getMonth() + 1).padStart(2, '0')}-${String(
-        createdDate.getDate()
-      ).padStart(2, '0')}`
-    : todayIso();
+  const dateStr =
+    savedDateStr ||
+    (createdDate
+      ? `${createdDate.getFullYear()}-${String(createdDate.getMonth() + 1).padStart(2, '0')}-${String(
+          createdDate.getDate()
+        ).padStart(2, '0')}`
+      : todayIso());
 
   const paymentMethod = order.paymentMethod || 'Transfer';
   const bankAccount =
@@ -294,9 +302,18 @@ export function useBillingV2Form({
   const [isUploadingSlip, setIsUploadingSlip] = useState(false);
 
   const submitLockRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const hydratedEditCustomerKeyRef = useRef(null);
   const customerInputRef = useRef(null);
   const firstItemInputRef = useRef(null);
   const cashInputRef = useRef(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
   const initialSlipPathRef = useRef(
     slipStorageService.extractSlipStoragePath(
       editingOrder?.slipStoragePath ||
@@ -324,17 +341,29 @@ export function useBillingV2Form({
       initialSlipPathRef.current = null;
     }
     sessionUploadedSlipsRef.current.clear();
+    hydratedEditCustomerKeyRef.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingOrder?.id, editingOrder?.orderId]);
 
-  // Sync customer wallet/profile once cached customers finish loading during edit
+  // Sync customer wallet/profile once cached customers finish loading during edit (runs once per editingOrder)
   useEffect(() => {
     if (!editingOrder || !Array.isArray(customers) || customers.length === 0) return;
+    const editKey = editingOrder.id || editingOrder.orderId || 'edit';
+    if (hydratedEditCustomerKeyRef.current === editKey) return;
+
+    const targetUid = editingOrder.userId || editingOrder.customer?.uid;
+    if (!targetUid || targetUid === 'WALK-IN') {
+      hydratedEditCustomerKeyRef.current = editKey;
+      return;
+    }
+    const found = customers.find((c) => c.uid === targetUid || c.id === targetUid);
+    if (!found) return;
+
+    hydratedEditCustomerKeyRef.current = editKey;
     setDraft((prev) => {
-      const targetUid = prev.customer?.uid || prev.customer?.id || editingOrder.userId || editingOrder.customer?.uid;
-      if (!targetUid || targetUid === 'WALK-IN') return prev;
-      const found = customers.find((c) => c.uid === targetUid || c.id === targetUid);
-      if (!found) return prev;
+      const currentUid = prev.customer?.uid || prev.customer?.id;
+      if (currentUid && currentUid !== targetUid) return prev;
+      if (prev.customer === found) return prev;
       return { ...prev, customer: found };
     });
   }, [customers, editingOrder]);
@@ -563,24 +592,33 @@ export function useBillingV2Form({
       const targetCourier = pref.courier || cust.logisticProvider || cust.preferredCourier || 'KEX';
       const shipOpt = SHIPPING_METHOD_OPTIONS.find((s) => s.value === targetCourier);
 
-      setDraft((prev) => ({
-        ...prev,
-        customer: cust,
-        walkInName: '',
-        walkInPhone: '',
-        priceMode: targetPriceMode,
-        vatType: targetVat,
-        courier: shipOpt ? shipOpt.value : prev.courier,
-        fulfillmentType: shipOpt ? shipOpt.fulfillmentType : prev.fulfillmentType,
-        shippingFee:
-          shipOpt && shipOpt.fulfillmentType !== 'Delivery' ? 0 : prev.shippingFee,
-        useWallet: false,
-        items: prev.items.map((item) => {
-          if (item.isFreebie || !item.sku) return item;
-          const nextPrice = targetPriceMode === 'wholesale' ? item.baseWholesale || item.price : item.baseRetail || item.price;
-          return { ...item, price: Number(nextPrice || item.price || 0) };
-        })
-      }));
+      setDraft((prev) => {
+        const switchedFromExemptToVat = prev.vatType === 'exempt' && targetVat !== 'exempt';
+        return {
+          ...prev,
+          customer: cust,
+          walkInName: '',
+          walkInPhone: '',
+          priceMode: targetPriceMode,
+          vatType: targetVat,
+          vatOnShipping: targetVat === 'exempt' ? false : prev.vatOnShipping,
+          courier: shipOpt ? shipOpt.value : prev.courier,
+          fulfillmentType: shipOpt ? shipOpt.fulfillmentType : prev.fulfillmentType,
+          shippingFee:
+            shipOpt && shipOpt.fulfillmentType !== 'Delivery' ? 0 : prev.shippingFee,
+          useWallet: false,
+          items: prev.items.map((item) => {
+            if (item.isFreebie) return item;
+            const nextTaxRate = switchedFromExemptToVat ? 7 : item.taxRate;
+            if (!item.sku) {
+              return switchedFromExemptToVat ? { ...item, taxRate: nextTaxRate } : item;
+            }
+            const nextPrice =
+              targetPriceMode === 'wholesale' ? item.baseWholesale || item.price : item.baseRetail || item.price;
+            return { ...item, price: Number(nextPrice || item.price || 0), taxRate: nextTaxRate };
+          })
+        };
+      });
     },
     [updateDraft]
   );
@@ -758,6 +796,13 @@ export function useBillingV2Form({
         const uploadedUrl = await slipStorageService.uploadSlip(file, orderIdForSlip);
 
         let storagePath = slipStorageService.extractSlipStoragePath(uploadedUrl) || `slips/${orderIdForSlip}`;
+        // If user already closed the form before upload finished, clean up orphan file immediately
+        if (!isMountedRef.current) {
+          if (storagePath && storagePath.startsWith('slips/') && storagePath !== `slips/${orderIdForSlip}`) {
+            slipStorageService.deleteSlipByUrlOrPath(storagePath).catch(() => {});
+          }
+          return;
+        }
         if (storagePath && storagePath.startsWith('slips/') && storagePath !== `slips/${orderIdForSlip}`) {
           sessionUploadedSlipsRef.current.add(storagePath);
         }
@@ -798,6 +843,7 @@ export function useBillingV2Form({
           }
         }
 
+        if (!isMountedRef.current) return;
         updateDraft(patch);
         toast.success(
           isOcrVerified
@@ -806,9 +852,13 @@ export function useBillingV2Form({
         );
       } catch (err) {
         console.error('[BillingV2] Slip upload error:', err);
-        toast.error(`อัปโหลดสลิปไม่สำเร็จ: ${err.message || 'เกิดข้อผิดพลาด'}`);
+        if (isMountedRef.current) {
+          toast.error(`อัปโหลดสลิปไม่สำเร็จ: ${err.message || 'เกิดข้อผิดพลาด'}`);
+        }
       } finally {
-        setIsUploadingSlip(false);
+        if (isMountedRef.current) {
+          setIsUploadingSlip(false);
+        }
       }
     },
     [calc.remainingToPay, draft.orderId, updateDraft]
@@ -967,6 +1017,8 @@ export function useBillingV2Form({
         const orderPayload = {
           id: draft.docId || null,
           orderId: draft.orderId || '',
+          date: draft.date || todayIso(),
+          receiptDate: draft.date || todayIso(),
           alwaysAssignOfficialId: true,
           userId: validCustUid,
           customerId: validCustUid,
@@ -1144,9 +1196,23 @@ export function useBillingV2Form({
   );
 
   // R25: Global Shortcuts (F2, F3, F4, Ctrl+Enter, Ctrl+V Slip Paste) + beforeunload guard
+  // Use refs so window listeners bind once on mount instead of churning on every keystroke
+  const latestShortcutsRef = useRef({
+    hasItems: false,
+    handleSaveOrder,
+    handleSlipUpload
+  });
+  useEffect(() => {
+    latestShortcutsRef.current = {
+      hasItems: (draft.items || []).some((i) => i.sku || i.name),
+      handleSaveOrder,
+      handleSlipUpload
+    };
+  }, [draft.items, handleSaveOrder, handleSlipUpload]);
+
   useEffect(() => {
     const handleBeforeUnload = (e) => {
-      if ((draft.items || []).some((i) => i.sku || i.name)) {
+      if (latestShortcutsRef.current.hasItems) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -1163,7 +1229,7 @@ export function useBillingV2Form({
         cashInputRef.current?.focus();
       } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
-        handleSaveOrder('Paid');
+        latestShortcutsRef.current.handleSaveOrder('Paid');
       }
     };
     const handlePaste = (e) => {
@@ -1173,7 +1239,7 @@ export function useBillingV2Form({
       for (let i = 0; i < clipItems.length; i++) {
         if (clipItems[i].type.includes('image')) {
           const blob = clipItems[i].getAsFile();
-          if (blob) handleSlipUpload(blob);
+          if (blob) latestShortcutsRef.current.handleSlipUpload(blob);
           break;
         }
       }
@@ -1187,7 +1253,7 @@ export function useBillingV2Form({
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('paste', handlePaste);
     };
-  }, [draft.items, handleSaveOrder, handleSlipUpload]);
+  }, []);
 
   const handleQuickCustomerSelected = useCallback(
     (custObj, isNewlyCreated = false) => {

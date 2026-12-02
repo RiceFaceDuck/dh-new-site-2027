@@ -66,6 +66,13 @@ export default function ReceiptSplitView({
   const moreMenuRef = useRef(null);
   const fullscreenScrollRef = useRef(null);
   const fullscreenPaperRef = useRef(null);
+  const snipTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (snipTimerRef.current) clearTimeout(snipTimerRef.current);
+    };
+  }, []);
 
   const orderId = selectedOrder?.orderId || selectedOrder?.id || '';
   const docId = selectedOrder?.id || selectedOrder?.orderId || '';
@@ -84,6 +91,10 @@ export default function ReceiptSplitView({
   useEffect(() => {
     setA5Format(selectedOrder?.receiptFormat || 'short');
     setMoreOpen(false);
+    if (snipTimerRef.current) {
+      clearTimeout(snipTimerRef.current);
+      snipTimerRef.current = null;
+    }
     setSnippedDone(false);
     setIsFullscreen(false);
     setIsSlipFullscreen(false);
@@ -200,7 +211,11 @@ export default function ReceiptSplitView({
       } else {
         toast.success(`บันทึกภาพบิล ${orderId}.png ลงเครื่องเรียบร้อย`);
       }
-      setTimeout(() => setSnippedDone(false), 2400);
+      if (snipTimerRef.current) clearTimeout(snipTimerRef.current);
+      snipTimerRef.current = setTimeout(() => {
+        snipTimerRef.current = null;
+        setSnippedDone(false);
+      }, 2400);
     } catch (err) {
       console.error('[BillingV2] Snip error:', err);
       toast.error(`สนิปภาพบิลไม่สำเร็จ: ${err.message || 'เกิดข้อผิดพลาด'}`);
@@ -224,6 +239,9 @@ export default function ReceiptSplitView({
       } else if (res?.staffNickname) {
         toast(`ออเดอร์นี้มีผู้รับเรื่องแล้วโดย "${res.staffNickname}"`, { icon: 'ℹ️' });
       }
+    } catch (err) {
+      console.error('[BillingV2] Claim web order error:', err);
+      toast.error(`รับเรื่องออเดอร์ไม่สำเร็จ: ${err?.message || 'กรุณาลองใหม่อีกครั้ง'}`);
     } finally {
       setIsActionBusy(false);
     }
@@ -242,6 +260,9 @@ export default function ReceiptSplitView({
       );
       toast.success(`ยกเลิกบิล ${orderId} (Void) และคืนสต็อกเรียบร้อย`);
       onOrderMutated?.();
+    } catch (err) {
+      console.error('[BillingV2] Void order error:', err);
+      toast.error(`ยกเลิกบิลไม่สำเร็จ: ${err?.message || 'กรุณาลองใหม่อีกครั้ง'}`);
     } finally {
       setIsActionBusy(false);
     }
@@ -260,6 +281,9 @@ export default function ReceiptSplitView({
       toast.success(`ลบบิลร่าง ${orderId} เรียบร้อย`);
       onClose();
       onOrderMutated?.();
+    } catch (err) {
+      console.error('[BillingV2] Delete draft error:', err);
+      toast.error(`ลบบิลร่างไม่สำเร็จ: ${err?.message || 'กรุณาลองใหม่อีกครั้ง'}`);
     } finally {
       setIsActionBusy(false);
     }

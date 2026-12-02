@@ -22,7 +22,8 @@ const normalizeSkuInput = (val) =>
   String(val || '')
     .trim()
     .toUpperCase()
-    .replace(/\s+/g, '-');
+    .replace(/[\\/\s]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 
 const looksLikeSkuCode = (text) => {
   const s = String(text || '').trim();

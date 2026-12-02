@@ -98,6 +98,15 @@ export default function LineItemsTable({
 
   const rowInputRefs = useRef({});
   const priceInputRefs = useRef({});
+  const blurTimerRef = useRef(null);
+  const focusPriceTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+      if (focusPriceTimerRef.current) clearTimeout(focusPriceTimerRef.current);
+    };
+  }, []);
 
   const handleCommitCustomItem = useCallback(
     (rowIdx, rawName) => {
@@ -112,7 +121,9 @@ export default function LineItemsTable({
         isCustom: true
       });
       setOpenRowDropdown(null);
-      setTimeout(() => {
+      if (focusPriceTimerRef.current) clearTimeout(focusPriceTimerRef.current);
+      focusPriceTimerRef.current = setTimeout(() => {
+        focusPriceTimerRef.current = null;
         const priceEl = priceInputRefs.current[rowIdx];
         if (priceEl) {
           priceEl.focus();
@@ -288,7 +299,13 @@ export default function LineItemsTable({
                         className="bv2-input"
                         placeholder="พิมพ์รหัส SKU หรือชื่อสินค้า (พิมพ์เองได้แม้ไม่มีในคลัง)..."
                         value={row.name}
-                        onFocus={() => setOpenRowDropdown(idx)}
+                        onFocus={() => {
+                          if (blurTimerRef.current) {
+                            clearTimeout(blurTimerRef.current);
+                            blurTimerRef.current = null;
+                          }
+                          setOpenRowDropdown(idx);
+                        }}
                         onChange={(e) => {
                           const nextVal = e.target.value;
                           const patch = row.sku
@@ -305,7 +322,13 @@ export default function LineItemsTable({
                           setOpenRowDropdown(idx);
                           setHighlightIdx(0);
                         }}
-                        onBlur={() => setTimeout(() => setOpenRowDropdown(null), 160)}
+                        onBlur={() => {
+                          if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+                          blurTimerRef.current = setTimeout(() => {
+                            blurTimerRef.current = null;
+                            setOpenRowDropdown((prev) => (prev === idx ? null : prev));
+                          }, 160);
+                        }}
                         onKeyDown={(e) => {
                           if (openRowDropdown !== idx) return;
                           if (e.key === 'ArrowDown') {

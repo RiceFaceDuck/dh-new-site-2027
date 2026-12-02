@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { CheckCircle2, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Trash2, Upload } from 'lucide-react';
 import { getRenderableImageUrl, handleImageError } from 'dh-shared';
 import { formatMoney, PAYMENT_MODE_OPTIONS } from '../../utils/billingV2Formatters';
 
@@ -71,18 +71,27 @@ export default function PaymentAndSlipSection({
                     src={getRenderableImageUrl(slipPreviewUrl)}
                     alt="สลิปโอนเงิน"
                     referrerPolicy="no-referrer"
-                    onError={handleImageError}
+                    onError={(e) => handleImageError(e, slipPreviewUrl)}
                     className="w-12 h-12 rounded object-cover border border-slate-200 shrink-0"
                   />
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-slate-800 truncate">
                       แนบสลิปโอนเงินเรียบร้อย
                     </div>
-                    {draft.slipVerificationStatus === 'verified' ? (
-                      <div className="inline-flex items-center gap-1 text-[12px] text-emerald-600 font-medium bv2-num">
-                        <CheckCircle2 size={13} /> OCR ตรวจยอดตรงกัน: ฿{formatMoney(calc.remainingToPay)}
-                      </div>
-                    ) : (
+                    {draft.slipVerificationStatus === 'verified' ? (() => {
+                      const ocrAmt = Number(draft.ocrResult?.amount);
+                      const hasOcrAmt = Number.isFinite(ocrAmt) && ocrAmt > 0;
+                      const isAmountMatched = !hasOcrAmt || Math.abs(ocrAmt - calc.remainingToPay) < 0.01;
+                      return isAmountMatched ? (
+                        <div className="inline-flex items-center gap-1 text-[12px] text-emerald-600 font-medium bv2-num">
+                          <CheckCircle2 size={13} /> OCR ตรวจยอดตรงกัน: ฿{formatMoney(hasOcrAmt ? ocrAmt : calc.remainingToPay)}
+                        </div>
+                      ) : (
+                        <div className="inline-flex items-center gap-1 text-[12px] text-amber-600 font-medium bv2-num">
+                          <AlertTriangle size={13} /> ยอดสลิป OCR (฿{formatMoney(ocrAmt)}) ไม่ตรงกับยอดบิลปัจจุบัน (฿{formatMoney(calc.remainingToPay)})
+                        </div>
+                      );
+                    })() : (
                       <div className="text-[12px] text-slate-500">พร้อมบันทึกแนบกับใบเสร็จ</div>
                     )}
                   </div>

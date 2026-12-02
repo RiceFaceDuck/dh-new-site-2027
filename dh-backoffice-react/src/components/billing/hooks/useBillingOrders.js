@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../../../firebase/config';
 import { billingService } from '../../../firebase/billingService';
 import { getStaffNickname } from 'dh-shared/src/utils/staffUtils';
 import { readCachedOrders, writeCachedOrders } from '../../../firebase/orderCacheService';
@@ -48,8 +50,41 @@ const singletonTodoListeners = new Set();
 
 let singletonStaffMap = null;
 let singletonStaffPromise = null;
+let singletonAuthCleanupAttached = false;
+
+export function resetBillingOrdersSingleton() {
+    if (typeof singletonUnsubscribe === 'function') {
+        try { singletonUnsubscribe(); } catch { /* ignore */ }
+        singletonUnsubscribe = null;
+    }
+    if (typeof singletonTodosUnsubscribe === 'function') {
+        try { singletonTodosUnsubscribe(); } catch { /* ignore */ }
+        singletonTodosUnsubscribe = null;
+    }
+    singletonOrders = null;
+    singletonServiceMap = {};
+    singletonStaffMap = null;
+    singletonStaffPromise = null;
+    singletonOrderListeners.clear();
+    singletonTodoListeners.clear();
+}
+
+function attachSingletonAuthCleanup() {
+    if (singletonAuthCleanupAttached || !auth) return;
+    singletonAuthCleanupAttached = true;
+    try {
+        onAuthStateChanged(auth, (currentUser) => {
+            if (!currentUser) {
+                resetBillingOrdersSingleton();
+            }
+        });
+    } catch {
+        // Ignore if auth is not initialized in test environments
+    }
+}
 
 function ensureSingletonOrdersFeed(forceRestart = false) {
+    attachSingletonAuthCleanup();
     if (forceRestart && typeof singletonUnsubscribe === 'function') {
         singletonUnsubscribe();
         singletonUnsubscribe = null;
@@ -249,11 +284,21 @@ export default function useBillingOrders({ initialDateRange = null, enableServic
         let isCancelled = false;
         const timer = setTimeout(async () => {
             setIsSearching(true);
-            const searchResults = await billingService.searchOrders(trimmedQuery, { forceServer: false });
-            if (!isCancelled) {
-                if (searchResults) setOrders(searchResults);
-                else setOrders(recentOrdersRef.current); 
-                setIsSearching(false);
+            try {
+                const searchResults = await billingService.searchOrders(trimmedQuery, { forceServer: false });
+                if (!isCancelled) {
+                    if (searchResults) setOrders(searchResults);
+                    else setOrders(recentOrdersRef.current);
+                }
+            } catch (err) {
+                console.warn('[useBillingOrders] Search error:', err);
+                if (!isCancelled) {
+                    setOrders(recentOrdersRef.current);
+                }
+            } finally {
+                if (!isCancelled) {
+                    setIsSearching(false);
+                }
             }
         }, 450);
 
@@ -320,22 +365,18 @@ export default function useBillingOrders({ initialDateRange = null, enableServic
             const stat = (o.orderStatus || o.status || '').toLowerCase();
             if (stat === 'superseded') return false;
             const payStat = (o.paymentStatus || '').toLowerCase();
+            const hasTracking = Boolean(o.trackingNumber || o.trackingNo || o.shippingTracking);
 
             const isCancelled = stat === 'cancelled' || stat === 'void';
-            const isPaidOrCompleted = !isCancelled && (stat === 'paid' || stat === 'completed' || stat === 'approved' || stat === 'shipped' || payStat === 'paid');
-            const isDraftOrPending = !isCancelled && !isPaidOrCompleted && (
-                stat === 'draft' ||
-                stat === 'pending' ||
-                stat === 'pending_payment' ||
-                stat === 'pending_payment_verification' ||
-                stat === 'waiting_payment' ||
-                stat === 'waiting_verification' ||
-                stat === 'on_account' ||
-                payStat === 'unpaid' ||
-                payStat === 'pending' ||
-                payStat === 'pending_verification' ||
-                payStat === 'on_account'
+            const isPaidOrCompleted = !isCancelled && (
+                stat === 'paid' ||
+                stat === 'completed' ||
+                stat === 'approved' ||
+                stat === 'shipped' ||
+                payStat === 'paid' ||
+                hasTracking
             );
+            const isDraftOrPending = !isCancelled && !isPaidOrCompleted;
 
             const matchesFilter = filter === 'All' || 
                 (filter === 'Paid' && isPaidOrCompleted) || 

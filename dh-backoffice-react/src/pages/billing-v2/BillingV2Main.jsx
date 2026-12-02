@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import useBillingOrders from '../../components/billing/hooks/useBillingOrders';
@@ -21,17 +21,21 @@ function BillingV2FormContainer({ editingOrder, onSavedAndShowA5, onBackToList }
   });
   const [localAddedCustomers, setLocalAddedCustomers] = useState([]);
 
-  const mergedCustomers =
-    localAddedCustomers.length > 0
-      ? [...localAddedCustomers, ...(cachedCustomers || [])]
-      : cachedCustomers || [];
+  const mergedCustomers = useMemo(() => {
+    const base = Array.isArray(cachedCustomers) ? cachedCustomers : [];
+    return localAddedCustomers.length > 0 ? [...localAddedCustomers, ...base] : base;
+  }, [localAddedCustomers, cachedCustomers]);
+
+  const handleCustomerAddedLocally = useCallback((cust) => {
+    setLocalAddedCustomers((prev) => [cust, ...prev]);
+  }, []);
 
   const form = useBillingV2Form({
     customers: mergedCustomers,
     editingOrder,
     onSavedAndShowA5,
     onBackToList,
-    onCustomerAddedLocally: (cust) => setLocalAddedCustomers((prev) => [cust, ...prev])
+    onCustomerAddedLocally: handleCustomerAddedLocally
   });
 
   return <ReceiptFormView form={form} customers={mergedCustomers} />;
@@ -119,7 +123,11 @@ export default function BillingV2Main() {
     const handleKey = (e) => {
       if (e.altKey && (e.key === 'n' || e.key === 'N')) {
         e.preventDefault();
-        openNewBill();
+        if (view === 'form') {
+          window.dispatchEvent(new CustomEvent('dh_billing_v2_nav_click'));
+        } else {
+          openNewBill();
+        }
       }
     };
     window.addEventListener('dh_open_new_bill_v2', handleOpenNew);

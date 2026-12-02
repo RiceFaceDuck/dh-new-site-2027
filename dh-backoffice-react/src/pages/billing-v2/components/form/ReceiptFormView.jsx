@@ -22,16 +22,25 @@ export default function ReceiptFormView({
   const [showFreebieModal, setShowFreebieModal] = useState(false);
   const [showA5Preview, setShowA5Preview] = useState(false);
 
-  const { draft, calc, products, activePromotions, activeFreebies, isSaving, isUploadingSlip } = form;
+  const {
+    draft,
+    calc,
+    products,
+    activePromotions,
+    activeFreebies,
+    isSaving,
+    isUploadingSlip,
+    handleRequestClose
+  } = form;
 
   // Listen to repeated click on Sidebar menu "ใบเสร็จการขาย v.2" -> open confirm exit popup
   useEffect(() => {
     const onNavClick = () => {
-      form.handleRequestClose();
+      handleRequestClose();
     };
     window.addEventListener('dh_billing_v2_nav_click', onNavClick);
     return () => window.removeEventListener('dh_billing_v2_nav_click', onNavClick);
-  }, [form.handleRequestClose]);
+  }, [handleRequestClose]);
 
   return (
     <div className="flex flex-col flex-1 min-h-0 bg-white">

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Lock, UserPlus, Wallet } from 'lucide-react';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { formatMoney, SHIPPING_METHOD_OPTIONS } from '../../utils/billingV2Formatters';
@@ -14,6 +14,13 @@ export default function FormHeaderSection({
 }) {
   const [custQuery, setCustQuery] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const blurTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    };
+  }, []);
 
   const selectedCustomerName = draft.customer
     ? getCustomerDisplayName(draft.customer, '')
@@ -53,6 +60,10 @@ export default function FormHeaderSection({
             placeholder="พิมพ์ชื่อร้าน / เบอร์โทร / รหัสลูกค้า (F2)..."
             value={dropdownOpen ? custQuery : selectedCustomerName}
             onFocus={() => {
+              if (blurTimerRef.current) {
+                clearTimeout(blurTimerRef.current);
+                blurTimerRef.current = null;
+              }
               setCustQuery(selectedCustomerName);
               setDropdownOpen(true);
             }}
@@ -61,7 +72,13 @@ export default function FormHeaderSection({
               setDropdownOpen(true);
               if (!e.target.value.trim()) onSelectCustomer(null);
             }}
-            onBlur={() => setTimeout(() => setDropdownOpen(false), 160)}
+            onBlur={() => {
+              if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+              blurTimerRef.current = setTimeout(() => {
+                blurTimerRef.current = null;
+                setDropdownOpen(false);
+              }, 160);
+            }}
             autoComplete="off"
           />
 
