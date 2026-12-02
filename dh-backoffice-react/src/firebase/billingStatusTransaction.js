@@ -1,4 +1,4 @@
-import { doc, serverTimestamp, runTransaction, increment, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, serverTimestamp, runTransaction, increment, deleteDoc } from 'firebase/firestore';
 import { db } from './config';
 import { historyService } from './historyService';
 import { resolveBillingStockSyncEnabled, handleStockDeduction, handleStockReturn } from './billing/statusStockHandler';
@@ -10,7 +10,7 @@ import { fetchAndCacheRoleTiers } from './credit/creditFormatService';
 import { withToastError } from '../utils/safeAsync';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 import { syncRecentOrdersCatalog } from './orderSyncService';
-import { syncCustomerToDirectoryChunk } from '../pages/Customers/services/customerCacheService';
+import { patchCachedCustomerLocally } from '../pages/Customers/services/customerCacheService';
 
 const COLLECTION_NAME = getCollectionPath('orders');
 
@@ -411,27 +411,19 @@ export const billingStatusTransaction = {
       // ⚡ Background Cache Sync: Refresh catalogs/recent_orders without blocking UI
       syncRecentOrdersCatalog().catch(e => console.warn("[OrderSync] Background catalog sync error:", e));
 
-      // ⚡ Directory Chunk Parity: ซิงก์ creditPoints ล่าสุดเข้าแคตตาล็อกลูกค้า (non-blocking)
+      // ⚡ Zero-Write Local Customer Cache Patch (authoritative users/{uid} already updated in transaction)
       if (result?.updatedCreditPoints !== null && typeof result?.updatedCreditPoints === 'number' && result?.customerUid && result.customerUid !== 'Unknown' && result.customerUid !== 'WALK-IN') {
-        syncCustomerToDirectoryChunk({
+        patchCachedCustomerLocally({
           uid: result.customerUid,
           id: result.customerUid,
-          name: result.customerName || '',
-          phone: result.customerPhone || '',
           creditPoints: result.updatedCreditPoints,
           points: result.updatedCreditPoints
-        }, 'upsert').catch(e => console.warn("[CustomerSync] Background credit directory sync warning:", e));
+        }).catch(() => {});
       }
 
-      // 🧹 Best-effort cleanup of old temp draft (silently ignores if cashier lacks delete permissions)
+      // 🧹 Best-effort cleanup of old temp draft (firestore.rules allows deleting superseded / DH-TEMP-* directly — saves 1 extra write)
       if (result?.finalOrderId && result.finalOrderId !== orderId && String(orderId).startsWith('DH-TEMP-')) {
-        (async () => {
-          try {
-            const oldRef = doc(db, COLLECTION_NAME, orderId);
-            await updateDoc(oldRef, { status: 'draft', orderStatus: 'draft' }).catch(() => {});
-            await deleteDoc(oldRef).catch(() => {});
-          } catch (_) {}
-        })();
+        deleteDoc(doc(db, COLLECTION_NAME, orderId)).catch(() => {});
       }
 
       return finalOrderId;

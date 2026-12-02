@@ -105,10 +105,14 @@ export default function ReceiptFormView({
           draft={draft}
           calc={calc}
           isUploadingSlip={isUploadingSlip}
+          isVerifyingOcr={form.isVerifyingOcr}
+          autoSlipOcr={form.autoSlipOcr}
           cashInputRef={form.cashInputRef}
           onUpdateDraft={form.updateDraft}
           onPaymentModeChange={form.handlePaymentModeChange}
           onSlipUpload={form.handleSlipUpload}
+          onVerifySlipOcr={() => form.handleVerifySlipOcr()}
+          onToggleAutoSlipOcr={form.toggleAutoSlipOcr}
         />
 
         <div className="h-6" />

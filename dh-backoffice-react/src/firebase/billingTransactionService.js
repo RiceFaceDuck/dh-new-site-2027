@@ -1,4 +1,4 @@
-import { doc, serverTimestamp, runTransaction, increment, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, serverTimestamp, runTransaction, increment, deleteDoc } from 'firebase/firestore';
 import { db } from './config';
 import { historyService } from './historyService';
 import { gasStockService } from './gasStockService';
@@ -11,7 +11,7 @@ import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 import { resolveEffectiveBuffer, calculateNetTotal } from 'dh-shared';
 import { calculateDetailedVat } from 'dh-shared/src/taxEngine';
 import { syncRecentOrdersCatalog } from './orderSyncService';
-import { syncCustomerToDirectoryChunk } from '../pages/Customers/services/customerCacheService';
+import { patchCachedCustomerLocally } from '../pages/Customers/services/customerCacheService';
 import { resolveBillingStockSyncEnabled } from './billing/statusStockHandler';
 
 const COLLECTION_NAME = getCollectionPath('orders');
@@ -716,33 +716,21 @@ export const billingTransactionService = {
       // ⚡ Background Cache Sync: Refresh catalogs/recent_orders so new order appears on dashboard immediately
       syncRecentOrdersCatalog(finalOrderId).catch(e => console.warn("[OrderSync] Background catalog sync error:", e));
 
-      // ⚡ Real-time Customer Directory Sync: Update customer's lastOrderDate immediately
+      // ⚡ Zero-Write Local Customer Cache Patch (authoritative users/{uid} already updated in transaction)
       if (customerUid && customerUid !== 'WALK-IN') {
         const customerPayload = {
           uid: customerUid,
           id: customerUid,
-          phone: orderData.customer?.phone || orderData.customerInfo?.phone || '',
-          name: orderData.customer?.accountName || orderData.customer?.name || '',
           lastOrderDate: Date.now(),
           ...(updatedCreditPoints !== null ? { creditPoints: updatedCreditPoints, points: updatedCreditPoints } : {})
         };
-        syncCustomerToDirectoryChunk(customerPayload, 'upsert').catch(e => 
-          console.warn("[CustomerSync] Background customer last order sync warning:", e)
-        );
+        patchCachedCustomerLocally(customerPayload).catch(() => {});
       }
 
-      // 🧹 Best-effort cleanup of old temp draft (silently ignores if cashier lacks delete permissions)
+      // 🧹 Best-effort cleanup of old temp draft (firestore.rules allows deleting superseded / DH-TEMP-* directly — saves 1 extra write)
       const oldDraftDocId = orderData.docId || orderData.id;
       if (oldDraftDocId && oldDraftDocId !== finalOrderId && String(oldDraftDocId).startsWith('DH-TEMP-')) {
-        (async () => {
-          try {
-            const oldDraftRef = doc(db, COLLECTION_NAME, oldDraftDocId);
-            await updateDoc(oldDraftRef, { status: 'draft', orderStatus: 'draft' }).catch(() => {});
-            await deleteDoc(oldDraftRef).catch(() => {});
-          } catch {
-            // Ignore cleanup errors if cashier lacks delete permissions
-          }
-        })();
+        deleteDoc(doc(db, COLLECTION_NAME, oldDraftDocId)).catch(() => {});
       }
 
       return { id: newDocId, orderId: finalOrderId };

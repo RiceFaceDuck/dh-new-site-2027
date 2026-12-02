@@ -226,17 +226,11 @@ export const slipStorageService = {
    * @returns {Promise<object>}
    */
   verifySlipOcr: async (slipUrl, orderId = 'UNASSIGNED', expectedAmount = 0, file = null) => {
-    // 1. เรียก Cloud Function Vision OCR (region asia-southeast1) โดยตรงเพื่อความแม่นยำและตรวจสลิปซ้ำ
+    // 1. เรียก Cloud Function Vision OCR (region asia-southeast1) ตรงตามชื่อที่ export ใน functions/index.js
     try {
       if (!functions) throw new Error("Firebase Functions not initialized");
-      let res;
-      try {
-        const verifyFn = httpsCallable(functions, 'slips-verifySlipOcr');
-        res = await verifyFn({ slipUrl, orderId, expectedAmount });
-      } catch (callErr) {
-        const fallbackFn = httpsCallable(functions, 'verifySlipOcr');
-        res = await fallbackFn({ slipUrl, orderId, expectedAmount });
-      }
+      const verifyFn = httpsCallable(functions, 'verifySlipOcr');
+      const res = await verifyFn({ slipUrl, orderId, expectedAmount });
       if (res.data?.success && res.data?.ocrData) {
         return { ...res.data, requiresManualVerification: false };
       }

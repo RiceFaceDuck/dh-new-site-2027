@@ -52,6 +52,10 @@ let singletonStaffMap = null;
 let singletonStaffPromise = null;
 let singletonAuthCleanupAttached = false;
 
+const STAFF_MAP_CACHE_KEY = 'dh_staff_map_cache_v1';
+const STAFF_MAP_CACHE_TIME_KEY = 'dh_staff_map_cache_time_v1';
+const STAFF_MAP_CACHE_TTL = 60 * 60 * 1000; // 60 minutes
+
 export function resetBillingOrdersSingleton() {
     if (typeof singletonUnsubscribe === 'function') {
         try { singletonUnsubscribe(); } catch { /* ignore */ }
@@ -67,6 +71,12 @@ export function resetBillingOrdersSingleton() {
     singletonStaffPromise = null;
     singletonOrderListeners.clear();
     singletonTodoListeners.clear();
+    if (typeof window !== 'undefined') {
+        try {
+            window.sessionStorage.removeItem(STAFF_MAP_CACHE_KEY);
+            window.sessionStorage.removeItem(STAFF_MAP_CACHE_TIME_KEY);
+        } catch { /* ignore */ }
+    }
 }
 
 function attachSingletonAuthCleanup() {
@@ -124,9 +134,26 @@ function ensureSingletonTodosFeed() {
 
 function getCachedStaffMap() {
     if (singletonStaffMap) return Promise.resolve(singletonStaffMap);
+    if (typeof window !== 'undefined') {
+        try {
+            const cachedTime = Number(window.sessionStorage.getItem(STAFF_MAP_CACHE_TIME_KEY) || 0);
+            if (cachedTime && Date.now() - cachedTime < STAFF_MAP_CACHE_TTL) {
+                const raw = window.sessionStorage.getItem(STAFF_MAP_CACHE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+                        singletonStaffMap = parsed;
+                        return Promise.resolve(singletonStaffMap);
+                    }
+                }
+            }
+        } catch { /* ignore storage errors */ }
+    }
     if (singletonStaffPromise) return singletonStaffPromise;
     singletonStaffPromise = import('../../../firebase/userStaffService')
-        .then(({ getAllStaff }) => getAllStaff())
+        .then(({ getActiveStaffDirectory, getAllStaff }) =>
+            typeof getActiveStaffDirectory === 'function' ? getActiveStaffDirectory() : getAllStaff()
+        )
         .then((staffList) => {
             const map = {};
             if (Array.isArray(staffList)) {
@@ -135,6 +162,12 @@ function getCachedStaffMap() {
                 });
             }
             singletonStaffMap = map;
+            if (typeof window !== 'undefined' && Object.keys(map).length > 0) {
+                try {
+                    window.sessionStorage.setItem(STAFF_MAP_CACHE_KEY, JSON.stringify(map));
+                    window.sessionStorage.setItem(STAFF_MAP_CACHE_TIME_KEY, String(Date.now()));
+                } catch { /* ignore storage errors */ }
+            }
             return map;
         })
         .catch((err) => {
@@ -145,7 +178,11 @@ function getCachedStaffMap() {
     return singletonStaffPromise;
 }
 
-export default function useBillingOrders({ initialDateRange = null, enableServiceTodos = true } = {}) {
+export default function useBillingOrders({
+    initialDateRange = null,
+    enableServiceTodos = true,
+    autoServerSearch = true
+} = {}) {
     const initialRange = {
         start: initialDateRange?.start || '',
         end: initialDateRange?.end || ''
@@ -272,12 +309,18 @@ export default function useBillingOrders({ initialDateRange = null, enableServic
         }
     }, []);
 
-    // Debounced search (450ms): filters locally first (0 reads), only hits Firestore after user pauses typing
+    // Debounced search (450ms): when autoServerSearch is false (e.g. /billing-v2), strictly filter locally (0 reads) until Enter
     useEffect(() => {
         const trimmedQuery = (searchQuery || '').trim();
         if (!trimmedQuery || trimmedQuery.length < 2) {
             setIsSearching(false);
             setOrders(recentOrdersRef.current); 
+            return;
+        }
+
+        if (!autoServerSearch) {
+            setIsSearching(false);
+            setOrders(recentOrdersRef.current);
             return;
         }
 
@@ -306,7 +349,7 @@ export default function useBillingOrders({ initialDateRange = null, enableServic
             isCancelled = true;
             clearTimeout(timer);
         };
-    }, [searchQuery]);
+    }, [searchQuery, autoServerSearch]);
 
     const triggerServerSearch = useCallback(() => {
         return runSearchQuery(searchQuery, true);

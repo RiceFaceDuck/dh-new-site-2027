@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { AlertTriangle, CheckCircle2, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ScanText, Trash2, Upload } from 'lucide-react';
 import { getRenderableImageUrl, handleImageError } from 'dh-shared';
 import { formatMoney, PAYMENT_MODE_OPTIONS } from '../../utils/billingV2Formatters';
 
@@ -7,10 +7,14 @@ export default function PaymentAndSlipSection({
   draft,
   calc,
   isUploadingSlip,
+  isVerifyingOcr = false,
+  autoSlipOcr = false,
   cashInputRef,
   onUpdateDraft,
   onPaymentModeChange,
-  onSlipUpload
+  onSlipUpload,
+  onVerifySlipOcr,
+  onToggleAutoSlipOcr
 }) {
   const fileInputRef = useRef(null);
   const slipPreviewUrl = draft.slipImage || draft.slipUrl;
@@ -57,11 +61,17 @@ export default function PaymentAndSlipSection({
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload size={14} />
-                {isUploadingSlip ? 'กำลังอัปโหลด & ตรวจ OCR...' : 'อัปโหลดสลิป / แปะ Ctrl+V'}
+                {isUploadingSlip ? 'กำลังอัปโหลดสลิป...' : 'อัปโหลดสลิป / แปะ Ctrl+V'}
               </button>
-              <span className="text-[12px] text-slate-500">
-                กด <kbd className="px-1 py-0.5 bg-white border border-slate-300 rounded text-[11px]">Ctrl+V</kbd> วางสลิป + ตรวจยอด OCR อัตโนมัติ
-              </span>
+              <label className="inline-flex items-center gap-1.5 text-[12px] text-slate-600 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={Boolean(autoSlipOcr)}
+                  onChange={(e) => onToggleAutoSlipOcr?.(e.target.checked)}
+                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span>ตรวจ OCR อัตโนมัติ</span>
+              </label>
             </div>
 
             {slipPreviewUrl && (
@@ -92,26 +102,40 @@ export default function PaymentAndSlipSection({
                         </div>
                       );
                     })() : (
-                      <div className="text-[12px] text-slate-500">พร้อมบันทึกแนบกับใบเสร็จ</div>
+                      <div className="text-[12px] text-slate-500">พร้อมบันทึกแนบกับใบเสร็จ (ยังไม่ตรวจ OCR)</div>
                     )}
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  className="bv2-btn bv2-btn-ghost-muted bv2-btn-sm"
-                  onClick={() =>
-                    onUpdateDraft({
-                      slipImage: null,
-                      slipUrl: null,
-                      slipStoragePath: null,
-                      slipVerificationStatus: 'none',
-                      ocrResult: null
-                    })
-                  }
-                >
-                  <Trash2 size={14} /> ลบ
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {typeof onVerifySlipOcr === 'function' && (
+                    <button
+                      type="button"
+                      disabled={isVerifyingOcr || isUploadingSlip}
+                      onClick={onVerifySlipOcr}
+                      title="ส่งรูปสลิปนี้ตรวจยอดและเลขที่อ้างอิงด้วย OCR"
+                      className="bv2-btn bv2-btn-secondary bv2-btn-sm"
+                    >
+                      <ScanText size={13} />
+                      {isVerifyingOcr ? 'กำลังตรวจ...' : 'ตรวจยอด OCR'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="bv2-btn bv2-btn-ghost-muted bv2-btn-sm"
+                    onClick={() =>
+                      onUpdateDraft({
+                        slipImage: null,
+                        slipUrl: null,
+                        slipStoragePath: null,
+                        slipVerificationStatus: 'none',
+                        ocrResult: null
+                      })
+                    }
+                  >
+                    <Trash2 size={14} /> ลบ
+                  </button>
+                </div>
               </div>
             )}
           </div>

@@ -46,7 +46,7 @@ export default function BillingV2Main() {
     dateRange,
     setDateRange,
     refreshOrders
-  } = useBillingOrders({ initialDateRange, enableServiceTodos: false });
+  } = useBillingOrders({ initialDateRange, enableServiceTodos: false, autoServerSearch: false });
 
   const [view, setView] = useState('list'); // 'list' | 'form'
   const [selectedOrderId, setSelectedOrderId] = useState(null);

@@ -31,6 +31,7 @@ const CREDIT_CACHE_TIME_KEY = 'dh_pos_credit_cache_time_v1';
 const SHIPPING_RULES_CACHE_KEY = 'dh_pos_shipping_rules_cache_v1';
 const SHIPPING_CONFIG_CACHE_KEY = 'dh_pos_shipping_config_cache_v1';
 const SHIPPING_CACHE_TIME_KEY = 'dh_pos_shipping_cache_time_v1';
+const AUTO_SLIP_OCR_PREF_KEY = 'dh_bv2_auto_slip_ocr_v1';
 const CACHE_TTL = 10 * 60 * 1000;
 
 const createEmptyRow = (isFreebie = false, defaultTaxRate = 0) => ({
@@ -318,6 +319,26 @@ export function useBillingV2Form({
   const [defaultShippingFee, setDefaultShippingFee] = useState(60);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingSlip, setIsUploadingSlip] = useState(false);
+  const [isVerifyingOcr, setIsVerifyingOcr] = useState(false);
+  const [autoSlipOcr, setAutoSlipOcr] = useState(() => {
+    try {
+      return localStorage.getItem(AUTO_SLIP_OCR_PREF_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleAutoSlipOcr = useCallback((nextVal) => {
+    setAutoSlipOcr((prev) => {
+      const resolved = typeof nextVal === 'boolean' ? nextVal : !prev;
+      try {
+        localStorage.setItem(AUTO_SLIP_OCR_PREF_KEY, String(resolved));
+      } catch {
+        // Ignore storage errors
+      }
+      return resolved;
+    });
+  }, []);
 
   const submitLockRef = useRef(false);
   const isMountedRef = useRef(true);
@@ -835,7 +856,65 @@ export function useBillingV2Form({
     }));
   }, []);
 
-  // R25: Slip Upload + OCR via centralized slipStorageService (same flow as usePosActions)
+  // R25: On-demand Slip OCR Verification (saves Cloud Vision API cost until cashier confirms image or enables autoSlipOcr)
+  const handleVerifySlipOcr = useCallback(
+    async (explicitSlipUrl = null, explicitOrderId = null, explicitFile = null) => {
+      const targetUrl = explicitSlipUrl || draft.slipUrl || draft.slipImage;
+      if (!targetUrl || typeof slipStorageService.verifySlipOcr !== 'function') return false;
+
+      setIsVerifyingOcr(true);
+      try {
+        const orderIdForSlip = explicitOrderId || draft.orderId || `DH-TEMP-${Math.floor(1000 + Math.random() * 9000)}`;
+        const ocrRes = await slipStorageService.verifySlipOcr(
+          targetUrl,
+          orderIdForSlip,
+          sanitizeNum(calc.remainingToPay),
+          explicitFile
+        );
+        if (!isMountedRef.current) return false;
+
+        if (ocrRes?.success && !ocrRes?.requiresManualVerification && ocrRes?.ocrData) {
+          const ocrData = ocrRes.ocrData;
+          const patch = {
+            slipVerificationStatus: 'verified',
+            ocrResult: ocrData
+          };
+          if (ocrData.transactionRef && ocrData.transactionRef !== 'n/a') {
+            patch.transactionRef = ocrData.transactionRef;
+          }
+          if (ocrData.bankAccount && ['BAY', 'KBANK', 'SCB', 'BBL', 'KTB'].includes(ocrData.bankAccount)) {
+            patch.bankAccount = ocrData.bankAccount;
+            patch.paymentMethod = 'Transfer';
+          }
+          updateDraft(patch);
+          if (ocrRes.isDuplicate && ocrRes.warning) {
+            toast.error(ocrRes.warning, { duration: 6000 });
+          } else {
+            toast.success(
+              `ตรวจยอด OCR สำเร็จ (฿${Number(ocrData?.amount || calc.remainingToPay).toLocaleString('th-TH', { minimumFractionDigits: 2 })})`
+            );
+          }
+          return true;
+        }
+
+        toast(ocrRes?.message || 'ไม่สามารถอ่านข้อมูลสลิปอัตโนมัติได้ กรุณาตรวจสอบยอดด้วยตนเอง', { icon: 'ℹ️' });
+        return false;
+      } catch (ocrErr) {
+        console.warn('[BillingV2] OCR warning:', ocrErr);
+        if (isMountedRef.current) {
+          toast.error('ตรวจยอด OCR ไม่สำเร็จ กรุณาตรวจสอบสลิปด้วยตนเอง');
+        }
+        return false;
+      } finally {
+        if (isMountedRef.current) {
+          setIsVerifyingOcr(false);
+        }
+      }
+    },
+    [calc.remainingToPay, draft.orderId, draft.slipImage, draft.slipUrl, updateDraft]
+  );
+
+  // R25: Slip Upload via centralized slipStorageService (OCR runs only if autoSlipOcr is enabled or manually triggered)
   const handleSlipUpload = useCallback(
     async (file) => {
       if (!file) return;
@@ -856,49 +935,19 @@ export function useBillingV2Form({
           sessionUploadedSlipsRef.current.add(storagePath);
         }
 
-        let ocrData = null;
-        let isOcrVerified = false;
-        try {
-          if (typeof slipStorageService.verifySlipOcr === 'function') {
-            const ocrRes = await slipStorageService.verifySlipOcr(
-              uploadedUrl,
-              orderIdForSlip,
-              sanitizeNum(calc.remainingToPay),
-              file
-            );
-            if (ocrRes?.success && !ocrRes?.requiresManualVerification && ocrRes?.ocrData) {
-              ocrData = ocrRes.ocrData;
-              isOcrVerified = true;
-            }
-          }
-        } catch (ocrErr) {
-          console.warn('[BillingV2] OCR warning:', ocrErr);
-        }
-
-        const patch = {
+        updateDraft({
           slipImage: uploadedUrl,
           slipUrl: uploadedUrl,
           slipStoragePath: storagePath,
-          slipVerificationStatus: isOcrVerified ? 'verified' : 'unverified',
-          ocrResult: ocrData || null
-        };
-        if (isOcrVerified && ocrData) {
-          if (ocrData.transactionRef && ocrData.transactionRef !== 'n/a') {
-            patch.transactionRef = ocrData.transactionRef;
-          }
-          if (ocrData.bankAccount && ['BAY', 'KBANK', 'SCB', 'BBL', 'KTB'].includes(ocrData.bankAccount)) {
-            patch.bankAccount = ocrData.bankAccount;
-            patch.paymentMethod = 'Transfer';
-          }
-        }
+          slipVerificationStatus: 'unverified',
+          ocrResult: null
+        });
 
-        if (!isMountedRef.current) return;
-        updateDraft(patch);
-        toast.success(
-          isOcrVerified
-            ? `แนบสลิปและตรวจยอด OCR ตรงกัน (฿${Number(ocrData?.amount || calc.remainingToPay).toLocaleString('th-TH', { minimumFractionDigits: 2 })})`
-            : 'แนบสลิปโอนเงินเรียบร้อย'
-        );
+        if (autoSlipOcr) {
+          await handleVerifySlipOcr(uploadedUrl, orderIdForSlip, file);
+        } else {
+          toast.success('แนบสลิปโอนเงินเรียบร้อย (กดปุ่ม "ตรวจยอด OCR" หากต้องการให้ระบบอ่านยอด)');
+        }
       } catch (err) {
         console.error('[BillingV2] Slip upload error:', err);
         if (isMountedRef.current) {
@@ -910,7 +959,7 @@ export function useBillingV2Form({
         }
       }
     },
-    [calc.remainingToPay, draft.orderId, updateDraft]
+    [autoSlipOcr, draft.orderId, handleVerifySlipOcr, updateDraft]
   );
 
   // R24: Confirm before leaving form via styled Pop-up Modal
@@ -1328,6 +1377,9 @@ export function useBillingV2Form({
     activeFreebies,
     isSaving,
     isUploadingSlip,
+    isVerifyingOcr,
+    autoSlipOcr,
+    toggleAutoSlipOcr,
     customerInputRef,
     firstItemInputRef,
     cashInputRef,
@@ -1344,6 +1396,7 @@ export function useBillingV2Form({
     handlePaymentModeChange,
     handleShippingChange,
     handleSlipUpload,
+    handleVerifySlipOcr,
     handleSaveOrder,
     handleRequestClose,
     showExitConfirm,

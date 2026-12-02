@@ -469,6 +469,56 @@ export const applyActiveStatsDelta = (customersList, activeStatsMap, isFullCatal
 };
 
 /**
+ * ⚡ Zero-Read / Zero-Write Local Customer Cache Patch
+ * Updates `lastOrderDate` / `creditPoints` / `walletBalance` in SessionStorage & LocalStorage
+ * immediately after billing without rewriting the entire `catalogs/customers_directory` doc in Firestore.
+ * (Authoritative `users/{uid}` is already updated atomically inside the billing transaction;
+ *  other terminals pick up the change via Bounded Delta Sync on `users.updatedAt`.)
+ */
+export const patchCachedCustomerLocally = async (customerPatch) => {
+  if (!customerPatch || typeof window === 'undefined') return false;
+  const targetId = customerPatch.uid || customerPatch.id;
+  if (!targetId) return false;
+
+  try {
+    const { cachedUsers } = await readCachedCustomers();
+    if (!Array.isArray(cachedUsers) || cachedUsers.length === 0) return false;
+
+    let changed = false;
+    const updated = cachedUsers.map((c) => {
+      if (c.uid !== targetId && c.id !== targetId) return c;
+      changed = true;
+      const mergedLastOrder = Math.max(
+        Number(customerPatch.lastOrderDate || 0),
+        Number(c.lastOrderDate || 0)
+      );
+      const nextPoints =
+        typeof customerPatch.creditPoints === 'number'
+          ? customerPatch.creditPoints
+          : c.creditPoints;
+      const nextWallet =
+        typeof customerPatch.walletBalance === 'number'
+          ? customerPatch.walletBalance
+          : c.walletBalance;
+      return {
+        ...c,
+        ...(mergedLastOrder > 0 ? { lastOrderDate: mergedLastOrder } : {}),
+        ...(nextPoints !== undefined ? { creditPoints: nextPoints, points: nextPoints } : {}),
+        ...(nextWallet !== undefined ? { walletBalance: nextWallet } : {})
+      };
+    });
+
+    if (changed) {
+      writeCachedCustomers(updated);
+    }
+    return changed;
+  } catch (err) {
+    console.warn('⚠️ [CustomerCache] Local customer patch warning:', err?.message || err);
+    return false;
+  }
+};
+
+/**
  * 🔄 Auto-Sync single customer to Directory Chunk in Firestore (Client-side sync on mutation)
  */
 export const syncCustomerToDirectoryChunk = async (customer, action = 'upsert') => {

@@ -24,6 +24,58 @@ export const VALID_STAFF_ROLES = [
     'ผู้จัดการ', 'เจ้าของ', 'admin ฝ่ายขาย', 'จัดแพ็ค', 'การบัญชี', 'อื่นๆ'
 ];
 
+export const ACTIVE_STAFF_ROLES = [
+    'admin', 'manager', 'staff', 'packer', 'developer', 'finance', 'owner',
+    'ผู้จัดการ', 'เจ้าของ', 'admin ฝ่ายขาย', 'จัดแพ็ค', 'การบัญชี'
+];
+
+/**
+ * Lightweight staff lookup for billing/dashboard nickname resolution.
+ * Excludes unapproved/pending accounts (saves unnecessary `isApproved == false` query).
+ */
+export const getActiveStaffDirectory = async () => {
+    try {
+        const usersRef = getUsersCollectionRef();
+        const chunk1 = ACTIVE_STAFF_ROLES.slice(0, 10);
+        const chunk2 = ACTIVE_STAFF_ROLES.slice(10);
+
+        const promises = [
+            getDocs(query(usersRef, where('isStaff', '==', true), limit(100))),
+            getDocs(query(usersRef, where('role', 'in', chunk1), limit(100)))
+        ];
+        if (chunk2.length > 0) {
+            promises.push(getDocs(query(usersRef, where('role', 'in', chunk2), limit(100))));
+        }
+
+        const snaps = await Promise.all(promises);
+        const staffMap = new Map();
+        snaps.forEach(snap => {
+            snap.docs.forEach(docSnap => {
+                if (!staffMap.has(docSnap.id)) {
+                    const data = docSnap.data();
+                    if (data.status !== 'deleted') {
+                        staffMap.set(docSnap.id, {
+                            id: docSnap.id,
+                            uid: docSnap.id,
+                            nickname: data.nickname || '',
+                            displayName: data.displayName || '',
+                            firstName: data.firstName || '',
+                            lastName: data.lastName || '',
+                            email: data.email || '',
+                            role: data.role || ''
+                        });
+                    }
+                }
+            });
+        });
+
+        return Array.from(staffMap.values());
+    } catch (error) {
+        console.error("❌ [UserStaffService] Get Active Staff Directory Error:", error);
+        return [];
+    }
+};
+
 export const getAllStaff = async (includeInactive = false) => {
     try {
         const usersRef = getUsersCollectionRef();

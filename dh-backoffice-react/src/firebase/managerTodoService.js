@@ -1,8 +1,77 @@
-import { db } from './config';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, db } from './config';
 import { 
   collection, query, where, doc, getDoc, updateDoc, deleteDoc, serverTimestamp, onSnapshot, limit, orderBy
 } from 'firebase/firestore';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
+import { subscribeRawPendingTodos } from './todo/todoQueryService';
+
+// ⚡ Shared Singleton Feed for Pending Manager Claims (eliminates duplicate `claims` listeners between AdminLayout & ManagerTodo)
+let singletonPendingClaims = null;
+let singletonClaimsUnsub = null;
+let singletonClaimsAuthAttached = false;
+const claimSubscribers = new Set();
+
+export function resetManagerClaimsSingleton() {
+  if (typeof singletonClaimsUnsub === 'function') {
+    try { singletonClaimsUnsub(); } catch { /* ignore */ }
+    singletonClaimsUnsub = null;
+  }
+  singletonPendingClaims = null;
+  claimSubscribers.clear();
+}
+
+function attachClaimsAuthCleanup() {
+  if (singletonClaimsAuthAttached || !auth) return;
+  singletonClaimsAuthAttached = true;
+  try {
+    onAuthStateChanged(auth, (currentUser) => {
+      if (!currentUser) {
+        resetManagerClaimsSingleton();
+      }
+    });
+  } catch {
+    // Ignore in test environments
+  }
+}
+
+function subscribeSingletonPendingClaims(onData, onError) {
+  attachClaimsAuthCleanup();
+  const entry = { onData, onError };
+  claimSubscribers.add(entry);
+
+  if (!singletonClaimsUnsub) {
+    try {
+      const claimsRef = collection(db, getCollectionPath('claims'));
+      const qClaims = query(
+        claimsRef,
+        where('status', 'in', ['pending_manager', 'waiting_item', 'processing']),
+        orderBy('createdAt', 'desc'),
+        limit(200)
+      );
+      singletonClaimsUnsub = onSnapshot(qClaims, (snapshot) => {
+        singletonPendingClaims = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        claimSubscribers.forEach((sub) => {
+          try { sub.onData?.(singletonPendingClaims); } catch { /* ignore */ }
+        });
+      }, (error) => {
+        console.error("🔥 Error subscribing to manager claims:", error);
+        claimSubscribers.forEach((sub) => {
+          try { sub.onError?.(error); } catch { /* ignore */ }
+        });
+      });
+    } catch (err) {
+      console.error("🔥 Query Setup Error (Manager Claims Singleton):", err);
+      onError?.(err);
+    }
+  } else if (Array.isArray(singletonPendingClaims)) {
+    onData?.(singletonPendingClaims);
+  }
+
+  return () => {
+    claimSubscribers.delete(entry);
+  };
+}
 
 // ----------------------------------------------------------------------
 // 🏷️ ประกาศตัวแปรกลุ่มงานของ "ผู้จัดการ" (Manager Task Types)
@@ -48,27 +117,9 @@ export const CLAIM_TASK_TYPES = [
 
 export const managerTodoService = {
   // ----------------------------------------------------------------------
-  // 📡 1. ดึงข้อมูลงานของผู้จัดการแบบ Real-time (ผสาน 'todos' และ 'claims')
+  // 📡 1. ดึงข้อมูลงานของผู้จัดการแบบ Real-time (แชร์ Singleton 'todos' + 'claims' 0 Extra Reads)
   // ----------------------------------------------------------------------
   subscribeManagerApprovals: (callback) => {
-    // 1. ดึงงานทั่วไปที่ไม่ใช่ Claim จาก 'todos'
-    const todosRef = collection(db, getCollectionPath('todos'));
-    const qTodos = query(
-      todosRef,
-      where('status', 'in', ['todo', 'pending', 'pending_manager', 'waiting_item', 'processing']),
-      orderBy('createdAt', 'desc'),
-      limit(2000)
-    );
-
-    // 2. ดึงงาน Claim/Return/Exchange/Cancel จาก 'claims' (Single Source of Truth)
-    const claimsRef = collection(db, getCollectionPath('claims'));
-    const qClaims = query(
-      claimsRef,
-      where('status', 'in', ['pending_manager', 'waiting_item', 'processing']),
-      orderBy('createdAt', 'desc'),
-      limit(500)
-    );
-
     let currentTodos = [];
     let currentClaims = [];
 
@@ -84,8 +135,10 @@ export const managerTodoService = {
       // Deduplicate by doc ID: authoritative 'claims' records take precedence over shadow 'todos'
       const taskMap = new Map();
 
-      // Filter todos for non-claim manager task types
+      // Filter todos for non-claim manager task types (matching exact statuses: todo, pending, pending_manager, waiting_item, processing)
       currentTodos.forEach(todo => {
+        const st = String(todo.status || '').toLowerCase();
+        if (st === 'in_progress') return;
         const typeToCheck = todo.type || todo.taskType;
         if (MANAGER_TASK_TYPES.includes(typeToCheck) && !CLAIM_TASK_TYPES.includes(typeToCheck)) {
           taskMap.set(todo.id, todo);
@@ -105,16 +158,16 @@ export const managerTodoService = {
       callback(merged);
     };
 
-    const unsubscribeTodos = onSnapshot(qTodos, (snapshot) => {
-      currentTodos = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    const unsubscribeTodos = subscribeRawPendingTodos((todosList) => {
+      currentTodos = Array.isArray(todosList) ? todosList : [];
       emitMerged();
     }, (error) => {
       console.error("🔥 Error subscribing to manager todos:", error);
       callback([], error);
     });
 
-    const unsubscribeClaims = onSnapshot(qClaims, (snapshot) => {
-      currentClaims = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    const unsubscribeClaims = subscribeSingletonPendingClaims((claimsList) => {
+      currentClaims = Array.isArray(claimsList) ? claimsList : [];
       emitMerged();
     }, (error) => {
       console.error("🔥 Error subscribing to manager claims:", error);
