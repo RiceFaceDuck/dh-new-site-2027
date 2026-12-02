@@ -20,7 +20,8 @@ export default function ReceiptFooter({
     totalItemsCount = 0,
     totalQtyCount = 0,
     _vatOnShipping = false,
-    bankAccountDisplay = ''
+    bankAccountDisplay = '',
+    bankAccountLabel = 'รับโอนเข้าบัญชี'
 }) {
     const round2 = (val) => Math.round(Number(val || 0) * 100) / 100;
     const effectivePayableTotal = _payableTotal !== null && _payableTotal !== undefined
@@ -103,8 +104,8 @@ export default function ReceiptFooter({
                             </span>
                         </div>
                         {bankAccountDisplay && (
-                            <div className="border-l-[2.5px] border-blue-600 pl-2.5 py-0.5 text-[10px] font-normal text-slate-800 leading-snug">
-                                <span className="block font-semibold text-[9.5px] text-slate-900">รับโอนเข้าบัญชี</span>
+                            <div className={`border-l-[2.5px] ${bankAccountLabel === 'สถานะการชำระเงิน' ? 'border-amber-500' : 'border-blue-600'} pl-2.5 py-0.5 text-[10px] font-normal text-slate-800 leading-snug`}>
+                                <span className="block font-semibold text-[9.5px] text-slate-900">{bankAccountLabel}</span>
                                 {bankAccountDisplay}
                             </div>
                         )}

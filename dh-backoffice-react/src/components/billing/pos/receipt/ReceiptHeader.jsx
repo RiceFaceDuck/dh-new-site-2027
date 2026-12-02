@@ -33,7 +33,7 @@ export default function ReceiptHeader({
             {/* Header: Clean & Single-Line Contact */}
             <div className="flex justify-between items-start gap-3 border-b-[1.5px] border-slate-900 pb-2.5 mb-2.5">
                 <div className="flex gap-3 items-center min-w-0">
-                    <img src="/dh-logo.png" alt="Logo" className="h-[30px] w-auto object-contain shrink-0" onError={(e)=>e.target.style.display='none'} loading="lazy" />
+                    <img src="/dh-logo.png" alt="Logo" className="h-[30px] w-auto object-contain shrink-0" loading="eager" decoding="sync" />
                     <div className="min-w-0">
                         <h1 className="font-bold text-[15px] leading-tight text-slate-900">บริษัท ดีเอช โน๊ตบุ๊ค จำกัด</h1>
                         <p className="text-[10px] text-slate-800 font-normal whitespace-nowrap mt-0.5">

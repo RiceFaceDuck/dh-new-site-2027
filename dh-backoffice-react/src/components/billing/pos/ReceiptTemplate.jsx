@@ -190,19 +190,38 @@ function processReceiptData(props) {
     );
     const _payableTotal = Math.max(0, Math.round((_netTotal - _walletUsed) * 100) / 100);
 
-    // Bank account label (only show for Transfer/QR payments, never for Cash/Credit)
+    // Bank account / payment status label (Transfer/QR/Unpaid/Credit; hidden for Cash)
     const paymentMethod = data.paymentMethod || data.paymentType || 'Transfer';
     const isTransferPayment = ['transfer', 'โอนเงิน', 'qr', 'promptpay'].includes(String(paymentMethod).trim().toLowerCase());
-    const bankAccount = data.bankAccount || data.paymentDetails?.bankAccount || 'BAY';
-    const customBankAccount = data.customBankAccount || data.paymentDetails?.customBankAccount || '';
+    const rawBankVal = String(data.bankAccount || data.paymentDetails?.bankAccount || '').trim();
+    const rawBankUpper = rawBankVal.toUpperCase();
+    const customBankAccount = String(data.customBankAccount || data.paymentDetails?.customBankAccount || '').trim();
+    const paymentStatusLower = String(data.paymentStatus || '').trim().toLowerCase();
+    const orderStatusLower = String(data.orderStatus || data.status || '').trim().toLowerCase();
+
+    let bankAccountLabel = 'รับโอนเข้าบัญชี';
     let bankAccountDisplay = '';
 
-    if (isTransferPayment && bankAccount) {
-        if (bankAccount === 'CUSTOM' && customBankAccount) {
+    if (
+        rawBankUpper === 'CREDIT_UNPAID' ||
+        paymentStatusLower === 'on_account' ||
+        orderStatusLower === 'on_account' ||
+        Boolean(data.isCreditBill)
+    ) {
+        bankAccountLabel = 'สถานะการชำระเงิน';
+        bankAccountDisplay = 'ค้างชำระ (ลูกค้าเครดิต)';
+    } else if (
+        rawBankUpper === 'UNPAID' ||
+        (isTransferPayment && !rawBankVal && ['draft', 'pending', 'unpaid'].includes(orderStatusLower || paymentStatusLower))
+    ) {
+        bankAccountLabel = 'สถานะการชำระเงิน';
+        bankAccountDisplay = 'ยังไม่ชำระเงิน (รอโอน)';
+    } else if (isTransferPayment && rawBankVal) {
+        bankAccountLabel = 'รับโอนเข้าบัญชี';
+        if (rawBankUpper === 'CUSTOM' && customBankAccount) {
             bankAccountDisplay = customBankAccount;
         } else {
-            const rawBank = String(bankAccount || '').trim();
-            bankAccountDisplay = getBankLabel(rawBank);
+            bankAccountDisplay = getBankLabel(rawBankVal);
             if (bankAccountDisplay.startsWith('เข้าบัญชี: ')) {
                 bankAccountDisplay = bankAccountDisplay.replace('เข้าบัญชี: ', '').replace(' (default)', '');
             }
@@ -233,7 +252,8 @@ function processReceiptData(props) {
         totalItemsCount,
         totalQtyCount,
         _vatOnShipping,
-        bankAccountDisplay
+        bankAccountDisplay,
+        bankAccountLabel
     };
 }
 
@@ -241,9 +261,10 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
     if (!printContent) return;
 
     const normalizedMode = printMode === 'color' || printMode === 'copy' ? printMode : 'both';
+    const eagerContentHtml = printContent.outerHTML.replace(/loading=["']lazy["']/gi, 'loading="eager"');
     const pagesHtml = [
-        normalizedMode !== 'copy' ? `<div class="print-page">${printContent.outerHTML}</div>` : '',
-        normalizedMode !== 'color' ? `<div class="print-page copy-page">${printContent.outerHTML}</div>` : ''
+        normalizedMode !== 'copy' ? `<div class="print-page">${eagerContentHtml}</div>` : '',
+        normalizedMode !== 'color' ? `<div class="print-page copy-page">${eagerContentHtml}</div>` : ''
     ].filter(Boolean).join('\n');
 
     const oldIframe = document.getElementById('dh-print-iframe-a5');
@@ -252,12 +273,14 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
     const iframe = document.createElement('iframe');
     iframe.id = 'dh-print-iframe-a5';
     iframe.style.position = 'fixed';
-    iframe.style.left = '-9999px';
+    iframe.style.left = '0';
     iframe.style.top = '0';
     iframe.style.width = '148mm';
     iframe.style.height = '210mm';
     iframe.style.border = '0';
-    iframe.style.visibility = 'hidden';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
+    iframe.style.zIndex = '-1';
     document.body.appendChild(iframe);
 
     const styles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
@@ -271,6 +294,7 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
         <html lang="th">
         <head>
             <meta charset="utf-8">
+            <base href="${window.location.origin}/">
             <title>A5 Receipt - ${orderId || 'Draft'}</title>
             ${styles}
             <style>
@@ -394,7 +418,10 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
             ${pagesHtml}
             <script>
                 window.onload = function() {
-                    setTimeout(function() {
+                    var printed = false;
+                    var triggerPrint = function() {
+                        if (printed) return;
+                        printed = true;
                         var MAX_SAFE_H = 690;
                         document.querySelectorAll('.receipt-page-container').forEach(function(el) {
                             var h = el.scrollHeight;
@@ -404,7 +431,33 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                         });
                         window.focus();
                         window.print();
-                    }, 600);
+                    };
+
+                    var imgs = Array.prototype.slice.call(document.querySelectorAll('img'));
+                    var imgPromises = imgs.map(function(img) {
+                        img.loading = 'eager';
+                        var waitLoad = img.complete
+                            ? Promise.resolve()
+                            : new Promise(function(resolve) {
+                                img.addEventListener('load', resolve, { once: true });
+                                img.addEventListener('error', resolve, { once: true });
+                            });
+                        return waitLoad.then(function() {
+                            return typeof img.decode === 'function'
+                                ? img.decode().catch(function() {})
+                                : Promise.resolve();
+                        });
+                    });
+
+                    var fontsReady = (document.fonts && document.fonts.ready)
+                        ? document.fonts.ready.catch(function() {})
+                        : Promise.resolve();
+
+                    var fallbackTimer = setTimeout(triggerPrint, 2500);
+                    Promise.all(imgPromises.concat([fontsReady])).then(function() {
+                        clearTimeout(fallbackTimer);
+                        setTimeout(triggerPrint, 120);
+                    });
                 };
             </script>
         </body>
@@ -442,7 +495,8 @@ export function ReceiptA5Sheets({
         totalItemsCount,
         totalQtyCount,
         _vatOnShipping,
-        bankAccountDisplay
+        bankAccountDisplay,
+        bankAccountLabel
     } = processReceiptData({ ...restProps, convertToThaiBahtText });
 
     const rawPhone = customer?.phone || data.customerInfo?.phone || data.walkInPhone;
@@ -523,6 +577,7 @@ export function ReceiptA5Sheets({
                             totalQtyCount={totalQtyCount}
                             _vatOnShipping={_vatOnShipping}
                             bankAccountDisplay={bankAccountDisplay}
+                            bankAccountLabel={bankAccountLabel}
                         />
                     </div>
                 );
@@ -563,7 +618,8 @@ export default function ReceiptTemplate(props) {
         totalItemsCount,
         totalQtyCount,
         _vatOnShipping,
-        bankAccountDisplay
+        bankAccountDisplay,
+        bankAccountLabel
     } = processReceiptData(props);
 
     const [format, setFormat] = useState(data.receiptFormat || 'short');
@@ -700,6 +756,7 @@ export default function ReceiptTemplate(props) {
                                     totalQtyCount={totalQtyCount}
                                     _vatOnShipping={_vatOnShipping}
                                     bankAccountDisplay={bankAccountDisplay}
+                                    bankAccountLabel={bankAccountLabel}
                                 />
                             </div>
                         );
