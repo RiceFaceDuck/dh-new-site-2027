@@ -7,19 +7,47 @@ export default function SummarySlab({
   onUpdateDraft,
   onOpenPromoModal
 }) {
+  const MAX_BILL_NOTES = 3;
+  const noteLines = String(draft.billNote || '').split(/\r?\n/);
+  const activeNoteCount = draft.billNote ? noteLines.length : 0;
+
+  const handleBillNoteKeyDown = (e) => {
+    if (e.key === 'Enter' && noteLines.length >= MAX_BILL_NOTES) {
+      e.preventDefault();
+    }
+  };
+
+  const handleBillNoteChange = (e) => {
+    const raw = e.target.value;
+    const clamped = raw.split(/\r?\n/).slice(0, MAX_BILL_NOTES).join('\n');
+    onUpdateDraft({ billNote: clamped });
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-6 items-start">
-      {/* Left: Bill Note */}
+      {/* Left: Bill Note (Up to 3 lines via Enter) */}
       <div>
-        <label className="block text-[13px] font-medium text-slate-700 mb-1.5">บันทึกย่อ</label>
+        <div className="flex items-center justify-between mb-1.5">
+          <label className="block text-[13px] font-medium text-slate-700">บันทึกย่อ</label>
+          <span
+            className={`text-[11.5px] font-medium tabular-nums ${
+              activeNoteCount >= MAX_BILL_NOTES ? 'text-amber-600' : 'text-slate-400'
+            }`}
+          >
+            {activeNoteCount}/{MAX_BILL_NOTES} โน้ต
+          </span>
+        </div>
         <textarea
-          className="bv2-textarea"
-          rows={4}
-          placeholder="เช่น ห่อกันกระแทกหนาพิเศษ, ส่งก่อนบ่าย 3, หมายเหตุท้ายบิล..."
+          className="bv2-textarea leading-relaxed"
+          rows={3}
+          placeholder={'โน้ต 1: เช่น ห่อกันกระแทกหนาพิเศษ\nโน้ต 2: เช่น ส่งก่อนบ่าย 3\nโน้ต 3: เช่น หมายเหตุท้ายบิล (กด Enter ขึ้นข้อใหม่)'}
           value={draft.billNote}
-          onChange={(e) => onUpdateDraft({ billNote: e.target.value })}
+          onKeyDown={handleBillNoteKeyDown}
+          onChange={handleBillNoteChange}
         />
-        <div className="text-[12px] text-slate-400 mt-1">จะแสดงในใบเสร็จการขาย A5</div>
+        <div className="text-[12px] text-slate-400 mt-1">
+          กด Enter เพื่อขึ้นโน้ตใหม่ได้สูงสุด 3 บรรทัด (แสดงในใบเสร็จการขาย A5)
+        </div>
       </div>
 
       {/* Right: Soft Summary Slab (#F8FAFC) */}

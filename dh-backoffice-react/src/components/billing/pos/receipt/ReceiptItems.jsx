@@ -15,15 +15,15 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
     const round2 = (val) => Math.round(Number(val || 0) * 100) / 100;
 
     return (
-        <table className="w-full mb-2 border-collapse table-fixed" style={{ fontFamily: "'IBM Plex Sans Thai', sans-serif", fontVariantNumeric: 'tabular-nums' }}>
+        <table className="w-full mb-3 border-collapse table-fixed" style={{ fontFamily: "'IBM Plex Sans Thai', 'Sarabun', sans-serif", fontVariantNumeric: 'tabular-nums' }}>
             <thead>
-                <tr className="border-b border-black">
-                    <th className="py-1 text-center w-6 font-black">#</th>
-                    <th className="py-1 text-left pl-1 w-[86px] font-black whitespace-nowrap">SKU</th>
-                    <th className="py-1 text-left pl-1 font-black">รายการสินค้า</th>
-                    <th className="py-1 text-center w-8 font-black">Qty</th>
-                    <th className="py-1 text-right w-[64px] font-black pr-1 whitespace-nowrap">ราคา/หน่วย</th>
-                    <th className="py-1 text-right w-[74px] font-black pr-1 whitespace-nowrap">จำนวนเงิน</th>
+                <tr className="border-t border-slate-200 border-b-[1.5px] border-b-slate-900">
+                    <th className="py-1.5 text-center w-6 text-[10.5px] font-semibold text-slate-600">#</th>
+                    <th className="py-1.5 text-left pl-1 w-[98px] text-[10.5px] font-semibold text-slate-600 whitespace-nowrap">SKU</th>
+                    <th className="py-1.5 text-left pl-1 text-[10.5px] font-semibold text-slate-600">รายการสินค้า</th>
+                    <th className="py-1.5 text-center w-8 text-[10.5px] font-semibold text-slate-600">Qty</th>
+                    <th className="py-1.5 text-right w-[66px] text-[10.5px] font-semibold text-slate-600 pr-1 whitespace-nowrap">ราคา/หน่วย</th>
+                    <th className="py-1.5 text-right w-[74px] text-[10.5px] font-semibold text-slate-600 pr-1 whitespace-nowrap">จำนวนเงิน</th>
                 </tr>
             </thead>
             <tbody>
@@ -31,13 +31,13 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                     const itemIndex = startIndex + idx + 1;
                     if (item.isEmptyRow) {
                         return (
-                            <tr key={idx} className="border-b border-gray-100 border-dashed" style={{ height: '42px' }}>
-                                <td className="pt-1.5 pb-1 text-center text-gray-300 font-bold align-top">{itemIndex}</td>
-                                <td className="pt-1.5 pb-1 pl-1 text-gray-300 font-medium align-top">-</td>
-                                <td className="pt-1.5 pb-1 pl-1 text-gray-300 font-medium align-top">-</td>
-                                <td className="pt-1.5 pb-1 text-center text-gray-300 align-top">-</td>
-                                <td className="pt-1.5 pb-1 text-right pr-1 text-gray-300 align-top">-</td>
-                                <td className="pt-1.5 pb-1 text-right pr-1 text-gray-300 align-top">-</td>
+                            <tr key={idx} className="border-b border-slate-100 border-dashed" style={{ height: '40px' }}>
+                                <td className="pt-1.5 pb-1 text-center text-slate-300 font-normal align-top">{itemIndex}</td>
+                                <td className="pt-1.5 pb-1 pl-1 text-slate-300 font-normal align-top">-</td>
+                                <td className="pt-1.5 pb-1 pl-1 text-slate-300 font-normal align-top">-</td>
+                                <td className="pt-1.5 pb-1 text-center text-slate-300 font-normal align-top">-</td>
+                                <td className="pt-1.5 pb-1 text-right pr-1 text-slate-300 font-normal align-top">-</td>
+                                <td className="pt-1.5 pb-1 text-right pr-1 text-slate-300 font-normal align-top">-</td>
                             </tr>
                         );
                     }
@@ -68,61 +68,61 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                     const itemName = item.name || item.itemName || '';
 
                     return (
-                        <tr key={idx} className={`border-b border-gray-200 border-dashed ${isFreebie ? 'text-gray-600' : ''}`} style={{ height: '42px' }}>
-                            <td className="pt-1.5 pb-1 text-center text-gray-400 font-bold align-top">
+                        <tr key={idx} className={`border-b border-slate-200 border-dashed ${isFreebie ? 'text-slate-600' : ''}`} style={{ height: '40px' }}>
+                            <td className="pt-1.5 pb-1 text-center text-slate-400 font-medium align-top">
                                 {isFreebie ? <span className="text-[10px]">🎁</span> : itemIndex}
                             </td>
                             <td className="pt-1.5 pb-1 pl-1 pr-1 align-top overflow-hidden">
                                 <span
-                                    className="block text-[10px] font-bold text-slate-900 uppercase tracking-tight leading-snug break-all"
-                                    style={{ fontFamily: "'IBM Plex Sans Thai', sans-serif", fontVariantNumeric: 'tabular-nums' }}
+                                    className="block text-[10px] font-medium text-slate-600 uppercase leading-snug break-all"
+                                    style={{ fontFamily: "'IBM Plex Sans Thai', 'Sarabun', sans-serif", fontVariantNumeric: 'tabular-nums' }}
                                     title={item.sku || ''}
                                 >
                                     {item.sku || '-'}
                                 </span>
                             </td>
                             <td className="pt-1.5 pb-1 pl-1 max-w-0 overflow-hidden align-top">
-                                <p className={`font-bold text-[11px] leading-tight line-clamp-2 break-words ${isFreebie ? 'italic' : ''}`} title={itemName}>
+                                <p className={`font-normal text-[11.5px] text-slate-900 leading-snug line-clamp-2 break-words ${isFreebie ? 'italic text-slate-600' : ''}`} title={itemName}>
                                     {itemName}
                                 </p>
                                 {(item.note || item.conditions?.length > 0) && (
                                     <div className="flex flex-wrap gap-1.5 items-center mt-0.5 truncate">
                                         {item.note && (
                                             <span 
-                                                className="text-[10.5px] font-bold leading-tight shrink-0 truncate"
+                                                className="text-[10px] font-medium leading-tight shrink-0 truncate"
                                                 style={{ color: (noteColorStyles[item.noteColor] || noteColorStyles.rose).text }}
                                             >
                                                 {item.note}
                                             </span>
                                         )}
                                         {item.conditions?.map((cond, cIdx) => (
-                                            <span key={cIdx} className="text-[10.5px] font-semibold text-gray-700 leading-tight shrink-0">
+                                            <span key={cIdx} className="text-[10px] font-normal text-slate-500 leading-tight shrink-0">
                                                 ({cond})
                                             </span>
                                         ))}
                                     </div>
                                 )}
                             </td>
-                            <td className="pt-1.5 pb-1 text-center font-black text-[11px] align-top">{qty}</td>
+                            <td className="pt-1.5 pb-1 text-center font-medium text-[11px] text-slate-900 align-top">{qty}</td>
                             <td className="pt-1.5 pb-1 text-right pr-1 align-top whitespace-nowrap">
-                                <span className={`font-bold text-[11px] block leading-tight ${isFreebie ? 'text-gray-500' : 'text-slate-700'}`}>
+                                <span className={`font-normal text-[11px] block leading-snug ${isFreebie ? 'text-slate-400' : 'text-slate-600'}`}>
                                     {unitPriceDisplay.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
                                 </span>
                             </td>
                             <td className="pt-1.5 pb-1 text-right pr-1 align-top">
                                 {isFreebie ? (
-                                    <span className="font-black text-[11px] text-gray-500 block leading-tight">0.00</span>
+                                    <span className="font-medium text-[11px] text-slate-400 block leading-snug">0.00</span>
                                 ) : hasDiscount ? (
                                     <div className="flex flex-col items-end justify-start">
-                                        <span className="font-black text-[11px] text-slate-900 leading-tight">
+                                        <span className="font-semibold text-[11.5px] text-slate-900 leading-snug">
                                             {priceDisplay.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
                                         </span>
-                                        <span className="line-through text-rose-500 font-semibold text-[10px] leading-tight">
+                                        <span className="line-through text-slate-400 font-normal text-[9.5px] leading-tight">
                                             {originalPriceDisplay.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
                                         </span>
                                     </div>
                                 ) : (
-                                    <span className="font-black text-[11px] text-slate-900 block leading-tight">
+                                    <span className="font-semibold text-[11.5px] text-slate-900 block leading-snug">
                                         {priceDisplay.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
                                     </span>
                                 )}
@@ -130,7 +130,7 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                         </tr>
                     );
                 }) : (
-                    <tr><td colSpan="6" className="py-4 text-center text-gray-400">ไม่มีข้อมูลสินค้า</td></tr>
+                    <tr><td colSpan="6" className="py-4 text-center text-slate-400 font-normal">ไม่มีข้อมูลสินค้า</td></tr>
                 )}
             </tbody>
         </table>

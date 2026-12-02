@@ -1,30 +1,39 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
 
-import NewTaskModal from '../components/todo/forms/NewTaskModal'; 
+import NewTaskModal from '../components/todo/forms/NewTaskModal';
 import GuideModal from '../components/common/GuideModal';
 import PremiumDialog from '../components/common/PremiumDialog';
-import { useCentralTodo } from './todo/hooks/useCentralTodo'; 
+import { useCentralTodo } from './todo/hooks/useCentralTodo';
 import { useTodoActionDispatcher } from './todo/hooks/useTodoActionDispatcher';
 import TodoPageHeader from './todo/components/TodoPageHeader';
 import TodoPageFilterBar from './todo/components/TodoPageFilterBar';
-import TodoPageList from './todo/components/TodoPageList';
+import {
+  TodoQueueList,
+  TodoDetailWorkspace,
+  getTaskCategory,
+  getUrgencyLevel,
+  getTaskRefCode
+} from './todo/components/TodoPageList';
 import NonExistingProducts from './todo/NonExistingProducts';
 
 export default function Todo() {
   const navigate = useNavigate();
-  
+
   const [filterType, setFilterType] = useState('PENDING');
+  const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  
-  const { 
+  const [selectedTaskId, setSelectedTaskId] = useState(null);
+  const [mobileShowDetail, setMobileShowDetail] = useState(false);
+
+  const {
     todos,
-    activeTodos, 
+    activeTodos,
     completedTodos,
-    loading, 
+    loading,
     completedLoading,
-    error: fetchError, 
+    error: fetchError,
     isSubmitting: isHookSubmitting,
     addManualTodo,
     updateTodoStatus,
@@ -36,7 +45,7 @@ export default function Todo() {
     dialogConfig,
     handleAction
   } = useTodoActionDispatcher({ todos, activeTodos, updateTodoStatus });
-  
+
   const [showHelp, setShowHelp] = useState(false);
   const [showNewTaskModal, setShowNewTaskModal] = useState(false);
   const [showSourcingModal, setShowSourcingModal] = useState(false);
@@ -53,115 +62,134 @@ export default function Todo() {
   const filterCounts = {
     pending: pendingCount,
     completed: completedCount,
-    all: completedTodos.length > 0 ? (activeTodos.length + completedTodos.length) : undefined
+    all: completedTodos.length > 0 ? activeTodos.length + completedTodos.length : undefined
   };
 
-  const filteredTodos = filterType === 'PENDING'
-    ? activeTodos
-    : filterType === 'COMPLETED'
-      ? completedTodos
-      : todos;
+  const displayTodos = useMemo(() => {
+    const baseList =
+      filterType === 'PENDING'
+        ? activeTodos
+        : filterType === 'COMPLETED'
+          ? completedTodos
+          : todos;
 
-  const displayTodos = filteredTodos.filter(todo => {
-    const searchLower = searchQuery.toLowerCase();
-    return searchQuery.trim() === '' || 
-      todo.id?.toLowerCase().includes(searchLower) ||
-      todo.customerName?.toLowerCase().includes(searchLower) ||
-      todo.shippingAddress?.fullName?.toLowerCase().includes(searchLower) ||
-      todo.orderId?.toLowerCase().includes(searchLower) ||
-      todo.title?.toLowerCase().includes(searchLower);
-  });
+    const searchLower = searchQuery.trim().toLowerCase();
+
+    return baseList.filter((todo) => {
+      // Category filter (0 Firestore Reads - client-side)
+      if (categoryFilter === 'URGENT') {
+        const urgency = getUrgencyLevel(todo);
+        if (urgency !== 'high' && urgency !== 'medium') return false;
+      } else if (categoryFilter !== 'ALL') {
+        if (getTaskCategory(todo) !== categoryFilter) return false;
+      }
+
+      if (!searchLower) return true;
+      const refCode = getTaskRefCode(todo).toLowerCase();
+      return (
+        todo.id?.toLowerCase().includes(searchLower) ||
+        refCode.includes(searchLower) ||
+        todo.customerName?.toLowerCase().includes(searchLower) ||
+        todo.shippingAddress?.fullName?.toLowerCase().includes(searchLower) ||
+        todo.orderId?.toLowerCase().includes(searchLower) ||
+        todo.referenceId?.toLowerCase().includes(searchLower) ||
+        todo.title?.toLowerCase().includes(searchLower)
+      );
+    });
+  }, [filterType, activeTodos, completedTodos, todos, categoryFilter, searchQuery]);
+
+  // Auto-select first task when current selection is missing or cleared
+  const activeTask = useMemo(() => {
+    if (displayTodos.length === 0) return null;
+    return displayTodos.find((t) => t.id === selectedTaskId) || displayTodos[0];
+  }, [displayTodos, selectedTaskId]);
+
+  const handleSelectTask = (id) => {
+    setSelectedTaskId(id);
+    setMobileShowDetail(true);
+  };
 
   return (
-    <div className="flex flex-col h-full w-full bg-(--dh-bg-surface) relative overflow-hidden font-sans transition-colors duration-300">
-      
-      <TodoPageHeader 
-        navigate={navigate} 
-        setShowHelp={setShowHelp} 
+    <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-slate-950 relative overflow-hidden font-sans">
+      <TodoPageHeader
+        navigate={navigate}
+        setShowHelp={setShowHelp}
         setShowNewTaskModal={setShowNewTaskModal}
         setShowSourcingModal={setShowSourcingModal}
       />
 
-      {/* Main Content Area: Split View 50/50 */}
-      <div className="flex flex-col lg:flex-row flex-1 overflow-hidden bg-slate-50/80 dark:bg-slate-900/50">
-        {/* Left Zone (50%): Filters + Recent Tasks */}
-        <div className="w-full lg:w-1/2 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60 shadow-[4px_0_24px_-6px_rgba(0,0,0,0.05)] backdrop-blur-md relative z-10">
-           <div className="p-4 sm:p-5 pb-0 shrink-0">
-              {fetchError && (
-                <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 mb-4 rounded-xl flex items-start gap-3 shadow-xs animate-in slide-in-from-top-2">
-                  <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-                  <p className="text-sm font-semibold">{fetchError}</p>
-                </div>
-              )}
-              
-              <TodoPageFilterBar 
-                searchQuery={searchQuery}
-                setSearchQuery={setSearchQuery}
-                filterType={filterType}
-                setFilterType={setFilterType}
-                displayCount={displayTodos.length}
-                counts={filterCounts}
-                onRefreshCompleted={refreshCompletedTodos}
-                isRefreshing={completedLoading}
-              />
-           </div>
+      {/* Operations Inbox: Master-Detail (42% Queue / 58% Active Workspace) */}
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+        {/* Left Pane: Filter + Queue List */}
+        <section
+          className={`${
+            mobileShowDetail ? 'hidden lg:flex' : 'flex'
+          } w-full lg:w-[42%] lg:min-w-[360px] lg:max-w-[520px] flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 min-h-0`}
+        >
+          {fetchError && (
+            <div className="mx-4 mt-3 bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2.5 rounded-md flex items-start gap-2.5 text-xs font-semibold">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <p>{fetchError}</p>
+            </div>
+          )}
 
-           {/* Left Scrollable Area */}
-           <div className="flex-1 overflow-y-auto p-4 sm:p-5 hide-scrollbar">
-              <TodoPageList 
-                loading={loading}
-                displayTodos={displayTodos}
-                searchQuery={searchQuery}
-                filterType={filterType}
-                processingId={processingId}
-                handleAction={handleAction}
-                isLeftZone={true}
-              />
-           </div>
-        </div>
+          <TodoPageFilterBar
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            filterType={filterType}
+            setFilterType={setFilterType}
+            categoryFilter={categoryFilter}
+            setCategoryFilter={setCategoryFilter}
+            displayCount={displayTodos.length}
+            counts={filterCounts}
+            onRefreshCompleted={refreshCompletedTodos}
+            isRefreshing={completedLoading}
+          />
 
-        {/* Right Zone (50%): Priority & Urgent Tasks */}
-        <div className="w-full lg:w-1/2 flex flex-col bg-slate-100/30 dark:bg-slate-900/30 relative">
-          <div className="p-4 sm:p-5 pb-0 shrink-0 border-b border-slate-200/50">
-             <h2 className="font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
-               <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
-               งานสำคัญ & ค้างดำเนินการ
-             </h2>
-             <p className="text-xs text-slate-500 mt-1 mb-3">กรองตามความสำคัญและเวลาที่ค้างนานที่สุด</p>
+          <div className="flex-1 overflow-y-auto">
+            <TodoQueueList
+              loading={loading}
+              displayTodos={displayTodos}
+              searchQuery={searchQuery}
+              selectedTaskId={activeTask?.id || null}
+              onSelectTask={handleSelectTask}
+            />
           </div>
-          
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-             <TodoPageList 
-                loading={loading}
-                displayTodos={displayTodos}
-                searchQuery={searchQuery}
-                filterType={filterType}
-                processingId={processingId}
-                handleAction={handleAction}
-                isLeftZone={false}
-              />
-          </div>
-        </div>
+        </section>
+
+        {/* Right Pane: Active Task Workspace */}
+        <main
+          className={`${
+            mobileShowDetail ? 'flex' : 'hidden lg:flex'
+          } flex-1 flex-col bg-slate-50/70 dark:bg-slate-950 min-w-0 min-h-0`}
+        >
+          <TodoDetailWorkspace
+            todo={activeTask}
+            processingId={processingId}
+            handleAction={handleAction}
+            onBackMobile={() => setMobileShowDetail(false)}
+          />
+        </main>
       </div>
 
-      <NewTaskModal 
-        isOpen={showNewTaskModal} 
-        onClose={() => setShowNewTaskModal(false)} 
+      <NewTaskModal
+        isOpen={showNewTaskModal}
+        onClose={() => setShowNewTaskModal(false)}
         onSubmit={handleCreateTask}
         isSubmitting={isHookSubmitting}
       />
 
       {/* Sourcing Demand Modal */}
       {showSourcingModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-purple-50/50 dark:bg-purple-950/20">
               <div className="flex items-center gap-2 text-purple-700 dark:text-purple-300 font-extrabold text-base">
                 <span>📦 รายการบันทึกสินค้ายังไม่มีจำหน่าย (Sourcing Demand)</span>
               </div>
-              <button 
+              <button
                 onClick={() => setShowSourcingModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-3 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors font-bold text-xs"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-3 py-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors font-bold text-xs cursor-pointer"
               >
                 ✕ ปิด
               </button>
@@ -173,29 +201,26 @@ export default function Todo() {
         </div>
       )}
 
-      <GuideModal 
+      <GuideModal
         isOpen={showHelp}
         onClose={() => setShowHelp(false)}
         title="คู่มือศูนย์ปฏิบัติการ (Todo Tasks)"
         config={{
-          description: "ระบบกระดานงาน (Todo Board) สำหรับจัดการงานต่างๆ แบบรวมศูนย์ ไม่ว่าจะเป็นการอนุมัติเคลม, ตรวจสอบสลิปโอนเงิน หรือคำร้องต่างๆ",
+          description: "ระบบกระดานงานแบบ Operations Inbox สำหรับจัดการงานต่างๆ แบบรวมศูนย์ ไม่ว่าจะเป็นการตรวจสอบสลิป, โอนเงินคืนลูกค้า, ออกใบกำกับภาษี หรือคำร้องต่างๆ",
           howTo: [
-            "<b>1. ภาพรวมการทำงาน:</b> ดูตัวกรอง (Filter) ด้านบนเพื่อเลือกประเภทงานที่ต้องการจัดการ",
-            "<b>2. การเริ่มงาน:</b> กดรับงาน เพื่อแสดงตัวตนว่าใครกำลังดูแลงานนี้อยู่",
-            "<b>3. การตรวจสอบสลิปโอนเงิน:</b> คลิกที่ 'การ์ดตรวจสอบยอด' เพื่อดูรายละเอียดที่มาของยอดชำระสุทธิ จากนั้นให้คลิกที่รูปสลิปเพื่อดูรูปขยาย แล้วตรวจสอบยอดเงิน-บัญชี-เวลา ให้ตรงกัน",
-            "<b>4. การตัดสินใจ:</b> ตรวจสอบข้อมูลให้ละเอียด ก่อนกด <b>'อนุมัติ'</b> หรือ <b>'ปฏิเสธ'</b>"
+            "<b>1. เลือกคิวงานฝั่งซ้าย:</b> ใช้ตัวกรองสถานะและหมวดหมู่ด้านบนเพื่อหาคิวงานที่ต้องการ",
+            "<b>2. ตรวจรายละเอียดฝั่งขวา:</b> คลิกงานทางซ้ายเพื่อเปิดใบงานฉบับเต็ม พร้อมรูปสลิปและรายละเอียดลูกค้า",
+            "<b>3. กดดำเนินการให้จบ:</b> กดปุ่มหลักด้านล่างใบงาน เช่น 'ไปที่งาน', 'ยืนยันโอนเงินคืนและปิดงาน', หรือ 'เริ่มงาน / เสร็จสิ้น'"
           ],
           tips: [
-            "งานตรวจสอบสลิป: หากมีข้อสงสัยว่าสลิปนี้ซ้ำหรือไม่ หรือรูปภาพไม่ชัดเจน คุณสามารถนำรูปสลิปส่งตรวจสอบกับทางธนาคารหรือบัญชีได้ก่อนกดอนุมัติ",
-            "งานเคลม: จะผูกกับระบบคลังสินค้า หากกดยอมรับ ระบบจะจัดการสต็อกและบันทึกประวัติให้ทันทีโดยอัตโนมัติ"
+            "งานตรวจสอบสลิป: กด 'ไปที่งาน' ระบบจะลงชื่อผู้รับผิดชอบและเปิดหน้าบิลนั้นให้อัตโนมัติ",
+            "งานโอนเงินคืน: กด 'ดูบิลต้นทาง' เพื่อตรวจยอด หรือกด 'ยืนยันโอนเงินคืนและปิดงาน' เมื่อโอนเสร็จ"
           ],
-          expectedResults: "<b>เมื่ออนุมัติสลิป:</b> ระบบจะสร้างเลขที่บิลรันนิ่งอัตโนมัติ แจ้งเตือนโกดัง และตัดสต็อก\n<b>เมื่อจัดการงานสำเร็จ:</b> งานนั้นจะหายไปจากหน้าจอนี้ และถูกเก็บไว้ในเมนู 'ประวัติ / จัดเก็บ' อย่างถาวร"
+          expectedResults: "<b>เมื่อจัดการงานสำเร็จ:</b> งานจะถูกย้ายออกจากคิวค้างและบันทึกลงประวัติ (Snapshot Bundle) โดยอัตโนมัติ"
         }}
       />
 
-      <PremiumDialog
-        {...dialogConfig}
-      />
+      <PremiumDialog {...dialogConfig} />
     </div>
   );
 }

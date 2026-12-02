@@ -96,8 +96,8 @@ const PaymentCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
           console.warn("Could not update todo to in_progress:", e);
         }
       }
-      toast.success('กำลังนำไปยังหน้าบิลเพื่อจัดการงาน...');
-      navigate('/billing', { state: { orderId: task.orderId, selectOrder: true } });
+      toast.success('กำลังนำไปยังหน้าใบเสร็จการขาย v.2 เพื่อจัดการงาน...');
+      navigate('/billing-v2', { state: { openOrderId: orderData?.orderId || orderData?.id || task.orderId } });
     } catch (err) {
       console.error("Error going to task:", err);
       toast.error('ไม่สามารถเปิดหน้าบิลได้: ' + (err.message || 'เกิดข้อผิดพลาด'));

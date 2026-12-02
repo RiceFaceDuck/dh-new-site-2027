@@ -384,13 +384,13 @@ export function ReceiptA5Sheets({
                 return (
                     <div
                         key={pageIdx}
-                        className="bg-white p-6 shadow-lg text-black relative leading-tight receipt-page-container shrink-0"
+                        className="bg-white px-6 py-[22px] shadow-lg text-slate-900 relative leading-[1.45] flex flex-col receipt-page-container shrink-0"
                         style={{
                             width: '148mm',
                             minHeight: '210mm',
-                            fontSize: '11px',
+                            fontSize: '11.5px',
                             boxSizing: 'border-box',
-                            fontFamily: "'IBM Plex Sans Thai', sans-serif",
+                            fontFamily: "'IBM Plex Sans Thai', 'Sarabun', sans-serif",
                             fontVariantNumeric: 'tabular-nums'
                         }}
                     >
@@ -533,7 +533,8 @@ export default function ReceiptTemplate(props) {
                     @page { size: A5 portrait; margin: 5mm; }
                     * { box-sizing: border-box; }
                     body { 
-                        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; 
+                        font-family: "IBM Plex Sans Thai", "Sarabun", -apple-system, BlinkMacSystemFont, sans-serif;
+                        font-variant-numeric: tabular-nums;
                         background: white !important; 
                         margin: 0; 
                         padding: 0; 
@@ -650,8 +651,15 @@ export default function ReceiptTemplate(props) {
                         return (
                             <div 
                                 key={pageIdx} 
-                                className="bg-white p-6 shadow-lg text-black relative leading-tight receipt-page-container shrink-0" 
-                                style={{ width: '148mm', minHeight: '210mm', fontSize: '11px', boxSizing: 'border-box' }}
+                                className="bg-white px-6 py-[22px] shadow-lg text-slate-900 relative leading-[1.45] flex flex-col receipt-page-container shrink-0" 
+                                style={{
+                                    width: '148mm',
+                                    minHeight: '210mm',
+                                    fontSize: '11.5px',
+                                    boxSizing: 'border-box',
+                                    fontFamily: "'IBM Plex Sans Thai', 'Sarabun', sans-serif",
+                                    fontVariantNumeric: 'tabular-nums'
+                                }}
                             >
                                 <ReceiptHeader 
                                     orderId={orderId || 'Draft'}

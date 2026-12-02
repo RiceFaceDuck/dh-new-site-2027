@@ -30,26 +30,25 @@ export default function ReceiptHeader({
 
     return (
         <>
-            {/* Header: Ultra-Compact */}
-            <div className="flex justify-between items-start border-b-2 border-black pb-2 mb-2">
-                <div className="flex gap-3 items-center">
-                    <img src="/dh-logo.png" alt="Logo" className="h-7 w-auto object-contain" onError={(e)=>e.target.style.display='none'} loading="lazy" />
-                    <div>
-                        <h1 className="font-black text-sm leading-none">บริษัท ดีเอช โน๊ตบุ๊ค จำกัด</h1>
-                        <p className="text-[9px] text-gray-600 font-medium">
-                            {isTaxInvoice && <span className="font-bold text-slate-800">เลขประจำตัวผู้เสียภาษี: 0105558000000 (สำนักงานใหญ่) | </span>}
+            {/* Header: Clean & Single-Line Contact */}
+            <div className="flex justify-between items-start gap-3 border-b-[1.5px] border-slate-900 pb-2.5 mb-2.5">
+                <div className="flex gap-3 items-center min-w-0">
+                    <img src="/dh-logo.png" alt="Logo" className="h-[30px] w-auto object-contain shrink-0" onError={(e)=>e.target.style.display='none'} loading="lazy" />
+                    <div className="min-w-0">
+                        <h1 className="font-bold text-[15px] leading-tight text-slate-900">บริษัท ดีเอช โน๊ตบุ๊ค จำกัด</h1>
+                        <p className="text-[10px] text-slate-600 font-normal whitespace-nowrap mt-0.5">
                             dhnotebook.com | Line: @dhnotebook | 087-5153122
                         </p>
                     </div>
                 </div>
-                <div className="text-right">
-                    <h2 className="font-black text-xs uppercase tracking-tighter bg-black text-white px-2 py-0.5 rounded-sm">
+                <div className="text-right shrink-0">
+                    <h2 className="font-semibold text-[11px] bg-slate-900 text-white px-2.5 py-0.5 rounded-[3px] leading-snug inline-block">
                         {isTaxInvoice ? 'ใบเสร็จรับเงิน / ใบกำกับภาษี' : 'ใบเสร็จรับเงิน'}
                     </h2>
-                    <p className="font-black text-[10px] mt-1">
+                    <p className="font-semibold text-[11px] text-slate-900 mt-1">
                         {orderId || 'DRAFT'}
                         {totalPages > 1 && (
-                            <span className="text-[9px] font-normal text-gray-500 ml-1">
+                            <span className="text-[9.5px] font-normal text-slate-500 ml-1">
                                 (แผ่นที่ {pageIndex}/{totalPages})
                             </span>
                         )}
@@ -58,16 +57,16 @@ export default function ReceiptHeader({
             </div>
 
             {/* Info Grid: 2 Columns */}
-            <div className="grid grid-cols-2 gap-4 mb-2 bg-gray-50 p-2 rounded-sm border border-gray-200">
-                <div>
-                    <p className="text-[9px] font-bold text-gray-400 uppercase mb-0.5">ผู้รับสินค้า (Customer)</p>
-                    <p className="font-black text-[12px] truncate">{displayName}</p>
+            <div className="grid grid-cols-[1.15fr_0.85fr] gap-3.5 mb-3 bg-slate-50 px-3 py-2 rounded-[4px] border border-slate-200">
+                <div className="min-w-0">
+                    <p className="text-[9.5px] font-medium text-slate-400 uppercase mb-0.5">ผู้รับสินค้า (Customer)</p>
+                    <p className="font-semibold text-[12.5px] text-slate-900 leading-snug truncate">{displayName}</p>
                     {contactPerson && contactPerson !== displayName && (
-                        <p className="text-[10px] text-gray-600 font-medium truncate">ผู้ติดต่อ: {contactPerson}</p>
+                        <p className="text-[10.5px] text-slate-600 font-normal truncate mt-0.5">ผู้ติดต่อ: {contactPerson}</p>
                     )}
-                    <p className="font-bold text-blue-700 flex items-center gap-1 mt-0.5"><Phone size={10}/> {displayPhone}</p>
+                    <p className="font-medium text-[11px] text-blue-700 flex items-center gap-1 mt-0.5"><Phone size={10}/> {displayPhone}</p>
                     {customerTaxId && (
-                        <p className="text-[9px] text-slate-700 font-bold mt-0.5">
+                        <p className="text-[10px] text-slate-600 font-medium mt-0.5">
                             TAX ID: <span className="font-mono">{customerTaxId}</span> {customerBranch ? `(${customerBranch})` : ''}
                         </p>
                     )}
@@ -86,14 +85,14 @@ export default function ReceiptHeader({
                                 addr.postalCode || addr.zipCode
                             ].filter(Boolean).join(' ');
                         }
-                        return text ? <p className="text-[9px] text-gray-600 leading-[1.1] mt-0.5 line-clamp-2">{text}</p> : null;
+                        return text ? <p className="text-[10px] text-slate-600 font-normal leading-snug mt-1 line-clamp-2">{text}</p> : null;
                     })()}
                 </div>
-                <div className="text-right border-l pl-3 border-gray-300">
-                    <p className="text-[9px] font-bold text-gray-400 uppercase mb-0.5">ข้อมูลออเดอร์ (Order)</p>
-                    <p className="font-bold flex items-center justify-end gap-1"><Calendar size={10}/> {orderData?.createdAt?.toDate ? orderData.createdAt.toDate().toLocaleDateString('th-TH') : new Date().toLocaleDateString('th-TH')}</p>
-                    <div className="mt-1 flex items-center justify-end gap-1.5 flex-wrap">
-                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-white border border-gray-300 rounded-sm font-bold text-[9px] uppercase">
+                <div className="text-right border-l pl-3 border-slate-200">
+                    <p className="text-[9.5px] font-medium text-slate-400 uppercase mb-0.5">ข้อมูลออเดอร์ (Order)</p>
+                    <p className="font-medium text-[11.5px] text-slate-900 flex items-center justify-end gap-1"><Calendar size={10}/> {orderData?.createdAt?.toDate ? orderData.createdAt.toDate().toLocaleDateString('th-TH') : new Date().toLocaleDateString('th-TH')}</p>
+                    <div className="mt-1.5 flex items-center justify-end gap-1.5 flex-wrap">
+                        <div className="inline-flex items-center gap-1 px-2 py-0.5 bg-white border border-slate-300 rounded-[3px] font-medium text-[9.5px] text-slate-900 uppercase">
                             {fulfillmentType === 'Delivery' ? (
                                 <><Truck size={10}/> {courierName || 'Delivery'}</>
                             ) : (
@@ -101,15 +100,15 @@ export default function ReceiptHeader({
                             )}
                         </div>
                         {isTaxInvoice && (
-                            <span className="px-1.5 py-0.5 bg-purple-700 text-white font-black text-[9px] rounded-sm uppercase tracking-tight">
-                                📄 TAX ใบกำกับภาษี
+                            <span className="px-2 py-0.5 bg-purple-700 text-white font-medium text-[9.5px] rounded-[3px] uppercase">
+                                TAX ใบกำกับภาษี
                             </span>
                         )}
                     </div>
                     {trackingNumber && (
-                        <div className="mt-1 flex items-center justify-end text-[9px] font-bold text-gray-700">
-                            <span className="text-gray-500 mr-1">เลขพัสดุ:</span>
-                            <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded-sm border border-gray-300 tracking-wider font-black text-gray-900">{trackingNumber}</span>
+                        <div className="mt-1.5 flex items-center justify-end text-[9.5px] font-normal text-slate-600">
+                            <span className="text-slate-400 mr-1">เลขพัสดุ:</span>
+                            <span className="font-mono bg-white px-1.5 py-0.5 rounded-[3px] border border-slate-300 font-medium text-slate-900">{trackingNumber}</span>
                         </div>
                     )}
                 </div>

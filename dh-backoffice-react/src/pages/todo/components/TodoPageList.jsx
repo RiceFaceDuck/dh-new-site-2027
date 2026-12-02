@@ -1,112 +1,158 @@
-import { useState } from 'react';
-import { Loader2, CheckCircle2, ChevronDown, ChevronRight, AlertCircle, FileText, Package, Receipt, Truck, Info, Store } from 'lucide-react';
+import { Loader2, CheckCircle2, ArrowLeft } from 'lucide-react';
 import WholesaleCard from '../../../components/todo/WholesaleCard';
-import PaymentCard from '../../../components/todo/PaymentCard'; 
+import PaymentCard from '../../../components/todo/PaymentCard';
 import TaxInvoiceCard from '../../../components/todo/TaxInvoiceCard';
 import TodoItem from '../../../components/todo/TodoItem';
 import { auth } from '../../../firebase/config';
 import { formatDate } from 'dh-shared';
 
 // -------------------------------------------------------------
-// Component: Compact Row (Google Drive Style)
+// Safe Timestamp & Metadata Helpers (Zero Crash on Cache/JSON)
 // -------------------------------------------------------------
-const CompactTodoRow = ({ todo, urgencyLevel, isProcessing, fullCard, formatDate, onExpand }) => {
-  const [isExpanded, setIsExpanded] = useState(false);
-  
-  const handleToggle = () => {
-    const next = !isExpanded;
-    setIsExpanded(next);
-    if (next && onExpand) {
-      onExpand(todo.id);
+export const toSafeDateMs = (ts) => {
+  if (!ts) return null;
+  if (typeof ts === 'number') return ts;
+  if (typeof ts.toMillis === 'function') return ts.toMillis();
+  if (typeof ts.toDate === 'function') return ts.toDate().getTime();
+  if (ts instanceof Date) return ts.getTime();
+  if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+  const parsed = new Date(ts).getTime();
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+export const getUrgencyLevel = (todo) => {
+  const status = String(todo?.status || '').toLowerCase();
+  if (['completed', 'done', 'rejected', 'cancelled'].includes(status)) return 'low';
+  if (String(todo?.priority || '').toLowerCase() === 'high') return 'high';
+  const ms = toSafeDateMs(todo?.createdAt || todo?.requestedAt);
+  if (!ms) return 'low';
+  const hours = (Date.now() - ms) / (1000 * 60 * 60);
+  if (hours > 24) return 'high';
+  if (hours > 12) return 'medium';
+  return 'low';
+};
+
+export const getTaskCategory = (todo) => {
+  const t = String(todo?.type || todo?.taskType || '').toUpperCase();
+  if (t === 'VERIFY_SLIP' || t.includes('PAYMENT')) return 'PAYMENT';
+  if (t === 'REFUND_MANUAL' || t.includes('REFUND')) return 'REFUND';
+  if (t === 'ISSUE_TAX_INVOICE' || t.includes('TAX')) return 'TAX';
+  if (
+    t.includes('CLAIM') ||
+    t.includes('RETURN') ||
+    t.includes('EXCHANGE') ||
+    t.includes('WHOLESALE') ||
+    t.includes('AD') ||
+    t.includes('PARTNER') ||
+    t.includes('APPROVAL')
+  ) {
+    return 'APPROVAL';
+  }
+  return 'SYSTEM';
+};
+
+const getTaskTypeMeta = (todo) => {
+  const t = String(todo?.type || todo?.taskType || '').toUpperCase();
+  if (t === 'VERIFY_SLIP' || t.includes('PAYMENT')) {
+    return { label: 'ตรวจสอบสลิป', pillClass: 'bg-blue-50 text-blue-700 border-blue-200' };
+  }
+  if (t === 'REFUND_MANUAL' || t.includes('REFUND')) {
+    return { label: 'โอนเงินคืนลูกค้า', pillClass: 'bg-amber-50 text-amber-800 border-amber-200' };
+  }
+  if (t === 'ISSUE_TAX_INVOICE' || t.includes('TAX')) {
+    return { label: 'ใบกำกับภาษี', pillClass: 'bg-teal-50 text-teal-700 border-teal-200' };
+  }
+  if (t.includes('WHOLESALE')) {
+    return { label: 'ขอราคาส่ง', pillClass: 'bg-orange-50 text-orange-700 border-orange-200' };
+  }
+  if (t.includes('CLAIM') || t.includes('RETURN') || t.includes('EXCHANGE')) {
+    return { label: 'เคลม / คืนสินค้า', pillClass: 'bg-rose-50 text-rose-700 border-rose-200' };
+  }
+  if (t.includes('AD') || t.includes('PARTNER')) {
+    return { label: 'อนุมัติร้าน / โฆษณา', pillClass: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+  }
+  if (t === 'WARRANTY_SETUP') {
+    return { label: 'ตั้งค่าระบบ', pillClass: 'bg-slate-100 text-slate-700 border-slate-200' };
+  }
+  return { label: 'งานทั่วไป', pillClass: 'bg-slate-100 text-slate-700 border-slate-200' };
+};
+
+export const getTaskRefCode = (todo) => {
+  const rawOrder = todo?.orderId || todo?.payload?.orderId || todo?.referenceId || '';
+  if (rawOrder) {
+    if (/^DH-\d{2}-\d+/.test(rawOrder)) return rawOrder;
+    if (/^DH-TEMP-\d{6}-\d{6}-(\d{4})$/.test(rawOrder)) {
+      return rawOrder.replace(/^DH-TEMP-\d{6}-\d{6}-(\d{4})$/, 'DH-TEMP-$1');
     }
-  };
+    if (rawOrder.length > 14) return `#${rawOrder.slice(-8).toUpperCase()}`;
+    return rawOrder.startsWith('#') ? rawOrder : `#${rawOrder}`;
+  }
+  return `#${(todo?.id || '').slice(-6).toUpperCase()}`;
+};
 
-  const getIcon = (type) => {
-    const t = type?.toUpperCase() || '';
-    if (t.includes('WHOLESALE')) return <Package className="w-4 h-4 text-orange-500" />;
-    if (t.includes('PAYMENT') || t === 'VERIFY_SLIP') return <Receipt className="w-4 h-4 text-blue-500" />;
-    if (t.includes('TAX')) return <FileText className="w-4 h-4 text-teal-500" />;
-    if (t.includes('CLAIM')) return <AlertCircle className="w-4 h-4 text-rose-500" />;
-    if (t.includes('INVENTORY')) return <Truck className="w-4 h-4 text-purple-500" />;
-    if (t.includes('AD') || t.includes('PARTNER')) return <Store className="w-4 h-4 text-indigo-500" />;
-    return <Info className="w-4 h-4 text-slate-500" />;
-  };
+const getTaskAmountText = (todo) => {
+  const amt =
+    todo?.amount ??
+    todo?.totalAmount ??
+    todo?.netTotal ??
+    todo?.payload?.refundAmount ??
+    todo?.payload?.amount ??
+    todo?.payload?.totalAmount;
+  if (typeof amt === 'number' && !Number.isNaN(amt) && amt > 0) {
+    return `฿${amt.toLocaleString()}`;
+  }
+  return null;
+};
 
-  const getTitle = (type) => {
-    const t = type?.toUpperCase() || '';
-    if (t.includes('WHOLESALE')) return 'ขอราคาส่ง';
-    if (t === 'VERIFY_SLIP') return 'ตรวจสอบสลิป';
-    if (t === 'ISSUE_TAX_INVOICE') return 'ใบกำกับภาษี';
-    if (t.includes('CLAIM')) return 'เคลม/คืนสินค้า';
-    if (t.includes('AD') || t.includes('PARTNER')) return 'อนุมัติร้าน/โฆษณา';
-    return todo.title || 'งานทั่วไป';
-  };
+const getAgeLabel = (todo) => {
+  const status = String(todo?.status || '').toLowerCase();
+  if (['completed', 'done'].includes(status)) return { text: 'เสร็จแล้ว', overdue: false };
+  if (status === 'rejected') return { text: 'ปฏิเสธ', overdue: false };
+  if (status === 'cancelled') return { text: 'ยกเลิก', overdue: false };
 
-  const customerName = todo.customerName || todo.payload?.customer?.name || todo.payload?.name || '-';
+  const ms = toSafeDateMs(todo?.createdAt || todo?.requestedAt);
+  if (!ms) return { text: '', overdue: false };
+  const diffHours = Math.max(0, Math.floor((Date.now() - ms) / (1000 * 60 * 60)));
+  if (diffHours >= 24) {
+    const days = Math.floor(diffHours / 24);
+    return { text: `ค้าง ${days} วัน`, overdue: true };
+  }
+  if (diffHours >= 1) {
+    return { text: `ค้าง ${diffHours} ชม.`, overdue: diffHours >= 12 };
+  }
+  return { text: 'เมื่อสักครู่', overdue: false };
+};
 
-  const getRowAccent = (level) => {
-    if (level === 'high') return 'bg-rose-50/30 hover:bg-rose-100/40';
-    if (level === 'medium') return 'bg-amber-50/30 hover:bg-amber-100/40';
-    return 'bg-white hover:bg-slate-50/80';
-  };
-
-  return (
-    <div className={`border-b border-slate-200/60 last:border-0 transition-colors ${getRowAccent(urgencyLevel)} ${isProcessing ? 'opacity-50 pointer-events-none' : ''}`}>
-      <div 
-         className="flex items-center gap-3 p-3 sm:px-4 cursor-pointer select-none"
-         onClick={handleToggle}
-      >
-         {/* Expand Toggle */}
-         <div className="shrink-0 text-slate-400">
-           {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-         </div>
-         
-         {/* Icon */}
-         <div className="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center shrink-0 border border-slate-200/60">
-             {getIcon(todo.type)}
-         </div>
-
-         {/* Content Row */}
-         <div className="flex-1 min-w-0 flex items-center gap-4">
-            
-            {/* Type & ID */}
-            <div className="w-1/3 min-w-[120px] max-w-[200px]">
-               <h4 className={`text-sm font-bold truncate ${urgencyLevel === 'high' ? 'text-red-600' : 'text-slate-800'}`}>
-                 {getTitle(todo.type)}
-               </h4>
-               <p className="text-[10px] text-slate-500 uppercase">#{todo.id?.slice(-6)}</p>
-            </div>
-            
-            {/* Customer (Hidden on very small screens) */}
-            <div className="flex-1 min-w-0 hidden sm:block border-l border-slate-200 pl-4">
-               <p className="text-xs font-medium text-slate-600 truncate">{customerName}</p>
-            </div>
-            
-            {/* Date */}
-            <div className="w-24 shrink-0 text-right">
-               <p className="text-[11px] text-slate-500 font-medium">{formatDate(todo.createdAt || todo.requestedAt)}</p>
-            </div>
-         </div>
-      </div>
-      
-      {/* Expanded Content (The original full card) */}
-      {isExpanded && (
-         <div className="p-3 sm:p-4 pt-0 border-t border-slate-100 bg-slate-50/30 animate-in slide-in-from-top-2 fade-in duration-200">
-            {fullCard}
-         </div>
-      )}
-    </div>
-  );
+const getStatusBadge = (status) => {
+  switch (status) {
+    case 'todo':
+      return <span className="bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded text-xs font-bold border border-slate-200">รอเริ่มงาน</span>;
+    case 'in_progress':
+      return <span className="bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded text-xs font-bold border border-blue-200">กำลังดำเนินการ</span>;
+    case 'pending_manager':
+      return <span className="bg-amber-50 text-amber-800 px-2.5 py-0.5 rounded text-xs font-bold border border-amber-200">รอผู้จัดการอนุมัติ</span>;
+    case 'pending':
+      return <span className="bg-amber-50 text-amber-700 px-2.5 py-0.5 rounded text-xs font-bold border border-amber-200">รอดำเนินการ</span>;
+    case 'completed':
+    case 'done':
+      return <span className="bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded text-xs font-bold border border-emerald-200">เสร็จแล้ว</span>;
+    case 'rejected':
+      return <span className="bg-rose-50 text-rose-700 px-2.5 py-0.5 rounded text-xs font-bold border border-rose-200">ปฏิเสธ</span>;
+    case 'cancelled':
+      return <span className="bg-slate-100 text-slate-500 px-2.5 py-0.5 rounded text-xs font-bold border border-slate-200">ยกเลิก</span>;
+    default:
+      return <span className="bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded text-xs font-bold border border-slate-200">{status}</span>;
+  }
 };
 
 // -------------------------------------------------------------
-// Helper: Resolve Card Component by Type (Single Source of Truth)
+// Helper: Render Active Task Card (Single Source of Truth)
 // -------------------------------------------------------------
-const renderTodoCard = (todo, { isProcessing, urgencyLevel, handleAction, formatDate, getStatusBadge }) => {
+const renderTodoCard = (todo, { isProcessing, urgencyLevel, handleAction }) => {
   if (todo.type === 'WHOLESALE_APPROVAL' || todo.type === 'wholesale_request') {
     return (
-      <WholesaleCard 
-        todo={todo} 
+      <WholesaleCard
+        todo={todo}
         isProcessing={isProcessing}
         urgencyLevel={urgencyLevel}
         handleAction={handleAction}
@@ -122,10 +168,10 @@ const renderTodoCard = (todo, { isProcessing, urgencyLevel, handleAction, format
     return <TaxInvoiceCard task={todo} currentUser={auth.currentUser} urgencyLevel={urgencyLevel} />;
   }
   return (
-    <TodoItem 
+    <TodoItem
       todo={todo}
       isProcessing={isProcessing}
-      isManagerTab={false} 
+      isManagerTab={false}
       urgencyLevel={urgencyLevel}
       handleAction={handleAction}
     />
@@ -133,161 +179,187 @@ const renderTodoCard = (todo, { isProcessing, urgencyLevel, handleAction, format
 };
 
 // -------------------------------------------------------------
-// Component: TodoPageList
+// Component 1: Left Queue List
 // -------------------------------------------------------------
-const TodoPageList = ({
+export const TodoQueueList = ({
   loading,
   displayTodos,
   searchQuery,
-  filterType,
-  processingId,
-  handleAction,
-  isLeftZone
+  selectedTaskId,
+  onSelectTask
 }) => {
-  const [readIds, setReadIds] = useState(() => {
-    try {
-      const saved = localStorage.getItem('dh_todo_read_ids');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const markAsRead = (id) => {
-    if (!readIds.includes(id)) {
-      const next = [...readIds, id];
-      setReadIds(next);
-      try {
-        localStorage.setItem('dh_todo_read_ids', JSON.stringify(next));
-      } catch (e) {
-        console.warn(e);
-      }
-    }
-  };
-
-  const getUrgencyLevel = (createdAt) => {
-    if (!createdAt) return 'low';
-    const hours = (new Date() - createdAt.toDate()) / (1000 * 60 * 60);
-    if (hours > 24) return 'high';
-    if (hours > 12) return 'medium';
-    return 'low';
-  };
-
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'todo': return <span className="bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full text-xs font-bold border border-slate-200 shadow-inner">รอเริ่มงาน</span>;
-      case 'in_progress': return <span className="bg-blue-100 text-blue-700 px-2.5 py-1 rounded-full text-xs font-bold animate-pulse border border-blue-200 shadow-inner">⏳ กำลังดำเนินการ</span>;
-      case 'pending_manager': 
-      case 'pending': return <span className="bg-orange-100 text-orange-700 px-2.5 py-1 rounded-full text-xs font-bold border border-orange-200 shadow-inner">👑 รอผู้จัดการอนุมัติ</span>;
-      case 'completed':
-      case 'done': return <span className="bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-full text-xs font-bold border border-emerald-200 shadow-inner">✅ เสร็จแล้ว</span>;
-      case 'rejected': return <span className="bg-rose-100 text-rose-700 px-2.5 py-1 rounded-full text-xs font-bold border border-rose-200 shadow-inner">❌ ปฏิเสธ</span>;
-      case 'cancelled': return <span className="bg-slate-100 text-slate-500 px-2.5 py-1 rounded-full text-xs font-bold border border-slate-200 shadow-inner">⚪ ยกเลิก</span>;
-      default: return <span className="bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full text-xs font-bold">{status}</span>;
-    }
-  };
-
-  // แบ่งข้อมูลตาม Zone
-  const filteredTodos = displayTodos.filter(todo => {
-     const urgency = getUrgencyLevel(todo.createdAt || todo.requestedAt);
-     const isUrgent = urgency === 'high' || urgency === 'medium' || todo.priority === 'High';
-
-     if (isLeftZone === true) {
-       // กระดานหลักฝั่งซ้าย: แสดงงานทั้งหมดที่ตรงตามฟิลเตอร์
-       return true;
-     } else if (isLeftZone === false) {
-       // โซนขวา: งานสำคัญ & ค้างดำเนินการ (งานด่วน หรือ ค้างนาน)
-       const isNotDone = !['completed', 'cancelled', 'rejected', 'done'].includes(todo.status?.toLowerCase());
-       return isNotDone && isUrgent;
-     }
-     return true; 
-  });
-
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 bg-white/80 backdrop-blur-xs rounded-lg shadow-md ring-1 ring-slate-900/5 border border-slate-200/80 dark:border-slate-700/80 relative z-0">
-        <Loader2 className="w-10 h-10 text-(--dh-accent) animate-spin mb-4" />
-        <p className="text-slate-500 font-medium animate-pulse">กำลังโหลดข้อมูลศูนย์ปฏิบัติการ...</p>
+      <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
+        <Loader2 className="w-8 h-8 text-blue-600 animate-spin mb-3" />
+        <p className="text-sm text-slate-500 font-medium">กำลังโหลดคิวงานศูนย์ปฏิบัติการ...</p>
       </div>
     );
   }
 
-  if (filteredTodos.length === 0) {
+  if (displayTodos.length === 0) {
     return (
-      <div className="text-center py-20 bg-white dark:bg-slate-800 rounded-xl shadow-md ring-1 ring-slate-900/5 border border-slate-200/80 dark:border-slate-700/80 flex flex-col items-center animate-in fade-in duration-500 relative z-0">
-        <div className="w-20 h-20 bg-emerald-50 dark:bg-emerald-900/20 rounded-full flex items-center justify-center mb-4 border border-emerald-100">
-          <CheckCircle2 className="w-10 h-10 text-emerald-500" />
+      <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
+        <div className="w-12 h-12 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center mb-3">
+          <CheckCircle2 className="w-6 h-6 text-emerald-600" />
         </div>
-        <h3 className="text-xl font-bold text-slate-800 dark:text-white mb-2">
-           {searchQuery ? 'ไม่พบรายการที่ค้นหา' : (isLeftZone ? 'ยอดเยี่ยม! ไม่มีงานใหม่' : 'ไม่มีงานค้างด่วน')}
+        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+          {searchQuery ? 'ไม่พบรายการที่ค้นหา' : 'ไม่มีงานค้างในหมวดนี้'}
         </h3>
-        <p className="text-slate-500 max-w-sm text-sm font-medium">
-          {searchQuery 
-             ? `ไม่มีข้อมูลที่ตรงกับคำว่า "${searchQuery}"` 
-             : (isLeftZone ? 'คุณไม่มีงานใหม่เข้ามาในขณะนี้' : 'คุณเคลียร์งานที่ค้างนานเสร็จเรียบร้อยแล้ว!')
-          }
+        <p className="text-xs text-slate-500 mt-1 max-w-xs">
+          {searchQuery
+            ? `ไม่พบข้อมูลที่ตรงกับคำว่า "${searchQuery}"`
+            : 'เคลียร์งานเรียบร้อยแล้ว หรือลองสลับตัวกรองเพื่อดูประวัติงาน'}
         </p>
       </div>
     );
   }
 
-  // สำหรับฝั่งขวา (List View)
-  if (!isLeftZone) {
-    return (
-      <div className="w-full mx-auto pb-10 bg-white rounded-xl shadow-xs ring-1 ring-slate-900/5 overflow-hidden">
-        {/* List Header */}
-        <div className="flex items-center gap-3 p-3 sm:px-4 border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold text-slate-400 uppercase tracking-wider select-none hidden sm:flex">
-           <div className="w-4"></div> {/* padding for chevron */}
-           <div className="w-7"></div> {/* padding for icon */}
-           <div className="w-1/3 min-w-[120px] max-w-[200px]">ชื่องาน</div>
-           <div className="flex-1 min-w-0 border-l border-transparent pl-4">ลูกค้า / ผู้ขอ</div>
-           <div className="w-24 shrink-0 text-right">วันที่สร้าง</div>
-        </div>
-
-        {/* List Body */}
-        <div className="flex flex-col">
-          {filteredTodos.map((todo) => {
-            const isProcessing = processingId === todo.id;
-            const urgencyLevel = getUrgencyLevel(todo.createdAt || todo.requestedAt);
-            const cardContent = renderTodoCard(todo, { isProcessing, urgencyLevel, handleAction, formatDate, getStatusBadge });
-
-            return (
-              <CompactTodoRow 
-                key={todo.id} 
-                todo={todo} 
-                urgencyLevel={urgencyLevel} 
-                isProcessing={isProcessing} 
-                fullCard={cardContent} 
-                formatDate={formatDate}
-                onExpand={markAsRead}
-              />
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
-
-  // สำหรับฝั่งซ้าย (Card View) แถวเดี่ยวบนหน้าจอปกติ และ 2 แถวบนจออัลตร้าไวด์
   return (
-    <div className="grid grid-cols-1 2xl:grid-cols-2 gap-4 lg:gap-5 w-full mx-auto pb-10">
-      {filteredTodos.map((todo, index) => {
-        const isProcessing = processingId === todo.id;
-        const urgencyLevel = getUrgencyLevel(todo.createdAt || todo.requestedAt);
-        const cardContent = renderTodoCard(todo, { isProcessing, urgencyLevel, handleAction, formatDate, getStatusBadge });
-        
+    <div className="divide-y divide-slate-200/80 dark:divide-slate-800">
+      {displayTodos.map((todo) => {
+        const isSelected = todo.id === selectedTaskId;
+        const urgency = getUrgencyLevel(todo);
+        const typeMeta = getTaskTypeMeta(todo);
+        const refCode = getTaskRefCode(todo);
+        const amountText = getTaskAmountText(todo);
+        const age = getAgeLabel(todo);
+        const isHigh = String(todo.priority || '').toLowerCase() === 'high';
+        const isDone = ['completed', 'done', 'rejected', 'cancelled'].includes(
+          String(todo.status || '').toLowerCase()
+        );
+        const customerName =
+          todo.customerName ||
+          todo.payload?.customer?.name ||
+          todo.payload?.taxInvoice?.companyName ||
+          todo.payload?.name ||
+          'ระบบอัตโนมัติ';
+
+        const leftStripe = isSelected
+          ? 'border-l-blue-600 bg-blue-50/70 dark:bg-blue-950/30'
+          : isDone
+            ? 'border-l-transparent bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+            : urgency === 'high'
+              ? 'border-l-rose-500 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+              : urgency === 'medium'
+                ? 'border-l-amber-500 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                : 'border-l-transparent bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60';
+
         return (
-          <div 
-            key={todo.id} 
-            className="h-full animate-in slide-in-from-bottom-4 fade-in duration-500 fill-mode-both" 
-            style={{ animationDelay: `${index * 50}ms` }}
+          <button
+            key={todo.id}
+            type="button"
+            onClick={() => onSelectTask(todo.id)}
+            className={`w-full text-left px-4 py-3.5 border-l-[3px] transition-colors cursor-pointer flex flex-col gap-1.5 ${leftStripe}`}
           >
-             {cardContent}
-          </div>
+            {/* Top Meta Row */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                <span className="font-mono text-[11px] font-bold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-1.5 py-0.5 rounded">
+                  {refCode}
+                </span>
+                <span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded border ${typeMeta.pillClass}`}>
+                  {typeMeta.label}
+                </span>
+                {isHigh && !isDone && (
+                  <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded border bg-rose-50 text-rose-700 border-rose-200">
+                    ด่วนมาก
+                  </span>
+                )}
+              </div>
+              {age.text && (
+                <span className={`text-[11px] shrink-0 font-semibold ${age.overdue ? 'text-rose-600' : 'text-slate-500'}`}>
+                  {age.text}
+                </span>
+              )}
+            </div>
+
+            {/* Title */}
+            <div className="text-[13.5px] font-bold text-slate-900 dark:text-slate-100 leading-snug line-clamp-2">
+              {todo.title || typeMeta.label}
+            </div>
+
+            {/* Bottom Customer & Amount */}
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className="truncate">{customerName}</span>
+              {amountText && (
+                <span className="font-bold text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
+                  {amountText}
+                </span>
+              )}
+            </div>
+          </button>
         );
       })}
     </div>
   );
 };
+
+// -------------------------------------------------------------
+// Component 2: Right Active Workspace (Full-Width Card Inspector)
+// -------------------------------------------------------------
+export const TodoDetailWorkspace = ({
+  todo,
+  processingId,
+  handleAction,
+  onBackMobile
+}) => {
+  if (!todo) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center p-8 text-center text-slate-400">
+        <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">เลือกรายการงานทางซ้ายเพื่อดูรายละเอียด</p>
+        <p className="text-xs text-slate-400 mt-1">คลิกงานที่ต้องการจัดการเพื่อเปิดใบงานฉบับเต็ม</p>
+      </div>
+    );
+  }
+
+  const isProcessing = processingId === todo.id;
+  const urgencyLevel = getUrgencyLevel(todo);
+
+  return (
+    <div className="h-full flex flex-col">
+      {/* Mobile Back Bar */}
+      {onBackMobile && (
+        <div className="lg:hidden px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onBackMobile}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" /> กลับไปคิวงาน
+          </button>
+        </div>
+      )}
+
+      {/* Spacious Card Container */}
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="max-w-3xl mx-auto">
+          {renderTodoCard(todo, { isProcessing, urgencyLevel, handleAction })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Default export preserved for backward compatibility if imported elsewhere
+const TodoPageList = ({
+  loading,
+  displayTodos,
+  searchQuery,
+  processingId,
+  handleAction,
+  selectedTaskId,
+  onSelectTask
+}) => (
+  <TodoQueueList
+    loading={loading}
+    displayTodos={displayTodos}
+    searchQuery={searchQuery}
+    selectedTaskId={selectedTaskId}
+    onSelectTask={onSelectTask || (() => {})}
+    processingId={processingId}
+    handleAction={handleAction}
+  />
+);
 
 export default TodoPageList;

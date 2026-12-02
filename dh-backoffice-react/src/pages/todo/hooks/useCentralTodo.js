@@ -196,7 +196,7 @@ export const useCentralTodo = (filterType = 'PENDING') => {
       const docRef = await addDoc(collection(db, getCollectionPath('todos')), {
         ...taskData,
         type: 'MANUAL', // บังคับว่าเป็นงานที่สร้างเอง
-        status: 'pending', // แก้บั๊ก: ต้องพิมพ์เล็กตาม query
+        status: 'todo', // เริ่มต้นที่ 'todo' (รอเริ่มงาน) เพื่อให้มีปุ่มเริ่มงานและไม่ขึ้นป้ายรอผู้จัดการ
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });

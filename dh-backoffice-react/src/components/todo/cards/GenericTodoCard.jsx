@@ -62,21 +62,27 @@ export default function GenericTodoCard({ todo, isProcessing, isManagerTab, urge
     }
   };
 
+  const isHighPriority = String(todo.priority || '').toLowerCase() === 'high';
+  const normalizedStatus = String(todo.status || '').toLowerCase();
+  const isTerminalStatus = ['completed', 'done', 'rejected', 'cancelled'].includes(normalizedStatus);
+  const isRefundManual = String(todo.type || '').toUpperCase() === 'REFUND_MANUAL';
+  const targetOrderId = todo.payload?.orderId || todo.orderId || todo.referenceId || '';
+
   const getCardBorderStyle = (level) => {
-    const isUrgent = todo.priority === 'High' || level === 'high' || todo.type === 'REFUND_MANUAL' || (todo.type && todo.type.includes('CLAIM'));
-    const isApproval = todo.status === 'pending_manager' || todo.status === 'pending' || isManagerTab;
-    const isInProgress = todo.status === 'in_progress';
+    const isUrgent = isHighPriority || level === 'high' || isRefundManual || (todo.type && todo.type.includes('CLAIM'));
+    const isApproval = normalizedStatus === 'pending_manager' || normalizedStatus === 'pending' || isManagerTab;
+    const isInProgress = normalizedStatus === 'in_progress';
 
     if (isUrgent) {
-      return 'bg-gradient-to-br from-rose-50/70 via-white to-pink-50/40 border border-rose-200/80 shadow-sm hover:shadow-md hover:border-rose-300 hover:-translate-y-0.5';
+      return 'bg-white border border-rose-200 shadow-2xs';
     }
     if (isApproval) {
-      return 'bg-gradient-to-br from-amber-50/70 via-white to-orange-50/40 border border-amber-200/80 shadow-sm hover:shadow-md hover:border-amber-300 hover:-translate-y-0.5';
+      return 'bg-white border border-amber-200 shadow-2xs';
     }
     if (isInProgress) {
-      return 'bg-gradient-to-br from-blue-50/70 via-white to-indigo-50/40 border border-blue-200/80 shadow-sm hover:shadow-md hover:border-blue-300 hover:-translate-y-0.5';
+      return 'bg-white border border-blue-200 shadow-2xs';
     }
-    return 'bg-gradient-to-br from-slate-50/80 via-white to-slate-100/50 border border-slate-200/90 shadow-sm hover:shadow-md hover:border-slate-300 hover:-translate-y-0.5';
+    return 'bg-white border border-slate-200 shadow-2xs';
   };
 
   // 💎 1. Modern Manager Card Layout (ตรงตามดีไซน์ Mockup 100%)
@@ -214,13 +220,13 @@ export default function GenericTodoCard({ todo, isProcessing, isManagerTab, urge
         
         {/* Top Meta Bar: ID + Status + Urgent Pill */}
         <div className="flex flex-wrap items-center gap-2 pr-14">
-          <span className="text-[10px] font-mono font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200 shadow-2xs">
-            #{todo.id?.slice(-6).toUpperCase()}
+          <span className="text-[11px] font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+            {targetOrderId ? targetOrderId : `#${todo.id?.slice(-6).toUpperCase()}`}
           </span>
           {getStatusBadge(todo.status)}
-          {todo.priority === 'High' && (
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-100 border border-rose-200 px-2 py-0.5 rounded-md">
-              <AlertTriangle size={10} className="text-rose-600 animate-pulse" /> ด่วนมาก
+          {isHighPriority && !isTerminalStatus && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded">
+              <AlertTriangle size={11} className="text-rose-600" /> ด่วนมาก
             </span>
           )}
         </div>
@@ -311,25 +317,62 @@ export default function GenericTodoCard({ todo, isProcessing, isManagerTab, urge
         )}
 
         {/* Action Buttons Footer */}
-        <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
-          {todo.type === 'WARRANTY_SETUP' ? (
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
+          {isTerminalStatus ? (
+            <div className="w-full text-right text-xs font-semibold text-slate-500 py-1">
+              รายการนี้ดำเนินการสิ้นสุดแล้ว
+            </div>
+          ) : todo.type === 'WARRANTY_SETUP' ? (
             <button 
               type="button"
               onClick={(e) => { 
                 e.stopPropagation(); 
                 navigate(todo.targetUrl || '/managers/warranty'); 
               }}
-              className="flex-1 py-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold rounded-xl shadow-xs hover:shadow-md transition-all text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold rounded-md shadow-xs transition-colors text-xs flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <ShieldCheck size={14} /> ไปหน้าตั้งค่าระยะเวลารับประกัน <ExternalLink size={12} />
             </button>
+          ) : isRefundManual ? (
+            <>
+              <button 
+                type="button"
+                onClick={(e) => { e.stopPropagation(); handleRejectClick(); }}
+                disabled={isProcessing}
+                className="py-2 px-3 bg-white hover:bg-rose-50 text-rose-600 font-bold border border-rose-200 rounded-md transition-colors flex items-center justify-center gap-1 text-xs disabled:opacity-50 cursor-pointer"
+              >
+                <X size={13} strokeWidth={2.5} /> ยกเลิกงาน
+              </button>
+              <div className="flex-1 flex items-center justify-end gap-2">
+                {targetOrderId && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('/billing-v2', { state: { openOrderId: targetOrderId } });
+                    }}
+                    className="py-2 px-3 bg-white hover:bg-slate-50 text-slate-700 font-bold border border-slate-300 rounded-md transition-colors flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                  >
+                    ดูบิลต้นทาง <ExternalLink size={12} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); handleAction(todo.id, 'complete', todo.type); }}
+                  disabled={isProcessing}
+                  className="py-2 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md shadow-xs transition-colors text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <Check size={14} strokeWidth={2.5} /> ยืนยันโอนเงินคืนและปิดงาน
+                </button>
+              </div>
+            </>
           ) : isManagerTab ? (
             <>
               <button 
                 type="button"
                 onClick={(e) => { e.stopPropagation(); handleAction(todo.id, 'approve', todo.type, todo.payload || todo); }}
                 disabled={isProcessing}
-                className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold rounded-xl shadow-xs hover:shadow-md transition-all text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold rounded-md shadow-xs transition-colors text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
                 <Check size={14} strokeWidth={3} /> อนุมัติ
               </button>
@@ -337,41 +380,41 @@ export default function GenericTodoCard({ todo, isProcessing, isManagerTab, urge
                 type="button"
                 onClick={(e) => { e.stopPropagation(); handleRejectClick(); }}
                 disabled={isProcessing}
-                className="flex-1 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold border border-rose-200/80 rounded-[0.2rem] transition-colors flex items-center justify-center gap-1.5 text-xs disabled:opacity-50 cursor-pointer"
+                className="flex-1 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold border border-rose-200/80 rounded-md transition-colors flex items-center justify-center gap-1.5 text-xs disabled:opacity-50 cursor-pointer"
               >
                 <X size={14} strokeWidth={2.5} /> ปฏิเสธ
               </button>
             </>
           ) : (
             <>
-              {todo.status === 'todo' && (
+              {(normalizedStatus === 'todo' || normalizedStatus === 'pending') && (
                 <button 
                   type="button"
                   onClick={(e) => { e.stopPropagation(); handleAction(todo.id, 'start', todo.type); }}
                   disabled={isProcessing}
-                  className="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-[0.2rem] shadow-xs hover:shadow-md transition-all text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  className="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-md shadow-xs transition-colors text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
                   <Play size={12} fill="currentColor" /> เริ่มงาน
                 </button>
               )}
               
-              {todo.status === 'in_progress' && (
+              {normalizedStatus === 'in_progress' && (
                 <button 
                   type="button"
                   onClick={(e) => { e.stopPropagation(); handleAction(todo.id, 'complete', todo.type); }}
                   disabled={isProcessing}
-                  className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-[0.2rem] shadow-xs hover:shadow-md transition-all text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md shadow-xs transition-colors text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
                   <Check size={14} strokeWidth={3} /> เสร็จสิ้น
                 </button>
               )}
 
-              {todo.status === 'waiting_item' && trackingNo.trim().length > 0 && (
+              {normalizedStatus === 'waiting_item' && trackingNo.trim().length > 0 && (
                 <button 
                   type="button"
                   onClick={(e) => { e.stopPropagation(); handleMarkArrived(); }}
                   disabled={isProcessing}
-                  className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-[0.2rem] shadow-xs hover:shadow-md transition-all text-xs flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
+                  className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-md shadow-xs transition-colors text-xs flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
                 >
                   <Check size={12} strokeWidth={3} /> รับสินค้าแล้ว
                 </button>
@@ -381,7 +424,7 @@ export default function GenericTodoCard({ todo, isProcessing, isManagerTab, urge
                 type="button"
                 onClick={(e) => { e.stopPropagation(); handleRejectClick(); }}
                 disabled={isProcessing}
-                className="py-2 px-3 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 font-bold border border-slate-200/80 hover:border-rose-200 rounded-[0.2rem] transition-colors flex items-center justify-center gap-1 text-xs disabled:opacity-50 cursor-pointer"
+                className="py-2 px-3 bg-white hover:bg-rose-50 hover:text-rose-600 text-slate-600 font-bold border border-slate-200 hover:border-rose-200 rounded-md transition-colors flex items-center justify-center gap-1 text-xs disabled:opacity-50 cursor-pointer"
               >
                 <X size={12} strokeWidth={2.5} /> ยกเลิกงาน
               </button>

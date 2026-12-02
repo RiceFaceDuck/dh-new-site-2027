@@ -4,6 +4,7 @@ import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 import { todoService } from '../../../firebase/todoService';
 import { claimService } from '../../../firebase/claimService';
+import { syncCompletedTodoToBundle } from '../../../firebase/todo/todoCatalogService';
 import toast from 'react-hot-toast';
 
 /**
@@ -59,11 +60,20 @@ export const useTodoActionDispatcher = ({ todos = [], activeTodos = [], updateTo
           }
         } else {
           await todoService.rejectTask(taskId, payload.reason);
+          if (fullTask) {
+            syncCompletedTodoToBundle({ ...fullTask, status: 'rejected', rejectReason: payload.reason || '', completedAt: Date.now() });
+          }
+          toast.success('ยกเลิก/ปฏิเสธงานเรียบร้อยแล้ว');
         }
       } else if (action === 'start') {
         await todoService.startTask(taskId);
+        toast.success('เริ่มดำเนินการงานแล้ว');
       } else if (action === 'complete') {
         await todoService.completeTask(taskId);
+        if (fullTask) {
+          syncCompletedTodoToBundle({ ...fullTask, status: 'completed', completedAt: Date.now() });
+        }
+        toast.success('✅ ปิดงานเรียบร้อยแล้ว');
       } else if (action === 'markArrived') {
         if (actionType === 'CLAIM_APPROVAL' || actionType === 'RETURN_APPROVAL' || actionType === 'EXCHANGE_APPROVAL' || actionType?.startsWith('CANCEL_')) {
           if (!fullTask) throw new Error("ไม่พบข้อมูลงานในระบบ กรุณารีเฟรชหน้าจอ");

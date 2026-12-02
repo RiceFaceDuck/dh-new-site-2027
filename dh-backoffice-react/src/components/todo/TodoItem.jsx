@@ -48,10 +48,10 @@ export default function TodoItem({ todo, isProcessing, isManagerTab, urgencyLeve
       return <span className="bg-rose-100 text-rose-700 px-2.5 py-1 rounded-full text-xs font-bold border border-rose-200">🚨 รออนุมัติยกเลิก</span>;
     }
     switch (status) {
-      case 'todo': return <span className="bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full text-xs font-bold border border-slate-200">รอเริ่มงาน</span>;
-      case 'in_progress': return <span className="bg-blue-100 text-blue-700 px-2.5 py-1 rounded-full text-xs font-bold animate-pulse border border-blue-200">⏳ กำลังดำเนินการ</span>;
-      case 'pending_manager': 
-      case 'pending': return <span className="bg-orange-100 text-orange-700 px-2.5 py-1 rounded-full text-xs font-bold border border-orange-200">👑 รอผู้จัดการอนุมัติ</span>;
+      case 'todo': return <span className="bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded text-xs font-bold border border-slate-200">รอเริ่มงาน</span>;
+      case 'in_progress': return <span className="bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded text-xs font-bold border border-blue-200">กำลังดำเนินการ</span>;
+      case 'pending_manager': return <span className="bg-amber-50 text-amber-800 px-2.5 py-0.5 rounded text-xs font-bold border border-amber-200">รอผู้จัดการอนุมัติ</span>;
+      case 'pending': return <span className="bg-amber-50 text-amber-700 px-2.5 py-0.5 rounded text-xs font-bold border border-amber-200">รอดำเนินการ</span>;
       case "completed":
       case "done": return <span className="bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-full text-xs font-bold border border-emerald-200">✅ เสร็จแล้ว</span>;
       case "rejected": return <span className="bg-rose-100 text-rose-700 px-2.5 py-1 rounded-full text-xs font-bold border border-rose-200">❌ ปฏิเสธ</span>;

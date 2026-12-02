@@ -87,70 +87,89 @@ export default function ReceiptFooter({
         }
     }
 
+    const billNoteLines = typeof billNote === 'string'
+        ? billNote.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 3)
+        : [];
+
     return (
         <>
-            {/* Summary: Compact & Clear */}
-            <div className="bg-slate-50/80 border border-slate-200 rounded-md p-3 mb-3 shadow-2xs">
-                <div className="flex justify-between items-start gap-3">
-                    <div className="flex-1 flex flex-col justify-between h-full min-h-[55px]">
-                        <div className="bg-white border border-slate-300 rounded-md px-3 py-1.5 text-center shadow-2xs">
-                            <span className="font-extrabold text-[11.5px] text-slate-800 leading-none">
+            {/* Summary: Clean & Airy (No Nested Boxes) */}
+            <div className="border-t border-slate-200 pt-2.5 mb-3.5">
+                <div className="flex justify-between items-start gap-4">
+                    <div className="flex-1 flex flex-col gap-2 min-w-0">
+                        <div className="bg-slate-50 rounded-[4px] px-2.5 py-1.5 text-center">
+                            <span className="font-medium text-[11.5px] text-slate-900 leading-snug">
                                 ({thaiBaht})
                             </span>
                         </div>
                         {bankAccountDisplay && (
-                            <div className="mt-2 bg-blue-50/80 border border-blue-200/80 rounded-md px-2.5 py-1 text-[9.5px] font-medium text-blue-900 leading-tight">
-                                <span className="font-bold text-blue-950">รับโอนเข้าบัญชี:</span>{' '}
+                            <div className="border-l-[2.5px] border-blue-600 pl-2.5 py-0.5 text-[10px] font-normal text-slate-600 leading-snug">
+                                <span className="block font-semibold text-[9.5px] text-slate-900">รับโอนเข้าบัญชี</span>
                                 {bankAccountDisplay}
                             </div>
                         )}
-                        {billNote && (
-                            <div className="mt-2 bg-amber-50/80 border border-amber-200/80 rounded-md px-2.5 py-1 text-[9.5px] font-medium text-amber-900 leading-tight">
-                                <span className="font-bold text-amber-800">หมายเหตุ:</span>{' '}
-                                {billNote}
+                        {billNoteLines.length > 0 && (
+                            <div className="border-l-[2.5px] border-amber-500 pl-2.5 py-0.5 text-[10px] font-normal text-slate-600 leading-[1.35]">
+                                <span className="block font-semibold text-[9.5px] text-slate-900 mb-0.5">หมายเหตุ</span>
+                                {billNoteLines.length === 1 ? (
+                                    <p className="break-words">{billNoteLines[0]}</p>
+                                ) : (
+                                    <ul className="space-y-0.5 m-0 p-0 list-none">
+                                        {billNoteLines.map((line, idx) => (
+                                            <li key={idx} className="flex items-start gap-1.5 break-words">
+                                                <span className="text-amber-500 font-semibold leading-[1.35] shrink-0">•</span>
+                                                <span className="min-w-0 break-words">{line}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
                             </div>
                         )}
                     </div>
 
-                    <div className="w-[275px] shrink-0">
-                        <table className="w-full text-[11px]">
+                    <div className="w-[260px] shrink-0">
+                        <table className="w-full text-[11px] border-collapse">
                             <tbody>
-                                <tr className="h-5">
-                                    <td className="text-slate-700 font-bold whitespace-nowrap">
+                                <tr className={displaySubTotal === 0 ? 'text-slate-400' : ''}>
+                                    <td className={`py-[2.5px] px-0.5 font-normal whitespace-nowrap ${displaySubTotal === 0 ? 'text-slate-400' : 'text-slate-600'}`}>
                                         รวมเงินสินค้า{' '}
-                                        <span className="text-[9.5px] text-slate-500 font-medium">
+                                        <span className="text-[9.5px] text-slate-400 font-normal">
                                             ({totalItemsCount} รายการ {totalQtyCount} ชิ้น)
                                         </span>
                                     </td>
-                                    <td className="text-right font-black text-slate-950">
+                                    <td className={`py-[2.5px] px-0.5 text-right whitespace-nowrap ${displaySubTotal === 0 ? 'font-normal text-slate-400' : 'font-medium text-slate-900'}`}>
                                         {displaySubTotal.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
                                     </td>
                                 </tr>
-                                <tr className="h-5">
-                                    <td className="text-rose-600 font-bold">{promoLabel}</td>
-                                    <td className="text-right font-black text-rose-600">
+                                <tr>
+                                    <td className={`py-[2.5px] px-0.5 font-normal ${displayPromoDiscount > 0 ? 'text-red-600' : 'text-slate-400'}`}>
+                                        {promoLabel}
+                                    </td>
+                                    <td className={`py-[2.5px] px-0.5 text-right whitespace-nowrap ${displayPromoDiscount > 0 ? 'font-medium text-red-600' : 'font-normal text-slate-400'}`}>
                                         {displayPromoDiscount > 0 ? `- ${displayPromoDiscount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}` : '0.00'}
                                     </td>
                                 </tr>
-                                <tr className="h-5">
-                                    <td className="text-rose-600 font-bold">ส่วนลด ท้ายบิล</td>
-                                    <td className="text-right font-black text-rose-600">
+                                <tr>
+                                    <td className={`py-[2.5px] px-0.5 font-normal ${displayManualDiscount > 0 ? 'text-red-600' : 'text-slate-400'}`}>
+                                        ส่วนลด ท้ายบิล
+                                    </td>
+                                    <td className={`py-[2.5px] px-0.5 text-right whitespace-nowrap ${displayManualDiscount > 0 ? 'font-medium text-red-600' : 'font-normal text-slate-400'}`}>
                                         {displayManualDiscount > 0 ? `- ${displayManualDiscount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}` : '0.00'}
                                     </td>
                                 </tr>
-                                <tr className="h-5">
-                                    <td className="text-slate-700 font-bold">
+                                <tr>
+                                    <td className={`py-[2.5px] px-0.5 font-normal ${displayShipping > 0 ? 'text-slate-600' : 'text-slate-400'}`}>
                                         ค่าส่ง {_vatOnShipping ? '(รวม VAT)' : ''}
                                     </td>
-                                    <td className="text-right font-black text-slate-950">
+                                    <td className={`py-[2.5px] px-0.5 text-right whitespace-nowrap ${displayShipping > 0 ? 'font-medium text-slate-900' : 'font-normal text-slate-400'}`}>
                                         {displayShipping > 0 ? displayShipping.toLocaleString('th-TH', { minimumFractionDigits: 2 }) : '0.00'}
                                     </td>
                                 </tr>
-                                <tr className="h-5.5 text-slate-900 bg-blue-50/80 border-y border-blue-200/60">
-                                    <td className="font-black text-blue-950 pl-1">
+                                <tr>
+                                    <td className={`py-[3px] px-0.5 font-normal ${vatAmount > 0 ? 'text-slate-600' : 'text-slate-400'}`}>
                                         {vatLabel}
                                     </td>
-                                    <td className="text-right font-black text-blue-950 pr-1 text-[11.5px]">
+                                    <td className={`py-[3px] px-0.5 text-right whitespace-nowrap ${vatAmount > 0 ? 'font-medium text-slate-900' : 'font-normal text-slate-400'}`}>
                                         {vatAmount > 0 ? `+ ${vatAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}` : '0.00'}
                                     </td>
                                 </tr>
@@ -160,43 +179,45 @@ export default function ReceiptFooter({
                                         .map((f, fIdx) => {
                                             const amt = Number(f.amount || 0);
                                             return (
-                                                <tr key={f.id || fIdx} className="h-5">
-                                                    <td className={`font-bold ${amt < 0 ? 'text-rose-600' : 'text-slate-700'}`}>
+                                                <tr key={f.id || fIdx}>
+                                                    <td className={`py-[2.5px] px-0.5 font-normal ${amt < 0 ? 'text-red-600' : 'text-slate-600'}`}>
                                                         {f.name || (amt < 0 ? 'หักยอดอื่นๆ' : 'ยอดอื่นๆ')}
                                                     </td>
-                                                    <td className={`text-right font-black ${amt < 0 ? 'text-rose-600' : 'text-slate-950'}`}>
+                                                    <td className={`py-[2.5px] px-0.5 text-right font-medium whitespace-nowrap ${amt < 0 ? 'text-red-600' : 'text-slate-900'}`}>
                                                         {`${amt > 0 ? '+ ' : '- '}${Math.abs(amt).toLocaleString('th-TH', { minimumFractionDigits: 2 })}`}
                                                     </td>
                                                 </tr>
                                             );
                                         })
                                 ) : (
-                                    <tr className="h-5">
-                                        <td className={`font-bold ${_otherFeeAmount < 0 ? 'text-rose-600' : 'text-slate-700'}`}>
+                                    <tr>
+                                        <td className={`py-[2.5px] px-0.5 font-normal ${_otherFeeAmount < 0 ? 'text-red-600' : _otherFeeAmount > 0 ? 'text-slate-600' : 'text-slate-400'}`}>
                                             {_otherFeeName || (_otherFeeAmount < 0 ? 'หักยอดอื่นๆ' : 'ยอดอื่นๆ')}
                                         </td>
-                                        <td className={`text-right font-black ${_otherFeeAmount < 0 ? 'text-rose-600' : 'text-slate-950'}`}>
+                                        <td className={`py-[2.5px] px-0.5 text-right whitespace-nowrap ${_otherFeeAmount < 0 ? 'font-medium text-red-600' : _otherFeeAmount > 0 ? 'font-medium text-slate-900' : 'font-normal text-slate-400'}`}>
                                             {_otherFeeAmount !== 0 
                                                 ? `${_otherFeeAmount > 0 ? '+ ' : '- '}${Math.abs(_otherFeeAmount).toLocaleString('th-TH', { minimumFractionDigits: 2 })}` 
                                                 : '0.00'}
                                         </td>
                                     </tr>
                                 )}
-                                <tr className="h-5">
-                                    <td className="text-slate-700 font-bold">หักยอดค้าง</td>
-                                    <td className="text-right font-black text-slate-950">
+                                <tr>
+                                    <td className={`py-[2.5px] px-0.5 font-normal ${_walletUsed > 0 ? 'text-red-600' : 'text-slate-400'}`}>
+                                        หักยอดค้าง
+                                    </td>
+                                    <td className={`py-[2.5px] px-0.5 text-right whitespace-nowrap ${_walletUsed > 0 ? 'font-medium text-red-600' : 'font-normal text-slate-400'}`}>
                                         {_walletUsed > 0 ? `- ${_walletUsed.toLocaleString('th-TH', { minimumFractionDigits: 2 })}` : '0.00'}
                                     </td>
                                 </tr>
-                                <tr className="border-t-2 border-slate-900 bg-emerald-100/90 border-b border-emerald-300">
-                                    <td className="py-1.5 pl-1.5 font-black text-[11.5px] uppercase text-slate-950 whitespace-nowrap">
+                                <tr className="border-t-[1.5px] border-t-slate-900 bg-emerald-50 border-b border-b-emerald-200">
+                                    <td className="py-1.5 pl-2 font-semibold text-[11.5px] text-slate-900 whitespace-nowrap">
                                         ยอดสุทธิ (ต้องจ่ายชำระ)
                                     </td>
-                                    <td className="py-1.5 pr-1.5 text-right font-black text-slate-950 whitespace-nowrap">
-                                        <span className="text-[15px] text-orange-600 font-black">
+                                    <td className="py-1.5 pr-2 text-right whitespace-nowrap">
+                                        <span className="text-[16px] text-emerald-700 font-bold">
                                             {effectivePayableTotal.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
                                         </span>
-                                        <span className="text-[10px] font-bold text-slate-900 ml-1">บาท</span>
+                                        <span className="text-[10.5px] font-medium text-slate-600 ml-1">บาท</span>
                                     </td>
                                 </tr>
                             </tbody>
@@ -206,29 +227,29 @@ export default function ReceiptFooter({
             </div>
 
             {/* Terms */}
-            <div className="border-t border-dashed border-slate-400 pt-2 pb-1 mb-2">
-                <p className="text-[9.5px] leading-snug text-slate-800 font-bold">
+            <div className="border-t border-dashed border-slate-300 pt-2 pb-1 mb-2">
+                <p className="text-[9.5px] leading-relaxed text-slate-600 font-normal">
                     * คืนสินค้าได้ใน 7 วันหากไม่ผ่านการใช้งาน/ดัดแปลง สินค้าพร้อมกล่อง/บิลต้องอยู่ในสภาพสมบูรณ์ การโอนเงินผิดบัญชีบริษัทไม่รับผิดชอบทุกกรณี
                 </p>
             </div>
 
             {/* Signatures */}
-            <div className="flex justify-between items-end px-4 mt-auto pt-6">
+            <div className="flex justify-between items-end px-4 mt-auto pt-5">
                 <div className="text-center w-36">
-                    <div className="border-b border-slate-800 mb-1"></div>
-                    <p className="text-[9.5px] font-black uppercase text-slate-700">ผู้รับเงิน / พนักงาน</p>
-                    <p className="text-[9px] font-bold text-blue-700 mt-0.5 leading-none">{staffName}</p>
+                    <div className="border-b border-slate-600 mb-1.5"></div>
+                    <p className="text-[10px] font-medium text-slate-600">ผู้รับเงิน / พนักงาน</p>
+                    <p className="text-[10px] font-medium text-blue-700 mt-0.5 leading-none">{staffName}</p>
                 </div>
                 <div className="text-center w-36">
-                    <div className="border-b border-slate-800 mb-1"></div>
-                    <p className="text-[9.5px] font-black uppercase text-slate-700">ผู้รับสินค้า / ลูกค้า</p>
-                    <p className="text-[8.5px] text-slate-400 mt-0.5">วันที่ ......../......../........</p>
+                    <div className="border-b border-slate-600 mb-1.5"></div>
+                    <p className="text-[10px] font-medium text-slate-600">ผู้รับสินค้า / ลูกค้า</p>
+                    <p className="text-[9px] font-normal text-slate-400 mt-0.5">วันที่ ......../......../........</p>
                 </div>
             </div>
 
             {/* QR Internal */}
-            <div className="absolute bottom-4 right-4 opacity-10 pointer-events-none">
-                <QrCode size={30}/>
+            <div className="absolute bottom-4 right-4 opacity-[0.08] pointer-events-none">
+                <QrCode size={26}/>
             </div>
         </>
     );

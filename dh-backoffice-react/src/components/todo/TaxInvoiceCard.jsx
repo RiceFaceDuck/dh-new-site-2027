@@ -36,17 +36,14 @@ const TaxInvoiceCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
   const [isCopied, setIsCopied] = useState(false);
   const [orderData, setOrderData] = useState(null);
 
-  // ตรวจสอบว่ามีข้อมูล task และ taxInvoice หรือไม่
-  if (!task || !task.payload?.taxInvoice) return null;
-
-  const { taxInvoice } = task.payload;
-  const rawOrderId = task.orderId || task.payload?.orderId || '';
+  const taxInvoice = task?.payload?.taxInvoice;
+  const rawOrderId = task?.orderId || task?.payload?.orderId || '';
 
   // 🔍 ดึงข้อมูลบิลจริง เพื่อดูเลขที่บิลทางการ (เช่น DH-26-XXXX) หรือดูว่าถูก superseded หรือยัง
   useEffect(() => {
     let isMounted = true;
     const fetchOrderDetails = async () => {
-      if (!rawOrderId) return;
+      if (!rawOrderId || !taxInvoice) return;
       try {
         let docData = await billingQueryService.getOrderById(rawOrderId);
         if (!docData) {
@@ -74,7 +71,10 @@ const TaxInvoiceCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
 
     fetchOrderDetails();
     return () => { isMounted = false; };
-  }, [rawOrderId]);
+  }, [rawOrderId, taxInvoice]);
+
+  // ตรวจสอบว่ามีข้อมูล task และ taxInvoice หรือไม่ (วางหลัง Hooks ตาม React Rules of Hooks)
+  if (!task || !taxInvoice) return null;
 
   // ฟังก์ชันช่วยจัดรูปแบบรหัสออเดอร์ให้สวยงาม ไม่ตัดทอนผิดพลาด
   const formatDisplayOrderId = () => {
@@ -133,12 +133,11 @@ const TaxInvoiceCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
       toast.error('ไม่พบรหัสออเดอร์');
       return;
     }
-    toast.success('กำลังนำไปยังหน้าบิลเพื่อจัดการงาน...');
-    navigate('/billing', { 
+    toast.success('กำลังนำไปยังหน้าใบเสร็จการขาย v.2 เพื่อจัดการงาน...');
+    navigate('/billing-v2', { 
       state: { 
-        orderId: targetOrderId, 
-        draftOrderId: orderData?.draftOrderId || orderData?.originalDraftId || rawOrderId,
-        selectOrder: true 
+        openOrderId: targetOrderId, 
+        draftOrderId: orderData?.draftOrderId || orderData?.originalDraftId || rawOrderId
       } 
     });
   };

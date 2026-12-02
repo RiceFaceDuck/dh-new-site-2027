@@ -113,11 +113,19 @@ export default function BillingV2Main() {
     };
   }, [openNewBill, view]);
 
+  const matchesOrderId = (o, targetId) =>
+    Boolean(
+      o &&
+      targetId &&
+      (o.orderId === targetId ||
+        o.id === targetId ||
+        o.draftOrderId === targetId ||
+        o.originalDraftId === targetId)
+    );
+
   const selectedOrder = selectedOrderId
-    ? orders.find((o) => o.orderId === selectedOrderId || o.id === selectedOrderId) ||
-      (optimisticOrder && (optimisticOrder.orderId === selectedOrderId || optimisticOrder.id === selectedOrderId)
-        ? optimisticOrder
-        : null)
+    ? orders.find((o) => matchesOrderId(o, selectedOrderId)) ||
+      (matchesOrderId(optimisticOrder, selectedOrderId) ? optimisticOrder : null)
     : null;
 
   const handleSavedAndShowA5 = useCallback((finalOrderId, fallbackOrderObj) => {
