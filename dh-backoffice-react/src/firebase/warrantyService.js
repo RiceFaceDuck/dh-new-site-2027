@@ -222,28 +222,24 @@ export const warrantyService = {
       // Update cache
       cachedWarrantyConfig = { categories: cleanCategories, skus: newData.skus || {} };
       
-      // 🚀 เคลียร์งาน To-Do ผู้จัดการที่เกี่ยวข้องกับการตั้งค่าประกันหมวดหมู่
+      // 🚀 เคลียร์งาน To-Do ผู้จัดการที่เกี่ยวข้องกับการตั้งค่าประกันหมวดหมู่ทั้งหมดที่ค้างอยู่
+      // (ไม่ว่าผู้จัดการจะบันทึกค่าหมวดหมู่ใหม่ไว้ หรือตั้งใจลบการ์ดหมวดหมู่นั้นออกก่อนบันทึก ก็ถือว่าตรวจสอบและจัดการแล้ว)
       try {
         const todosRef = collection(db, getCollectionPath('todos'));
         const q = query(
           todosRef,
           where('type', '==', 'WARRANTY_SETUP'),
-          where('status', 'in', ['todo', 'pending', 'in_progress']),
+          where('status', 'in', ['todo', 'pending', 'pending_manager', 'in_progress']),
           limit(100)
         );
         const snap = await getDocs(q);
         const updatePromises = snap.docs.map(docSnap => {
-          const tData = docSnap.data();
-          const taskNormKey = tData.categoryName ? normalizeCategoryName(tData.categoryName) : null;
-          if (!taskNormKey || cleanCategories[taskNormKey]) {
-            return updateDoc(docSnap.ref, {
-              status: 'completed',
-              completedAt: serverTimestamp(),
-              completedBy: managerUid || 'Admin'
-            });
-          }
-          return null;
-        }).filter(Boolean);
+          return updateDoc(docSnap.ref, {
+            status: 'completed',
+            completedAt: serverTimestamp(),
+            completedBy: managerUid || 'Admin'
+          });
+        });
 
         await Promise.all(updatePromises);
       } catch (todoErr) {

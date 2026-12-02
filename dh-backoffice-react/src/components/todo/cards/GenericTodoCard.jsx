@@ -161,16 +161,30 @@ export default function GenericTodoCard({ todo, isProcessing, isManagerTab, urge
           {/* Action Buttons Footer */}
           <div className="pt-2 border-t border-slate-100 dark:border-slate-700/60 flex items-center gap-2.5">
             {todo.type === 'WARRANTY_SETUP' ? (
-              <button 
-                type="button"
-                onClick={(e) => { 
-                  e.stopPropagation(); 
-                  navigate(todo.targetUrl || '/managers/warranty'); 
-                }}
-                className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold rounded-[0.2rem] shadow-sm hover:shadow-md transition-all text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <ShieldCheck size={14} /> ไปหน้าตั้งค่าระยะเวลารับประกัน <ExternalLink size={12} />
-              </button>
+              <>
+                <button 
+                  type="button"
+                  onClick={(e) => { 
+                    e.stopPropagation(); 
+                    navigate(todo.targetUrl || '/managers/warranty'); 
+                  }}
+                  className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold rounded-[0.2rem] shadow-sm hover:shadow-md transition-all text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ShieldCheck size={14} /> ไปหน้าตั้งค่าระยะเวลารับประกัน <ExternalLink size={12} />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleAction(todo.id, 'complete', todo.type, todo.payload || todo);
+                  }}
+                  disabled={isProcessing}
+                  className="py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold border border-emerald-200 rounded-[0.2rem] shadow-sm transition-all text-xs flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer shrink-0"
+                  title="ปิดงานแจ้งเตือนนี้ (กรณีตั้งค่าแล้วหรือไม่ต้องการตั้งค่า)"
+                >
+                  <Check size={14} strokeWidth={2.5} /> ปิดงาน
+                </button>
+              </>
             ) : (
               <>
                 <button 
@@ -323,16 +337,30 @@ export default function GenericTodoCard({ todo, isProcessing, isManagerTab, urge
               รายการนี้ดำเนินการสิ้นสุดแล้ว
             </div>
           ) : todo.type === 'WARRANTY_SETUP' ? (
-            <button 
-              type="button"
-              onClick={(e) => { 
-                e.stopPropagation(); 
-                navigate(todo.targetUrl || '/managers/warranty'); 
-              }}
-              className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold rounded-md shadow-xs transition-colors text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <ShieldCheck size={14} /> ไปหน้าตั้งค่าระยะเวลารับประกัน <ExternalLink size={12} />
-            </button>
+            <>
+              <button 
+                type="button"
+                onClick={(e) => { 
+                  e.stopPropagation(); 
+                  navigate(todo.targetUrl || '/managers/warranty'); 
+                }}
+                className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold rounded-md shadow-xs transition-colors text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ShieldCheck size={14} /> ไปหน้าตั้งค่าระยะเวลารับประกัน <ExternalLink size={12} />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleAction(todo.id, 'complete', todo.type, todo.payload || todo);
+                }}
+                disabled={isProcessing}
+                className="py-2.5 px-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold border border-emerald-200 rounded-md transition-colors text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer shrink-0"
+                title="ปิดงานแจ้งเตือนนี้ (กรณีตั้งค่าแล้วหรือไม่ต้องการตั้งค่า)"
+              >
+                <Check size={14} strokeWidth={2.5} /> ปิดงาน / รับทราบ
+              </button>
+            </>
           ) : isRefundManual ? (
             <>
               <button 

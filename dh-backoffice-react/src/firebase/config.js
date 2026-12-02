@@ -43,6 +43,7 @@ export const db = initializeFirestore(app, {
 });
 export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider(); // [UPDATE] Export ตัวแปร googleProvider สำหรับ Login
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // Analytics
 let analytics;
