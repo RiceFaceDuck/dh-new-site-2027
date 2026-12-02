@@ -40,8 +40,9 @@ export const billingQueryService = {
     return unsubscribe;
   },
 
-  searchOrders: async (searchTerm) => {
+  searchOrders: async (searchTerm, options = {}) => {
     try {
+      const { forceServer = false } = options || {};
       if (!searchTerm || searchTerm.trim().length < 2) return [];
       
       const term = searchTerm.trim();
@@ -53,7 +54,7 @@ export const billingQueryService = {
       let results = [];
       const colRef = getOrdersColRef();
 
-      // ⚡ 1. Check in-memory/session cached orders for instant matches
+      // ⚡ 1. Check in-memory/session cached orders for instant matches (0 Reads)
       const { orders: cached } = readCachedOrders();
       const cachedMatches = (Array.isArray(cached) && cached.length > 0)
         ? cached.filter(o => {
@@ -85,26 +86,39 @@ export const billingQueryService = {
           })
         : [];
 
-      if (isOrderNum) {
-        const q = query(colRef, where('orderId', '==', termUpper), limit(50));
-        const snap = await getDocs(q);
-        results = snap.docs.map(doc => {
-          const data = doc.data();
-          delete data.id;
-          return { ...data, id: doc.id };
+      // 🛡️ Quota Shield: If local cache already has matches and user did not force a deep server search, return immediately (0 Firestore Reads)
+      if (!forceServer && cachedMatches.length > 0) {
+        return cachedMatches.filter(o => {
+          const stat = String(o.orderStatus || o.status || '').toLowerCase();
+          return stat !== 'superseded';
         });
-      } else if (isPhone) {
-        // Query phone on customer and walkIn
-        const q1 = query(colRef, where('customer.phone', '==', term), limit(50));
-        const q2 = query(colRef, where('walkInPhone', '==', term), limit(50));
-        const q3 = query(colRef, where('trackingNumber', '==', term), limit(50));
+      }
 
-        const [snap1, snap2, snap3] = await Promise.all([getDocs(q1), getDocs(q2), getDocs(q3)]);
-        results = [
-          ...snap1.docs.map(d => { const data = d.data(); delete data.id; return { ...data, id: d.id }; }),
-          ...snap2.docs.map(d => { const data = d.data(); delete data.id; return { ...data, id: d.id }; }),
-          ...snap3.docs.map(d => { const data = d.data(); delete data.id; return { ...data, id: d.id }; })
-        ];
+      if (isOrderNum) {
+        // Avoid querying incomplete order prefixes like "DH-"
+        if (termUpper.length >= 6 || forceServer) {
+          const q = query(colRef, where('orderId', '==', termUpper), limit(50));
+          const snap = await getDocs(q);
+          results = snap.docs.map(doc => {
+            const data = doc.data();
+            delete data.id;
+            return { ...data, id: doc.id };
+          });
+        }
+      } else if (isPhone) {
+        // Only query Firestore for full/meaningful phone or tracking numbers (>= 8 digits unless forced)
+        if (term.length >= 8 || forceServer) {
+          const q1 = query(colRef, where('customer.phone', '==', term), limit(50));
+          const q2 = query(colRef, where('walkInPhone', '==', term), limit(50));
+          const q3 = query(colRef, where('trackingNumber', '==', term), limit(50));
+
+          const [snap1, snap2, snap3] = await Promise.all([getDocs(q1), getDocs(q2), getDocs(q3)]);
+          results = [
+            ...snap1.docs.map(d => { const data = d.data(); delete data.id; return { ...data, id: d.id }; }),
+            ...snap2.docs.map(d => { const data = d.data(); delete data.id; return { ...data, id: d.id }; }),
+            ...snap3.docs.map(d => { const data = d.data(); delete data.id; return { ...data, id: d.id }; })
+          ];
+        }
       } else {
         // Targeted queries
         const queryPromises = [];
@@ -123,18 +137,21 @@ export const billingQueryService = {
             .catch(() => [])
         );
 
-        // 3. Check customer directory cache to resolve partial name to customer UIDs
+        // 3. Check customer directory cache (v11 with v10 fallback) to resolve partial name to customer UIDs
         let matchedCustomerUids = [];
         if (typeof window !== 'undefined') {
           try {
-            const rawCustData = window.sessionStorage.getItem('dh_customers_data_cache_v10') ||
-                                localStorage.getItem('dh_customers_data_cache_v10');
+            const rawCustData =
+              window.sessionStorage.getItem('dh_customers_data_cache_v11') ||
+              localStorage.getItem('dh_customers_data_cache_v11') ||
+              window.sessionStorage.getItem('dh_customers_data_cache_v10') ||
+              localStorage.getItem('dh_customers_data_cache_v10');
             if (rawCustData) {
               const parsedCusts = JSON.parse(rawCustData);
               if (Array.isArray(parsedCusts)) {
                 matchedCustomerUids = parsedCusts
                   .filter(c => {
-                    const name = String(c.accountName || c.displayName || c.name || c.firstName || '').toLowerCase();
+                    const name = String(c.storeName || c.accountName || c.displayName || c.name || c.firstName || '').toLowerCase();
                     return name.includes(termLower);
                   })
                   .map(c => c.id || c.uid)
@@ -142,7 +159,9 @@ export const billingQueryService = {
                   .slice(0, 10);
               }
             }
-          } catch (_) {}
+          } catch {
+            // Ignore malformed customer cache
+          }
         }
 
         if (matchedCustomerUids.length > 0) {
@@ -300,8 +319,8 @@ export const billingQueryService = {
       });
 
       return () => {
-        try { unsubTodos(); } catch (_) {}
-        try { unsubClaims(); } catch (_) {}
+        try { unsubTodos(); } catch { /* ignore */ }
+        try { unsubClaims(); } catch { /* ignore */ }
       };
     } catch (err) {
       console.error("Error setting up subscribeActiveServiceTodos:", err);

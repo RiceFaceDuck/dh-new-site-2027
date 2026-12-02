@@ -11,9 +11,14 @@ import './styles/billing-v2.css';
 
 /**
  * Scoped wrapper: loads Customer Directory Cache (0 Read warm) ONLY when Form View is mounted
+ * Disables 30-day sales stats & focus-refetch + throttles users delta to 5 min for 0-read form open
  */
 function BillingV2FormContainer({ editingOrder, onSavedAndShowA5, onBackToList }) {
-  const { customers: cachedCustomers } = useCustomerData();
+  const { customers: cachedCustomers } = useCustomerData({
+    enableActiveStats: false,
+    enableFocusRefresh: false,
+    deltaThrottleMs: 5 * 60 * 1000
+  });
   const [localAddedCustomers, setLocalAddedCustomers] = useState([]);
 
   const mergedCustomers =
@@ -52,6 +57,7 @@ export default function BillingV2Main() {
 
   const {
     orders,
+    dateScopedOrders,
     filteredOrders,
     loading,
     isSearching,
@@ -59,10 +65,11 @@ export default function BillingV2Main() {
     setFilter,
     searchQuery,
     setSearchQuery,
+    triggerServerSearch,
     dateRange,
     setDateRange,
     refreshOrders
-  } = useBillingOrders({ initialDateRange });
+  } = useBillingOrders({ initialDateRange, enableServiceTodos: false });
 
   const [view, setView] = useState('list'); // 'list' | 'form'
   const [selectedOrderId, setSelectedOrderId] = useState(null);
@@ -181,11 +188,13 @@ export default function BillingV2Main() {
               setSelectedOrderId(null);
               setView('form');
             }}
-            onOrderMutated={() => refreshOrders()}
+            onOrderMutated={() => {
+              // Realtime onSnapshot already delivers the delta update (1 read); no need to tear down & re-read 50 docs
+            }}
           />
         ) : (
           <ReceiptListView
-            orders={orders}
+            orders={dateScopedOrders || orders}
             filteredOrders={filteredOrders}
             loading={loading}
             isSearching={isSearching}
@@ -193,6 +202,7 @@ export default function BillingV2Main() {
             setFilter={setFilter}
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}
+            onTriggerServerSearch={triggerServerSearch}
             dateRange={dateRange}
             setDateRange={setDateRange}
             periodPreset={periodPreset}

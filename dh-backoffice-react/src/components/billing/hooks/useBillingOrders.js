@@ -1,7 +1,41 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { billingService } from '../../../firebase/billingService';
 import { getStaffNickname } from 'dh-shared/src/utils/staffUtils';
 import { readCachedOrders, writeCachedOrders } from '../../../firebase/orderCacheService';
+
+const getTodayIsoLocal = () => {
+    const d = new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+};
+
+const getOrderCreatedMs = (o) => {
+    if (!o) return 0;
+    const t = o.createdAt || o.updatedAt || o.date;
+    if (!t) return 0;
+    if (typeof t.toDate === 'function') return t.toDate().getTime();
+    if (t.seconds) return t.seconds * 1000;
+    if (typeof t === 'number') return t;
+    const n = new Date(t).getTime();
+    return isNaN(n) ? 0 : n;
+};
+
+const isTodayRange = (range) => {
+    if (!range?.start || !range?.end) return false;
+    const today = getTodayIsoLocal();
+    return range.start === today && range.end === today;
+};
+
+const canSingletonCoverToday = (ordersList) => {
+    if (!Array.isArray(ordersList) || ordersList.length < 50) return true;
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const oldestMs = getOrderCreatedMs(ordersList[ordersList.length - 1]);
+    // If the 50th newest order is strictly before today's midnight, all of today's orders are guaranteed to be inside the 50-order singleton.
+    return oldestMs > 0 && oldestMs < startOfToday.getTime();
+};
 
 // ⚡ Plan A: Persistent Singleton Realtime Feed (Cold Start: 50 reads once | Warm navigation: 0 reads | New bill delta: 1 read)
 let singletonOrders = null;
@@ -76,21 +110,26 @@ function getCachedStaffMap() {
     return singletonStaffPromise;
 }
 
-export default function useBillingOrders({ initialDateRange = null } = {}) {
-    const hasCustomInitialRange = Boolean(initialDateRange?.start || initialDateRange?.end);
-    const [orders, setOrders] = useState(() => (hasCustomInitialRange ? [] : singletonOrders || readCachedOrders().orders || []));
-    const [loading, setLoading] = useState(() => (hasCustomInitialRange ? true : !(singletonOrders && singletonOrders.length > 0)));
+export default function useBillingOrders({ initialDateRange = null, enableServiceTodos = true } = {}) {
+    const initialRange = {
+        start: initialDateRange?.start || '',
+        end: initialDateRange?.end || ''
+    };
+    const initialCanUseSingleton =
+        (!initialRange.start && !initialRange.end) ||
+        (isTodayRange(initialRange) && canSingletonCoverToday(singletonOrders || readCachedOrders().orders || []));
+
+    const [orders, setOrders] = useState(() => (initialCanUseSingleton ? (singletonOrders || readCachedOrders().orders || []) : []));
+    const [loading, setLoading] = useState(() => (initialCanUseSingleton ? !(singletonOrders && singletonOrders.length > 0) : true));
     const [filter, setFilter] = useState('All'); 
     const initialSearch = new URLSearchParams(window.location.search).get('search') || '';
     const [searchQuery, setSearchQuery] = useState(initialSearch);
     const [limitAmount, setLimitAmount] = useState(50); 
     const [isSearching, setIsSearching] = useState(false);
-    const [recentOrders, setRecentOrders] = useState(() => (hasCustomInitialRange ? [] : singletonOrders || readCachedOrders().orders || []));
-    const [dateRange, setDateRange] = useState(() => ({
-        start: initialDateRange?.start || '',
-        end: initialDateRange?.end || ''
-    }));
-    const [serviceMap, setServiceMap] = useState(() => singletonServiceMap);
+    const [recentOrders, setRecentOrders] = useState(() => (initialCanUseSingleton ? (singletonOrders || readCachedOrders().orders || []) : []));
+    const [dateRange, setDateRange] = useState(() => initialRange);
+    const [refreshNonce, setRefreshNonce] = useState(0);
+    const [serviceMap, setServiceMap] = useState(() => (enableServiceTodos ? singletonServiceMap : {}));
     const [staffMap, setStaffMap] = useState(() => singletonStaffMap || {});
 
     // Load staff map once per session (0 reads on subsequent mounts)
@@ -106,8 +145,9 @@ export default function useBillingOrders({ initialDateRange = null } = {}) {
         return () => { isMounted = false; };
     }, []);
 
-    // Attach to Singleton active service todos feed (0 extra reads on navigation)
+    // Attach to Singleton active service todos feed ONLY when enabled (0 extra reads when disabled in /billing-v2)
     useEffect(() => {
+        if (!enableServiceTodos) return;
         const listener = (map) => setServiceMap(map);
         singletonTodoListeners.add(listener);
         ensureSingletonTodosFeed();
@@ -117,14 +157,19 @@ export default function useBillingOrders({ initialDateRange = null } = {}) {
         return () => {
             singletonTodoListeners.delete(listener);
         };
-    }, []);
+    }, [enableServiceTodos]);
 
-    // ⚡ Tier 1 + Tier 2: Persistent Singleton Feed for default 50 orders (0 reads on tab switch),
-    //    Scoped direct query only when custom dateRange or limit > 50 is requested
+    const useSingletonFeed =
+        limitAmount === 50 &&
+        (
+            (!dateRange.start && !dateRange.end) ||
+            (isTodayRange(dateRange) && canSingletonCoverToday(singletonOrders || recentOrders))
+        );
+
+    // ⚡ Tier 1 + Tier 2: Persistent Singleton Feed for default 50 orders & Today (0 extra reads on tab switch),
+    //    Scoped direct query only when custom dateRange ('month' / older dates) or limit > 50 is requested
     useEffect(() => {
-        const isDefaultFeed = limitAmount === 50 && !dateRange.start && !dateRange.end;
-
-        if (isDefaultFeed) {
+        if (useSingletonFeed) {
             if (singletonOrders && singletonOrders.length > 0) {
                 setRecentOrders(singletonOrders);
                 setLoading(false);
@@ -150,7 +195,7 @@ export default function useBillingOrders({ initialDateRange = null } = {}) {
             };
         }
 
-        // Custom dateRange ('today' / 'month') or expanded limit (> 50)
+        // Custom dateRange ('month' / custom dates) or expanded limit (> 50)
         setLoading(true);
         const unsubscribe = billingService.subscribeRecentOrders(limitAmount, dateRange, (data) => {
             setRecentOrders(data);
@@ -160,22 +205,7 @@ export default function useBillingOrders({ initialDateRange = null } = {}) {
         return () => {
             if (typeof unsubscribe === 'function') unsubscribe();
         };
-    }, [limitAmount, dateRange]);
-
-    // Enrich order with active service tasks and resolved staff nickname
-    const enrichOrder = (order) => {
-        const key = order.orderId || order.id;
-        const svc = serviceMap[key] || serviceMap[order.id] || serviceMap[order.orderId] || {};
-        const staffNickname = getStaffNickname(order, staffMap);
-        return {
-            ...order,
-            staffNickname,
-            hasPendingClaim: order.hasPendingClaim || svc.hasPendingClaim || false,
-            hasPendingExchange: order.hasPendingExchange || svc.hasPendingExchange || false,
-            hasPendingReturn: order.hasPendingReturn || svc.hasPendingReturn || false,
-            hasPendingTax: order.hasPendingTax || svc.hasPendingTax || false
-        };
-    };
+    }, [limitAmount, dateRange, useSingletonFeed, refreshNonce]);
 
     // Handle normal view when searchQuery is empty
     useEffect(() => {
@@ -190,7 +220,24 @@ export default function useBillingOrders({ initialDateRange = null } = {}) {
         recentOrdersRef.current = recentOrders;
     }, [recentOrders]);
 
-    // Search logic triggered strictly on searchQuery update (Enter / submit)
+    const runSearchQuery = useCallback(async (rawTerm, forceServer = false) => {
+        const trimmedQuery = String(rawTerm || '').trim();
+        if (!trimmedQuery || trimmedQuery.length < 2) {
+            setIsSearching(false);
+            setOrders(recentOrdersRef.current);
+            return;
+        }
+        setIsSearching(true);
+        try {
+            const searchResults = await billingService.searchOrders(trimmedQuery, { forceServer });
+            if (searchResults) setOrders(searchResults);
+            else setOrders(recentOrdersRef.current);
+        } finally {
+            setIsSearching(false);
+        }
+    }, []);
+
+    // Debounced search (450ms): filters locally first (0 reads), only hits Firestore after user pauses typing
     useEffect(() => {
         const trimmedQuery = (searchQuery || '').trim();
         if (!trimmedQuery || trimmedQuery.length < 2) {
@@ -200,129 +247,146 @@ export default function useBillingOrders({ initialDateRange = null } = {}) {
         }
 
         let isCancelled = false;
-        const fetchSearchResults = async () => {
+        const timer = setTimeout(async () => {
             setIsSearching(true);
-            const searchResults = await billingService.searchOrders(trimmedQuery);
+            const searchResults = await billingService.searchOrders(trimmedQuery, { forceServer: false });
             if (!isCancelled) {
                 if (searchResults) setOrders(searchResults);
                 else setOrders(recentOrdersRef.current); 
                 setIsSearching(false);
             }
+        }, 450);
+
+        return () => {
+            isCancelled = true;
+            clearTimeout(timer);
         };
-
-        fetchSearchResults();
-
-        return () => { isCancelled = true; };
     }, [searchQuery]);
 
-    const enrichedOrders = orders.map(enrichOrder);
+    const triggerServerSearch = useCallback(() => {
+        return runSearchQuery(searchQuery, true);
+    }, [runSearchQuery, searchQuery]);
 
-    // Derived filtered orders
-    const filteredOrders = enrichedOrders.filter(o => {
-        const stat = (o.orderStatus || o.status || '').toLowerCase();
-        if (stat === 'superseded') return false;
-        const payStat = (o.paymentStatus || '').toLowerCase();
+    // Memoize enriched orders to avoid rebuilding objects on every UI re-render
+    const enrichedOrders = useMemo(() => {
+        return (orders || []).map((order) => {
+            const key = order.orderId || order.id;
+            const svc = enableServiceTodos
+                ? (serviceMap[key] || serviceMap[order.id] || serviceMap[order.orderId] || {})
+                : {};
+            const staffNickname = getStaffNickname(order, staffMap);
+            return {
+                ...order,
+                staffNickname,
+                hasPendingClaim: order.hasPendingClaim || svc.hasPendingClaim || false,
+                hasPendingExchange: order.hasPendingExchange || svc.hasPendingExchange || false,
+                hasPendingReturn: order.hasPendingReturn || svc.hasPendingReturn || false,
+                hasPendingTax: order.hasPendingTax || svc.hasPendingTax || false
+            };
+        });
+    }, [orders, serviceMap, staffMap, enableServiceTodos]);
 
-        const isCancelled = stat === 'cancelled' || stat === 'void';
-        const isPaidOrCompleted = !isCancelled && (stat === 'paid' || stat === 'completed' || stat === 'approved' || stat === 'shipped' || payStat === 'paid');
-        const isDraftOrPending = !isCancelled && !isPaidOrCompleted && (
-            stat === 'draft' ||
-            stat === 'pending' ||
-            stat === 'pending_payment' ||
-            stat === 'pending_payment_verification' ||
-            stat === 'waiting_payment' ||
-            stat === 'waiting_verification' ||
-            stat === 'on_account' ||
-            payStat === 'unpaid' ||
-            payStat === 'pending' ||
-            payStat === 'pending_verification' ||
-            payStat === 'on_account'
-        );
-
-        const matchesFilter = filter === 'All' || 
-            (filter === 'Paid' && isPaidOrCompleted) || 
-            (filter === 'Draft' && isDraftOrPending) ||
-            (filter === 'Cancelled' && isCancelled);
-        
-        const searchTarget = (searchQuery || '').toLowerCase().trim();
-        const matchesSearch = !searchTarget || 
-                              String(o.orderId || '').toLowerCase().includes(searchTarget) || 
-                              String(o.customer?.accountName || '').toLowerCase().includes(searchTarget) ||
-                              String(o.customer?.firstName || '').toLowerCase().includes(searchTarget) ||
-                              String(o.customer?.lastName || '').toLowerCase().includes(searchTarget) ||
-                              String(o.customer?.phone || '').includes(searchTarget) ||
-                              String(o.customerInfo?.fullName || '').toLowerCase().includes(searchTarget) ||
-                              String(o.customerInfo?.phone || '').includes(searchTarget) ||
-                              String(o.walkInName || '').toLowerCase().includes(searchTarget) ||
-                              String(o.walkInPhone || '').includes(searchTarget) ||
-                              String(o.staffNickname || '').toLowerCase().includes(searchTarget) ||
-                              String(o.createdBy || '').toLowerCase().includes(searchTarget) ||
-                              String(o.trackingNumber || o.trackingNo || o.shippingTracking || '').toLowerCase().includes(searchTarget) ||
-                              String(o.taxInvoiceInfo?.taxId || o.taxId || o.companyTaxId || '').toLowerCase().includes(searchTarget) ||
-                              String(o.taxInvoiceInfo?.companyName || '').toLowerCase().includes(searchTarget) ||
-                              String(o.billNote || o.notes || o.remark || o.memo || '').toLowerCase().includes(searchTarget) ||
-                              String(o.paymentMethod || o.paymentType || '').toLowerCase().includes(searchTarget) ||
-                              (Array.isArray(o.items) && o.items.some(item => 
-                                  String(item.sku || item.productCode || item.code || '').toLowerCase().includes(searchTarget) ||
-                                  String(item.name || item.productName || item.title || '').toLowerCase().includes(searchTarget) ||
-                                  String(item.model || item.brand || '').toLowerCase().includes(searchTarget) ||
-                                  String(item.sn || item.serialNumber || '').toLowerCase().includes(searchTarget)
-                              ));
-        
-        let matchesDate = true;
-        if (dateRange.start || dateRange.end) {
-            let orderDate = null;
-            if (o.createdAt) {
-                if (typeof o.createdAt.toDate === 'function') {
-                    orderDate = o.createdAt.toDate();
-                } else if (o.createdAt.seconds) {
-                    orderDate = new Date(o.createdAt.seconds * 1000);
-                } else {
-                    orderDate = new Date(o.createdAt);
-                }
-            }
-            
-            if (orderDate && !isNaN(orderDate.getTime())) {
-                if (dateRange.start) {
-                    const start = new Date(dateRange.start); start.setHours(0,0,0,0);
-                    if (orderDate < start) matchesDate = false;
-                }
-                if (dateRange.end) {
-                    const end = new Date(dateRange.end); end.setHours(23,59,59,999);
-                    if (orderDate > end) matchesDate = false;
-                }
-            } else {
-                matchesDate = false; // Exclude invalid or missing dates when filtering by date
-            }
+    // Memoized date-scoped orders (ensures tab counts match the selected dateRange even when riding the 50-order singleton)
+    // When actively searching (>= 2 chars), bypass dateRange so historical search results are never hidden by 'today' preset
+    const dateScopedOrders = useMemo(() => {
+        if ((searchQuery || '').trim().length >= 2) return enrichedOrders;
+        if (!dateRange.start && !dateRange.end) return enrichedOrders;
+        let startMs = null;
+        let endMs = null;
+        if (dateRange.start) {
+            const start = new Date(dateRange.start);
+            start.setHours(0, 0, 0, 0);
+            startMs = start.getTime();
         }
-                              
-        return matchesFilter && matchesSearch && matchesDate;
-    }).sort((a, b) => {
-        const getTs = (o) => {
-            if (!o) return 0;
-            const t = o.createdAt || o.updatedAt || o.date;
-            if (!t) return 0;
-            if (typeof t.toDate === 'function') return t.toDate().getTime();
-            if (t.seconds) return t.seconds * 1000;
-            if (typeof t === 'number') return t;
-            const n = new Date(t).getTime();
-            return isNaN(n) ? 0 : n;
-        };
-        return getTs(b) - getTs(a);
-    });
+        if (dateRange.end) {
+            const end = new Date(dateRange.end);
+            end.setHours(23, 59, 59, 999);
+            endMs = end.getTime();
+        }
+        return enrichedOrders.filter((o) => {
+            const orderMs = getOrderCreatedMs(o);
+            if (!orderMs) return false;
+            if (startMs !== null && orderMs < startMs) return false;
+            if (endMs !== null && orderMs > endMs) return false;
+            return true;
+        });
+    }, [enrichedOrders, dateRange.start, dateRange.end, searchQuery]);
+
+    // Memoized derived filtered & sorted orders
+    const filteredOrders = useMemo(() => {
+        const searchTarget = (searchQuery || '').toLowerCase().trim();
+
+        return dateScopedOrders.filter(o => {
+            const stat = (o.orderStatus || o.status || '').toLowerCase();
+            if (stat === 'superseded') return false;
+            const payStat = (o.paymentStatus || '').toLowerCase();
+
+            const isCancelled = stat === 'cancelled' || stat === 'void';
+            const isPaidOrCompleted = !isCancelled && (stat === 'paid' || stat === 'completed' || stat === 'approved' || stat === 'shipped' || payStat === 'paid');
+            const isDraftOrPending = !isCancelled && !isPaidOrCompleted && (
+                stat === 'draft' ||
+                stat === 'pending' ||
+                stat === 'pending_payment' ||
+                stat === 'pending_payment_verification' ||
+                stat === 'waiting_payment' ||
+                stat === 'waiting_verification' ||
+                stat === 'on_account' ||
+                payStat === 'unpaid' ||
+                payStat === 'pending' ||
+                payStat === 'pending_verification' ||
+                payStat === 'on_account'
+            );
+
+            const matchesFilter = filter === 'All' || 
+                (filter === 'Paid' && isPaidOrCompleted) || 
+                (filter === 'Draft' && isDraftOrPending) ||
+                (filter === 'Cancelled' && isCancelled);
+            if (!matchesFilter) return false;
+
+            const matchesSearch = !searchTarget || 
+                                  String(o.orderId || '').toLowerCase().includes(searchTarget) || 
+                                  String(o.customer?.accountName || '').toLowerCase().includes(searchTarget) ||
+                                  String(o.customer?.firstName || '').toLowerCase().includes(searchTarget) ||
+                                  String(o.customer?.lastName || '').toLowerCase().includes(searchTarget) ||
+                                  String(o.customer?.phone || '').includes(searchTarget) ||
+                                  String(o.customerInfo?.fullName || '').toLowerCase().includes(searchTarget) ||
+                                  String(o.customerInfo?.phone || '').includes(searchTarget) ||
+                                  String(o.walkInName || '').toLowerCase().includes(searchTarget) ||
+                                  String(o.walkInPhone || '').includes(searchTarget) ||
+                                  String(o.staffNickname || '').toLowerCase().includes(searchTarget) ||
+                                  String(o.createdBy || '').toLowerCase().includes(searchTarget) ||
+                                  String(o.trackingNumber || o.trackingNo || o.shippingTracking || '').toLowerCase().includes(searchTarget) ||
+                                  String(o.taxInvoiceInfo?.taxId || o.taxId || o.companyTaxId || '').toLowerCase().includes(searchTarget) ||
+                                  String(o.taxInvoiceInfo?.companyName || '').toLowerCase().includes(searchTarget) ||
+                                  String(o.billNote || o.notes || o.remark || o.memo || '').toLowerCase().includes(searchTarget) ||
+                                  String(o.paymentMethod || o.paymentType || '').toLowerCase().includes(searchTarget) ||
+                                  (Array.isArray(o.items) && o.items.some(item => 
+                                      String(item.sku || item.productCode || item.code || '').toLowerCase().includes(searchTarget) ||
+                                      String(item.name || item.productName || item.title || '').toLowerCase().includes(searchTarget) ||
+                                      String(item.model || item.brand || '').toLowerCase().includes(searchTarget) ||
+                                      String(item.sn || item.serialNumber || '').toLowerCase().includes(searchTarget)
+                                  ));
+            return matchesSearch;
+        }).sort((a, b) => getOrderCreatedMs(b) - getOrderCreatedMs(a));
+    }, [dateScopedOrders, filter, searchQuery]);
 
     const refreshOrders = useCallback(async () => {
         setLoading(true);
         try {
-            ensureSingletonOrdersFeed(true);
+            if (useSingletonFeed) {
+                ensureSingletonOrdersFeed(true);
+            } else {
+                setRefreshNonce((n) => n + 1);
+            }
         } catch (e) {
             console.warn("Manual refresh warning:", e);
             setLoading(false);
         }
-    }, []);
+    }, [useSingletonFeed]);
 
     return {
         orders: enrichedOrders,
+        dateScopedOrders,
         filteredOrders,
         rawOrdersCount: recentOrders.length,
         loading,
@@ -331,6 +395,7 @@ export default function useBillingOrders({ initialDateRange = null } = {}) {
         setFilter,
         searchQuery,
         setSearchQuery,
+        triggerServerSearch,
         limitAmount,
         setLimitAmount,
         dateRange,

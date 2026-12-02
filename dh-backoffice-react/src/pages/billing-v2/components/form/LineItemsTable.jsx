@@ -123,13 +123,19 @@ export default function LineItemsTable({
     [onUpdateRow]
   );
 
+  // Pre-sort top 18 products once per catalog load instead of re-sorting the entire catalog on every dropdown open
+  const defaultTopProducts = useMemo(() => {
+    return getRankedProductMatches(products, '');
+  }, [products]);
+
   const activeRowQuery =
     openRowDropdown !== null ? draft.items?.[openRowDropdown]?.name || '' : '';
 
   const activeMatches = useMemo(() => {
     if (openRowDropdown === null) return [];
+    if (!String(activeRowQuery || '').trim()) return defaultTopProducts;
     return getRankedProductMatches(products, activeRowQuery);
-  }, [openRowDropdown, products, activeRowQuery]);
+  }, [openRowDropdown, products, activeRowQuery, defaultTopProducts]);
 
   const updateDropdownPosition = useCallback((rowIdx) => {
     const el = rowInputRefs.current[rowIdx];

@@ -13,7 +13,12 @@ import {
 import { fetchActiveCustomerStats, clearCustomerStatsCache } from '../services/customerOrderStatsService';
 import { clearCustomerAdsCache } from '../services/customerSearchService';
 
-export const useCustomerData = () => {
+export const useCustomerData = (options = {}) => {
+  const {
+    enableActiveStats = true,
+    enableFocusRefresh = true,
+    deltaThrottleMs = 0
+  } = options || {};
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -38,6 +43,7 @@ export const useCustomerData = () => {
 
   // ⚡ ตรวจสอบและอัปเดตสถิติบิล 30 วันจาก catalogs/customers_active_30d แบบ 0-1 Read
   const validateAndRefreshActiveStats = useCallback(async (force = false) => {
+    if (!enableActiveStats && !force) return;
     const now = Date.now();
     if (isCheckingActiveRef.current) return;
     if (!force && lastActiveCheckRef.current > 0 && now - lastActiveCheckRef.current < 30000) return; // 30s throttle
@@ -62,7 +68,7 @@ export const useCustomerData = () => {
     } finally {
       isCheckingActiveRef.current = false;
     }
-  }, []);
+  }, [enableActiveStats]);
 
   // 🚀 โฟลว์หลักการดึงข้อมูลลูกค้า (Cold-Start Directory -> Bounded Delta Query)
   const fetchCustomers = useCallback(async (useCache = true) => {
@@ -106,7 +112,14 @@ export const useCustomerData = () => {
 
       // 3. Bounded Delta Fetch: ตรวจสอบข้อมูลที่มีการเปลี่ยนแปลงล่าสุดจาก users collection
       // ถ้า lastSync > 0 จะคิวรีเฉพาะ updatedAt > lastSync - buffer (0-3 Reads)
-      if (currentUsers.length > 0 && lastSync > 0) {
+      // 🛡️ Throttle Guard: หากเพิ่งซิงก์ไม่เกิน deltaThrottleMs (เช่น โหมดฟอร์ม POS 5 นาที) ให้ข้ามไปเลย (0 Reads)
+      const isDeltaFresh =
+        useCache &&
+        deltaThrottleMs > 0 &&
+        lastSync > 0 &&
+        Date.now() - lastSync < deltaThrottleMs;
+
+      if (currentUsers.length > 0 && lastSync > 0 && !isDeltaFresh) {
         const { updatedUsers, hasChanges } = await fetchCustomersFromFirestore(lastSync, currentUsers);
         if (hasChanges && updatedUsers && updatedUsers.length > 0) {
           const sorted = filterAndSortCustomers(updatedUsers);
@@ -140,14 +153,16 @@ export const useCustomerData = () => {
         }).catch(err => console.warn("Background order reconciliation notice:", err));
       }
 
-      validateAndRefreshActiveStats(!useCache);
+      if (enableActiveStats) {
+        validateAndRefreshActiveStats(!useCache);
+      }
     } catch (error) {
       console.error("Error fetching customers from DB:", error);
     } finally {
       setLoading(false);
       setIsRefreshing(false);
     }
-  }, [validateAndRefreshActiveStats]);
+  }, [validateAndRefreshActiveStats, deltaThrottleMs, enableActiveStats]);
 
   useEffect(() => {
     fetchCustomers(true);
@@ -155,6 +170,7 @@ export const useCustomerData = () => {
 
   // 🔄 ตรวจสอบเมื่อสลับแท็บบราวเซอร์ (Visibility Change / Focus)
   useEffect(() => {
+    if (!enableFocusRefresh || !enableActiveStats) return;
     const handleVisibility = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       validateAndRefreshActiveStats(false);
@@ -171,7 +187,7 @@ export const useCustomerData = () => {
         window.removeEventListener('focus', handleVisibility);
       }
     };
-  }, [validateAndRefreshActiveStats]);
+  }, [validateAndRefreshActiveStats, enableFocusRefresh, enableActiveStats]);
 
   return {
     customers,

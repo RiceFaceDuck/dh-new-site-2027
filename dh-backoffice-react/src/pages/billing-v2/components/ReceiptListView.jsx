@@ -30,6 +30,7 @@ export default function ReceiptListView({
   setFilter,
   searchQuery,
   setSearchQuery,
+  onTriggerServerSearch,
   setDateRange,
   periodPreset: controlledPeriodPreset,
   setPeriodPreset: setControlledPeriodPreset,
@@ -68,14 +69,23 @@ export default function ReceiptListView({
     });
     return list;
   }, [filteredOrders, sortOrder]);
-  const validOrders = (orders || []).filter(
-    (o) => String(o.orderStatus || o.status || '').toLowerCase() !== 'superseded'
-  );
-
-  const countAll = validOrders.length;
-  const countPaid = validOrders.filter((o) => classifyOrderStatus(o).key === 'paid').length;
-  const countDraft = validOrders.filter((o) => classifyOrderStatus(o).key === 'draft').length;
-  const countVoid = validOrders.filter((o) => classifyOrderStatus(o).key === 'void').length;
+  const { countAll, countPaid, countDraft, countVoid } = useMemo(() => {
+    let all = 0;
+    let paid = 0;
+    let draft = 0;
+    let voided = 0;
+    const list = orders || [];
+    for (let i = 0; i < list.length; i += 1) {
+      const o = list[i];
+      if (String(o.orderStatus || o.status || '').toLowerCase() === 'superseded') continue;
+      all += 1;
+      const key = classifyOrderStatus(o).key;
+      if (key === 'paid') paid += 1;
+      else if (key === 'draft') draft += 1;
+      else if (key === 'void') voided += 1;
+    }
+    return { countAll: all, countPaid: paid, countDraft: draft, countVoid: voided };
+  }, [orders]);
 
   const filterTabs = [
     { id: 'All', label: `ทั้งหมด (${countAll})` },
@@ -174,9 +184,15 @@ export default function ReceiptListView({
               type="text"
               className="bv2-input"
               style={{ paddingLeft: '34px' }}
-              placeholder="ค้นหาเลขบิล, ชื่อลูกค้า, หรือ SKU..."
+              placeholder="ค้นหาเลขบิล, ชื่อลูกค้า, SKU... (กด Enter ค้นบิลเก่า)"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && typeof onTriggerServerSearch === 'function') {
+                  e.preventDefault();
+                  onTriggerServerSearch();
+                }
+              }}
             />
             {isSearching && (
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-blue-600">
