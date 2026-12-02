@@ -4,10 +4,9 @@ import { Clock, Loader2 } from 'lucide-react'
 
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import ManagerRoute from './components/routing/ManagerRoute'
-import AdminLayout from './layouts/AdminLayout'
 
-
-// 🚀 Lazy Load Components for Performance
+// 🚀 Lazy Load Layout & Pages for Performance
+const AdminLayout = lazy(() => import('./layouts/AdminLayout'))
 const Overview = lazy(() => import('./pages/dashboard/Overview'))
 const Search = lazy(() => import('./pages/dashboard/Search'))
 const Login = lazy(() => import('./pages/auth/Login'))

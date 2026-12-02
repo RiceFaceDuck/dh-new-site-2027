@@ -28,7 +28,7 @@ export default function AdminLayout() {
   const [todoCount, setTodoCount] = useState(0); 
   const [pendingClaimCount, setPendingClaimCount] = useState(0);
   const [managerApprovalCount, setManagerApprovalCount] = useState(0);
-  const { unreadCount } = useGmail();
+  const { unreadCount } = useGmail({ autoFetchList: false });
   const {
     unassignedWebOrderCount,
     soundEnabled: webOrderSoundEnabled,

@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 import { collection, query, where, getDocs, Timestamp, limit } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
 import { db, auth } from '../firebase/config';
-import { billingStatusTransaction } from '../firebase/billingStatusTransaction';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
@@ -41,6 +40,7 @@ export const useAutoCleanup = () => {
           console.log('🧹 [AutoCleanup] No expired pending orders found.');
         } else {
           console.log(`🧹 [AutoCleanup] Found ${querySnapshot.size} expired orders. Processing cancellations...`);
+          const { billingStatusTransaction } = await import('../firebase/billingStatusTransaction');
           
           const cancelPromises = querySnapshot.docs.map(async (docSnap) => {
             const orderId = docSnap.id;

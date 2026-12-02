@@ -54,6 +54,10 @@ export default defineConfig(({ mode }) => ({
             if (id.includes('xlsx')) return 'vendor-xlsx';
             if (id.includes('@dnd-kit')) return 'vendor-dnd';
             if (id.includes('lucide-react')) return 'vendor-lucide';
+            if (id.includes('framer-motion') || id.includes('motion-dom') || id.includes('motion-utils')) return 'vendor-motion';
+            if (id.includes('zod')) return 'vendor-zod';
+            if (id.includes('html-to-image')) return 'vendor-html-to-image';
+            if (id.includes('date-fns')) return 'vendor-date-fns';
             
             // Combine react and other remaining node_modules to prevent circular chunk warnings
             return 'vendor';

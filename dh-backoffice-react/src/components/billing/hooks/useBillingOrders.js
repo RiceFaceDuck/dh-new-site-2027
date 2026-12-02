@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../../../firebase/config';
-import { billingService } from '../../../firebase/billingService';
+import { billingQueryService } from '../../../firebase/billingQueryService';
 import { getStaffNickname } from 'dh-shared/src/utils/staffUtils';
 import { readCachedOrders, writeCachedOrders } from '../../../firebase/orderCacheService';
 
@@ -90,7 +90,7 @@ function ensureSingletonOrdersFeed(forceRestart = false) {
         singletonUnsubscribe = null;
     }
     if (!singletonUnsubscribe) {
-        singletonUnsubscribe = billingService.subscribeRecentOrders(50, { start: '', end: '' }, (data) => {
+        singletonUnsubscribe = billingQueryService.subscribeRecentOrders(50, { start: '', end: '' }, (data) => {
             singletonOrders = data;
             writeCachedOrders(data);
             singletonOrderListeners.forEach((cb) => cb(data));
@@ -114,8 +114,8 @@ export function subscribeSingletonRecentOrders(listener) {
 }
 
 function ensureSingletonTodosFeed() {
-    if (!singletonTodosUnsubscribe && typeof billingService.subscribeActiveServiceTodos === 'function') {
-        singletonTodosUnsubscribe = billingService.subscribeActiveServiceTodos((map) => {
+    if (!singletonTodosUnsubscribe && typeof billingQueryService.subscribeActiveServiceTodos === 'function') {
+        singletonTodosUnsubscribe = billingQueryService.subscribeActiveServiceTodos((map) => {
             singletonServiceMap = map || {};
             singletonTodoListeners.forEach((cb) => cb(singletonServiceMap));
         });
@@ -232,7 +232,7 @@ export default function useBillingOrders({ initialDateRange = null, enableServic
 
         // Custom dateRange ('month' / custom dates) or expanded limit (> 50)
         setLoading(true);
-        const unsubscribe = billingService.subscribeRecentOrders(limitAmount, dateRange, (data) => {
+        const unsubscribe = billingQueryService.subscribeRecentOrders(limitAmount, dateRange, (data) => {
             setRecentOrders(data);
             setLoading(false);
         });
@@ -264,7 +264,7 @@ export default function useBillingOrders({ initialDateRange = null, enableServic
         }
         setIsSearching(true);
         try {
-            const searchResults = await billingService.searchOrders(trimmedQuery, { forceServer });
+            const searchResults = await billingQueryService.searchOrders(trimmedQuery, { forceServer });
             if (searchResults) setOrders(searchResults);
             else setOrders(recentOrdersRef.current);
         } finally {
@@ -285,7 +285,7 @@ export default function useBillingOrders({ initialDateRange = null, enableServic
         const timer = setTimeout(async () => {
             setIsSearching(true);
             try {
-                const searchResults = await billingService.searchOrders(trimmedQuery, { forceServer: false });
+                const searchResults = await billingQueryService.searchOrders(trimmedQuery, { forceServer: false });
                 if (!isCancelled) {
                     if (searchResults) setOrders(searchResults);
                     else setOrders(recentOrdersRef.current);

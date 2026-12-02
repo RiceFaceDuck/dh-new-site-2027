@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Eye, ReceiptText, X } from 'lucide-react';
 import { convertToThaiBahtText } from 'dh-shared';
-import ReceiptTemplate from '../../../../components/billing/pos/ReceiptTemplate';
 import FormHeaderSection from './FormHeaderSection';
 import LineItemsTable from './LineItemsTable';
 import SummarySlab from './SummarySlab';
 import PaymentAndSlipSection from './PaymentAndSlipSection';
-import QuickAddCustomerV2Modal from '../modals/QuickAddCustomerV2Modal';
-import QuickCreateSkuV2Modal from '../modals/QuickCreateSkuV2Modal';
-import PromoV2Modal from '../modals/PromoV2Modal';
-import FreebieV2Modal from '../modals/FreebieV2Modal';
+
+const ReceiptTemplate = lazy(() => import('../../../../components/billing/pos/ReceiptTemplate'));
+const QuickAddCustomerV2Modal = lazy(() => import('../modals/QuickAddCustomerV2Modal'));
+const QuickCreateSkuV2Modal = lazy(() => import('../modals/QuickCreateSkuV2Modal'));
+const PromoV2Modal = lazy(() => import('../modals/PromoV2Modal'));
+const FreebieV2Modal = lazy(() => import('../modals/FreebieV2Modal'));
 
 export default function ReceiptFormView({
   form,
@@ -158,66 +159,84 @@ export default function ReceiptFormView({
         </div>
       </div>
 
-      {/* Modals */}
-      <QuickAddCustomerV2Modal
-        isOpen={showQuickAdd}
-        existingCustomers={customers}
-        onClose={() => setShowQuickAdd(false)}
-        onCustomerSelected={(cust, isNew) => {
-          form.handleQuickCustomerSelected(cust, isNew);
-          setShowQuickAdd(false);
-        }}
-      />
+      {/* Modals (Conditionally mounted & lazy-loaded only when opened) */}
+      {showQuickAdd && (
+        <Suspense fallback={null}>
+          <QuickAddCustomerV2Modal
+            isOpen={showQuickAdd}
+            existingCustomers={customers}
+            onClose={() => setShowQuickAdd(false)}
+            onCustomerSelected={(cust, isNew) => {
+              form.handleQuickCustomerSelected(cust, isNew);
+              setShowQuickAdd(false);
+            }}
+          />
+        </Suspense>
+      )}
 
-      <QuickCreateSkuV2Modal
-        isOpen={Boolean(quickSkuTarget)}
-        initialText={quickSkuTarget?.initialText || ''}
-        initialPrice={quickSkuTarget?.initialPrice || 0}
-        initialQty={quickSkuTarget?.initialQty || 1}
-        existingProducts={products}
-        onClose={() => setQuickSkuTarget(null)}
-        onProductReady={(prod) => {
-          form.handleQuickSkuReady(quickSkuTarget?.rowIdx, prod);
-          setQuickSkuTarget(null);
-        }}
-      />
+      {Boolean(quickSkuTarget) && (
+        <Suspense fallback={null}>
+          <QuickCreateSkuV2Modal
+            isOpen={Boolean(quickSkuTarget)}
+            initialText={quickSkuTarget?.initialText || ''}
+            initialPrice={quickSkuTarget?.initialPrice || 0}
+            initialQty={quickSkuTarget?.initialQty || 1}
+            existingProducts={products}
+            onClose={() => setQuickSkuTarget(null)}
+            onProductReady={(prod) => {
+              form.handleQuickSkuReady(quickSkuTarget?.rowIdx, prod);
+              setQuickSkuTarget(null);
+            }}
+          />
+        </Suspense>
+      )}
 
-      <PromoV2Modal
-        isOpen={showPromoModal}
-        draft={draft}
-        calc={calc}
-        promotions={activePromotions}
-        onClose={() => setShowPromoModal(false)}
-        onUpdateDraft={form.updateDraft}
-      />
+      {showPromoModal && (
+        <Suspense fallback={null}>
+          <PromoV2Modal
+            isOpen={showPromoModal}
+            draft={draft}
+            calc={calc}
+            promotions={activePromotions}
+            onClose={() => setShowPromoModal(false)}
+            onUpdateDraft={form.updateDraft}
+          />
+        </Suspense>
+      )}
 
-      <FreebieV2Modal
-        isOpen={showFreebieModal}
-        draft={draft}
-        calc={calc}
-        freebies={activeFreebies}
-        onClose={() => setShowFreebieModal(false)}
-        onUpdateDraft={form.updateDraft}
-        onToggleFreebie={form.toggleFreebieItem}
-      />
+      {showFreebieModal && (
+        <Suspense fallback={null}>
+          <FreebieV2Modal
+            isOpen={showFreebieModal}
+            draft={draft}
+            calc={calc}
+            freebies={activeFreebies}
+            onClose={() => setShowFreebieModal(false)}
+            onUpdateDraft={form.updateDraft}
+            onToggleFreebie={form.toggleFreebieItem}
+          />
+        </Suspense>
+      )}
 
       {showA5Preview && (
-        <ReceiptTemplate
-          activeTab={draft}
-          updateActiveTab={form.updateDraft}
-          onClose={() => setShowA5Preview(false)}
-          convertToThaiBahtText={convertToThaiBahtText}
-          itemSubTotal={calc.itemSubTotal}
-          manualDiscount={calc.manualDiscount}
-          promoDiscount={calc.promoDiscount}
-          otherFeeAmount={calc.otherFeeAmount}
-          shippingFee={calc.shippingFee}
-          vatAmount={calc.vatAmount}
-          vatType={draft.vatType}
-          walletUsed={calc.walletUsed}
-          remainingToPay={calc.remainingToPay}
-          eligibleFreebies={calc.activeAutoFreebies}
-        />
+        <Suspense fallback={null}>
+          <ReceiptTemplate
+            activeTab={draft}
+            updateActiveTab={form.updateDraft}
+            onClose={() => setShowA5Preview(false)}
+            convertToThaiBahtText={convertToThaiBahtText}
+            itemSubTotal={calc.itemSubTotal}
+            manualDiscount={calc.manualDiscount}
+            promoDiscount={calc.promoDiscount}
+            otherFeeAmount={calc.otherFeeAmount}
+            shippingFee={calc.shippingFee}
+            vatAmount={calc.vatAmount}
+            vatType={draft.vatType}
+            walletUsed={calc.walletUsed}
+            remainingToPay={calc.remainingToPay}
+            eligibleFreebies={calc.activeAutoFreebies}
+          />
+        </Suspense>
       )}
 
       {/* Styled Exit Confirmation Pop-up Modal */}

@@ -59,7 +59,7 @@ export default function ReceiptListView({
     }
   };
 
-  const sortedOrders = useMemo(() => {
+  const sortedRows = useMemo(() => {
     const list = [...(filteredOrders || [])];
     list.sort((a, b) => {
       const idA = String(a.orderId || a.id || '');
@@ -67,7 +67,32 @@ export default function ReceiptListView({
       const cmp = idA.localeCompare(idB, undefined, { numeric: true, sensitivity: 'base' });
       return sortOrder === 'asc' ? cmp : -cmp;
     });
-    return list;
+    return list.map((order) => {
+      const orderId = order.orderId || order.id;
+      const staffNick =
+        order.staffNickname &&
+        !['pos', 'system', 'frontend', 'web'].includes(
+          String(order.staffNickname).toLowerCase()
+        )
+          ? order.staffNickname
+          : null;
+      return {
+        order,
+        orderId,
+        statusInfo: classifyOrderStatus(order),
+        fromWeb: isOrderFromWeb(order),
+        needsTax: isOrderTaxInvoice(order),
+        unassignedWeb: isWebOrderUnassigned(order),
+        netTotal: resolveOrderNetTotal(order),
+        customerName: resolveOrderCustomerName(order),
+        customerPhone: resolveOrderCustomerPhone(order),
+        shippingLabel: resolveShippingLabel(order),
+        refText: order.trackingNumber || order.transactionRef || '',
+        bankLabel: resolvePaymentChannelLabel(order),
+        dateLabel: formatOrderDateTH(order),
+        staffNick
+      };
+    });
   }, [filteredOrders, sortOrder]);
   const { countAll, countPaid, countDraft, countVoid } = useMemo(() => {
     let all = 0;
@@ -236,13 +261,13 @@ export default function ReceiptListView({
             </tr>
           </thead>
           <tbody>
-            {loading && sortedOrders.length === 0 ? (
+            {loading && sortedRows.length === 0 ? (
               <tr>
                 <td colSpan={9} className="text-center py-14 text-slate-400">
                   กำลังโหลดรายการใบเสร็จการขาย...
                 </td>
               </tr>
-            ) : sortedOrders.length === 0 ? (
+            ) : sortedRows.length === 0 ? (
               <tr>
                 <td colSpan={9} className="text-center py-14">
                   <div className="flex flex-col items-center gap-2 text-slate-500">
@@ -269,26 +294,22 @@ export default function ReceiptListView({
                 </td>
               </tr>
             ) : (
-              sortedOrders.map((order) => {
-                const orderId = order.orderId || order.id;
-                const statusInfo = classifyOrderStatus(order);
-                const fromWeb = isOrderFromWeb(order);
-                const needsTax = isOrderTaxInvoice(order);
-                const unassignedWeb = isWebOrderUnassigned(order);
-                const netTotal = resolveOrderNetTotal(order);
-                const customerName = resolveOrderCustomerName(order);
-                const customerPhone = resolveOrderCustomerPhone(order);
-                const shippingLabel = resolveShippingLabel(order);
-                const refText = order.trackingNumber || order.transactionRef || '';
-                const bankLabel = resolvePaymentChannelLabel(order);
-                const staffNick =
-                  order.staffNickname &&
-                  !['pos', 'system', 'frontend', 'web'].includes(
-                    String(order.staffNickname).toLowerCase()
-                  )
-                    ? order.staffNickname
-                    : null;
-
+              sortedRows.map(({
+                order,
+                orderId,
+                statusInfo,
+                fromWeb,
+                needsTax,
+                unassignedWeb,
+                netTotal,
+                customerName,
+                customerPhone,
+                shippingLabel,
+                refText,
+                bankLabel,
+                dateLabel,
+                staffNick
+              }) => {
                 return (
                   <tr
                     key={order.id || orderId}
@@ -331,7 +352,7 @@ export default function ReceiptListView({
                     </td>
 
                     <td className="text-slate-600 bv2-num whitespace-nowrap">
-                      {formatOrderDateTH(order)}
+                      {dateLabel}
                     </td>
 
                     <td>

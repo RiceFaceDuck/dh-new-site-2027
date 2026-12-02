@@ -1,0 +1,36 @@
+import { useCallback, useMemo, useState } from 'react';
+import { useCustomerData } from '../../../Customers/hooks/useCustomerData';
+import { useBillingV2Form } from '../../hooks/useBillingV2Form';
+import ReceiptFormView from './ReceiptFormView';
+
+/**
+ * Scoped lazy container: loads Customer Directory Cache (0 Read warm) ONLY when Form View is mounted.
+ * Disables 30-day sales stats & focus-refetch + throttles users delta to 5 min for 0-read form open.
+ */
+export default function BillingV2FormContainer({ editingOrder, onSavedAndShowA5, onBackToList }) {
+  const { customers: cachedCustomers } = useCustomerData({
+    enableActiveStats: false,
+    enableFocusRefresh: false,
+    deltaThrottleMs: 5 * 60 * 1000
+  });
+  const [localAddedCustomers, setLocalAddedCustomers] = useState([]);
+
+  const mergedCustomers = useMemo(() => {
+    const base = Array.isArray(cachedCustomers) ? cachedCustomers : [];
+    return localAddedCustomers.length > 0 ? [...localAddedCustomers, ...base] : base;
+  }, [localAddedCustomers, cachedCustomers]);
+
+  const handleCustomerAddedLocally = useCallback((cust) => {
+    setLocalAddedCustomers((prev) => [cust, ...prev]);
+  }, []);
+
+  const form = useBillingV2Form({
+    customers: mergedCustomers,
+    editingOrder,
+    onSavedAndShowA5,
+    onBackToList,
+    onCustomerAddedLocally: handleCustomerAddedLocally
+  });
+
+  return <ReceiptFormView form={form} customers={mergedCustomers} />;
+}

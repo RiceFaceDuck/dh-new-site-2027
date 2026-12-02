@@ -114,9 +114,10 @@ export default function ReceiptSplitView({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isFullscreen, isSlipFullscreen, isPrintPopupOpen]);
 
-  // Fit-to-width proportional A5 scaling in Fullscreen viewer (preserves aspect ratio)
+  // Fit-to-width proportional A5 scaling in Fullscreen viewer (preserves aspect ratio, rAF-throttled)
   useEffect(() => {
     if (!isFullscreen) return;
+    let rafId = null;
     const computeFullscreenLayout = () => {
       const scrollEl = fullscreenScrollRef.current;
       const paperEl = fullscreenPaperRef.current;
@@ -129,21 +130,30 @@ export default function ReceiptSplitView({
         setFullscreenContentH(Math.max(A5_BASE_H, paperEl.offsetHeight));
       }
     };
+    const scheduleLayout = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        computeFullscreenLayout();
+      });
+    };
     computeFullscreenLayout();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(computeFullscreenLayout) : null;
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleLayout) : null;
     if (ro) {
       if (fullscreenScrollRef.current) ro.observe(fullscreenScrollRef.current);
       if (fullscreenPaperRef.current) ro.observe(fullscreenPaperRef.current);
     }
-    window.addEventListener('resize', computeFullscreenLayout);
+    window.addEventListener('resize', scheduleLayout);
     return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       if (ro) ro.disconnect();
-      window.removeEventListener('resize', computeFullscreenLayout);
+      window.removeEventListener('resize', scheduleLayout);
     };
   }, [isFullscreen, orderId, a5Format, renderableSlipUrl]);
 
-  // R10: Auto-Fit true A5 (559x794) inside visible Split View pane without clipping
+  // R10: Auto-Fit true A5 (559x794) inside visible Split View pane without clipping (rAF-throttled)
   useEffect(() => {
+    let rafId = null;
     const computeScale = () => {
       const el = canvasRef.current;
       if (!el) return;
@@ -154,13 +164,21 @@ export default function ReceiptSplitView({
       const nextScale = Math.min(1, availW / A5_BASE_W, availH / A5_BASE_H);
       setScale(Math.max(0.45, Number(nextScale.toFixed(3))));
     };
+    const scheduleScale = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        computeScale();
+      });
+    };
     computeScale();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(computeScale) : null;
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleScale) : null;
     if (ro && canvasRef.current) ro.observe(canvasRef.current);
-    window.addEventListener('resize', computeScale);
+    window.addEventListener('resize', scheduleScale);
     return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       if (ro) ro.disconnect();
-      window.removeEventListener('resize', computeScale);
+      window.removeEventListener('resize', scheduleScale);
     };
   }, [orderId, unassignedWeb, renderableSlipUrl]);
 

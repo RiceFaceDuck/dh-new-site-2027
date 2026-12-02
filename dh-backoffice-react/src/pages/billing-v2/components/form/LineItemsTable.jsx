@@ -21,32 +21,30 @@ const resolveStockNum = (p) =>
   Number(p?.stockQuantity ?? p?.stock ?? p?.availableStock ?? p?.quantity ?? 0);
 
 /**
- * Smart Multi-Token Product Search & Relevance Ranking (0 Read In-Memory)
+ * Smart Multi-Token Product Search & Relevance Ranking (0 Read In-Memory, Pre-Indexed)
  * Priority: Exact SKU > SKU Prefix > Name Prefix > Full Query Hit > In-Stock First > SKU Asc
  */
-function getRankedProductMatches(products = [], rawQuery = '') {
+function getRankedProductMatches(indexedProducts = [], rawQuery = '') {
   const q = String(rawQuery || '').trim().toLowerCase();
-  const list = Array.isArray(products) ? products : [];
+  const list = Array.isArray(indexedProducts) ? indexedProducts : [];
 
   if (!q) {
     return [...list]
       .sort((a, b) => {
-        const stockDiff = (resolveStockNum(b) > 0 ? 1 : 0) - (resolveStockNum(a) > 0 ? 1 : 0);
+        const stockDiff = (b.stock > 0 ? 1 : 0) - (a.stock > 0 ? 1 : 0);
         if (stockDiff !== 0) return stockDiff;
-        return String(a.sku || '').localeCompare(String(b.sku || ''), undefined, { numeric: true });
+        return a.sku.localeCompare(b.sku, undefined, { numeric: true });
       })
-      .slice(0, 18);
+      .slice(0, 18)
+      .map((item) => item.product);
   }
 
   const tokens = q.split(/\s+/).filter(Boolean);
   const scored = [];
 
   for (let i = 0; i < list.length; i += 1) {
-    const p = list[i];
-    const sku = String(p.sku || '').toLowerCase();
-    const name = String(p.name || '').toLowerCase();
-    const barcode = String(p.barcode || '').toLowerCase();
-    const haystack = `${sku} ${name} ${barcode} ${String(p.category || '').toLowerCase()} ${String(p.brand || '').toLowerCase()}`;
+    const item = list[i];
+    const { product: p, sku, name, barcode, haystack, stock: stk } = item;
 
     if (!tokens.every((t) => haystack.includes(t))) continue;
 
@@ -58,7 +56,6 @@ function getRankedProductMatches(products = [], rawQuery = '') {
     if (name.startsWith(q)) score += 180;
     else if (name.includes(q)) score += 80;
 
-    const stk = resolveStockNum(p);
     if (stk > 0) score += 250;
 
     scored.push({ product: p, score, stock: stk, sku });
@@ -134,10 +131,22 @@ export default function LineItemsTable({
     [onUpdateRow]
   );
 
+  // Pre-build lowercase search index once per catalog load (avoids allocating strings on every keystroke)
+  const indexedProducts = useMemo(() => {
+    const list = Array.isArray(products) ? products : [];
+    return list.map((p) => {
+      const sku = String(p.sku || '').toLowerCase();
+      const name = String(p.name || '').toLowerCase();
+      const barcode = String(p.barcode || '').toLowerCase();
+      const haystack = `${sku} ${name} ${barcode} ${String(p.category || '').toLowerCase()} ${String(p.brand || '').toLowerCase()}`;
+      return { product: p, sku, name, barcode, haystack, stock: resolveStockNum(p) };
+    });
+  }, [products]);
+
   // Pre-sort top 18 products once per catalog load instead of re-sorting the entire catalog on every dropdown open
   const defaultTopProducts = useMemo(() => {
-    return getRankedProductMatches(products, '');
-  }, [products]);
+    return getRankedProductMatches(indexedProducts, '');
+  }, [indexedProducts]);
 
   const activeRowQuery =
     openRowDropdown !== null ? draft.items?.[openRowDropdown]?.name || '' : '';
@@ -145,8 +154,8 @@ export default function LineItemsTable({
   const activeMatches = useMemo(() => {
     if (openRowDropdown === null) return [];
     if (!String(activeRowQuery || '').trim()) return defaultTopProducts;
-    return getRankedProductMatches(products, activeRowQuery);
-  }, [openRowDropdown, products, activeRowQuery, defaultTopProducts]);
+    return getRankedProductMatches(indexedProducts, activeRowQuery);
+  }, [openRowDropdown, indexedProducts, activeRowQuery, defaultTopProducts]);
 
   const updateDropdownPosition = useCallback((rowIdx) => {
     const el = rowInputRefs.current[rowIdx];

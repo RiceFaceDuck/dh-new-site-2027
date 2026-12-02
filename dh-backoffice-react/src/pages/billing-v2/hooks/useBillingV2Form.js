@@ -549,6 +549,7 @@ export function useBillingV2Form({
     };
   }, []);
 
+  // Scope calculation dependencies strictly to financial fields so typing notes/terms/refs never recomputes totals
   const calc = useMemo(
     () =>
       calculateBillingV2Totals({
@@ -559,7 +560,37 @@ export function useBillingV2Form({
         shippingRules,
         defaultShippingFee
       }),
-    [draft, activePromotions, activeFreebies, creditConfig, shippingRules, defaultShippingFee]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      draft.items,
+      draft.vatType,
+      draft.overallDiscount,
+      draft.overallDiscountType,
+      draft.autoPromoEnabled,
+      draft.manualPromoId,
+      draft.appliedPromoDetails,
+      draft.customer,
+      draft.priceMode,
+      draft.disabledFreebieIds,
+      draft.manualFreebieIds,
+      draft.autoFreebieEnabled,
+      draft.savedAppliedFreebies,
+      draft.courier,
+      draft.fulfillmentType,
+      draft.autoShippingEnabled,
+      draft.shippingFee,
+      draft.vatOnShipping,
+      draft.otherFeeItems,
+      draft.otherFeeAmount,
+      draft.useWallet,
+      draft.cashReceived,
+      draft.paymentMethod,
+      activePromotions,
+      activeFreebies,
+      creditConfig,
+      shippingRules,
+      defaultShippingFee
+    ]
   );
 
   const updateDraft = useCallback((patch) => {

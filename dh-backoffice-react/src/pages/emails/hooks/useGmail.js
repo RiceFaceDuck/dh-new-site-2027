@@ -8,7 +8,7 @@ import {
   toggleImportant as toggleImportantService
 } from '../../../firebase/gmailService';
 
-export const useGmail = () => {
+export const useGmail = ({ autoFetchList = true } = {}) => {
   const [isConfigured, setIsConfigured] = useState(false);
   const [isInitializing, setIsInitializing] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -116,12 +116,12 @@ export const useGmail = () => {
     }
   }, [isConfigured, activeTab, searchQuery, nextStart, inboxPhase]);
 
-  // Refetch when tab or search changes
+  // Refetch when tab or search changes (skipped when used for unread badge only in AdminLayout)
   useEffect(() => {
-    if (isConfigured && !isInitializing) {
+    if (autoFetchList && isConfigured && !isInitializing) {
       fetchEmails(false);
     }
-  }, [activeTab, searchQuery, isConfigured, isInitializing]);
+  }, [autoFetchList, activeTab, searchQuery, isConfigured, isInitializing]);
 
   const loadMore = () => {
     if (hasMore && !isLoadingMore) {

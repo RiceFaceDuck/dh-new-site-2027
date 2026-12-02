@@ -26,23 +26,34 @@ export default function FormHeaderSection({
     ? getCustomerDisplayName(draft.customer, '')
     : draft.walkInName || '';
 
+  // Pre-build customer search index once per directory load (avoids regex + lowercase per keystroke)
+  const indexedCustomers = useMemo(() => {
+    return (customers || []).map((c) => ({
+      customer: c,
+      nameLower: getCustomerDisplayName(c, '').toLowerCase(),
+      phoneDigits: String(c.phone || c.phoneNumber || '').replace(/\D/g, ''),
+      codeLower: String(c.accountId || c.customerCode || '').toLowerCase()
+    }));
+  }, [customers]);
+
   const filteredCustomers = useMemo(() => {
     const q = (custQuery || '').trim().toLowerCase();
     const qDigits = q.replace(/\D/g, '');
     if (!q) return (customers || []).slice(0, 12);
-    return (customers || [])
-      .filter((c) => {
-        const name = getCustomerDisplayName(c, '').toLowerCase();
-        const phone = String(c.phone || c.phoneNumber || '').replace(/\D/g, '');
-        const code = String(c.accountId || c.customerCode || '').toLowerCase();
-        return (
-          name.includes(q) ||
-          code.includes(q) ||
-          (qDigits.length >= 3 && phone.includes(qDigits))
-        );
-      })
-      .slice(0, 15);
-  }, [custQuery, customers]);
+    const out = [];
+    for (let i = 0; i < indexedCustomers.length; i += 1) {
+      const item = indexedCustomers[i];
+      if (
+        item.nameLower.includes(q) ||
+        item.codeLower.includes(q) ||
+        (qDigits.length >= 3 && item.phoneDigits.includes(qDigits))
+      ) {
+        out.push(item.customer);
+        if (out.length >= 15) break;
+      }
+    }
+    return out;
+  }, [custQuery, customers, indexedCustomers]);
 
   const walletBalance = Number(draft.customer?.walletBalance ?? draft.customer?.dhWallet ?? 0);
 

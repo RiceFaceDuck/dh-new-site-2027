@@ -1,45 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import useBillingOrders from '../../components/billing/hooks/useBillingOrders';
-import { useCustomerData } from '../Customers/hooks/useCustomerData';
-import { useBillingV2Form } from './hooks/useBillingV2Form';
 import ReceiptListView from './components/ReceiptListView';
-import ReceiptSplitView from './components/ReceiptSplitView';
-import ReceiptFormView from './components/form/ReceiptFormView';
 import './styles/billing-v2.css';
 
-/**
- * Scoped wrapper: loads Customer Directory Cache (0 Read warm) ONLY when Form View is mounted
- * Disables 30-day sales stats & focus-refetch + throttles users delta to 5 min for 0-read form open
- */
-function BillingV2FormContainer({ editingOrder, onSavedAndShowA5, onBackToList }) {
-  const { customers: cachedCustomers } = useCustomerData({
-    enableActiveStats: false,
-    enableFocusRefresh: false,
-    deltaThrottleMs: 5 * 60 * 1000
-  });
-  const [localAddedCustomers, setLocalAddedCustomers] = useState([]);
+const BillingV2FormContainer = lazy(() => import('./components/form/BillingV2FormContainer'));
+const ReceiptSplitView = lazy(() => import('./components/ReceiptSplitView'));
 
-  const mergedCustomers = useMemo(() => {
-    const base = Array.isArray(cachedCustomers) ? cachedCustomers : [];
-    return localAddedCustomers.length > 0 ? [...localAddedCustomers, ...base] : base;
-  }, [localAddedCustomers, cachedCustomers]);
-
-  const handleCustomerAddedLocally = useCallback((cust) => {
-    setLocalAddedCustomers((prev) => [cust, ...prev]);
-  }, []);
-
-  const form = useBillingV2Form({
-    customers: mergedCustomers,
-    editingOrder,
-    onSavedAndShowA5,
-    onBackToList,
-    onCustomerAddedLocally: handleCustomerAddedLocally
-  });
-
-  return <ReceiptFormView form={form} customers={mergedCustomers} />;
-}
+const ViewFallback = () => (
+  <div className="flex flex-1 items-center justify-center min-h-[320px] bg-white text-slate-400 text-[13.5px]">
+    กำลังโหลดหน้าต่างใบเสร็จ...
+  </div>
+);
 
 const getTodayIsoDate = () => {
   const now = new Date();
@@ -173,33 +146,37 @@ export default function BillingV2Main() {
     <ErrorBoundary>
       <div className="billing-v2-root">
         {view === 'form' ? (
-          <BillingV2FormContainer
-            editingOrder={editingOrder}
-            onSavedAndShowA5={handleSavedAndShowA5}
-            onBackToList={handleBackToList}
-          />
+          <Suspense fallback={<ViewFallback />}>
+            <BillingV2FormContainer
+              editingOrder={editingOrder}
+              onSavedAndShowA5={handleSavedAndShowA5}
+              onBackToList={handleBackToList}
+            />
+          </Suspense>
         ) : selectedOrder ? (
-          <ReceiptSplitView
-            filteredOrders={filteredOrders}
-            selectedOrder={selectedOrder}
-            onSelectOrder={(order) => {
-              setOptimisticOrder(null);
-              setSelectedOrderId(order.orderId || order.id);
-            }}
-            onClose={() => {
-              setSelectedOrderId(null);
-              setOptimisticOrder(null);
-            }}
-            onNewBill={openNewBill}
-            onEditOrder={(order) => {
-              setEditingOrder(order);
-              setSelectedOrderId(null);
-              setView('form');
-            }}
-            onOrderMutated={() => {
-              // Realtime onSnapshot already delivers the delta update (1 read); no need to tear down & re-read 50 docs
-            }}
-          />
+          <Suspense fallback={<ViewFallback />}>
+            <ReceiptSplitView
+              filteredOrders={filteredOrders}
+              selectedOrder={selectedOrder}
+              onSelectOrder={(order) => {
+                setOptimisticOrder(null);
+                setSelectedOrderId(order.orderId || order.id);
+              }}
+              onClose={() => {
+                setSelectedOrderId(null);
+                setOptimisticOrder(null);
+              }}
+              onNewBill={openNewBill}
+              onEditOrder={(order) => {
+                setEditingOrder(order);
+                setSelectedOrderId(null);
+                setView('form');
+              }}
+              onOrderMutated={() => {
+                // Realtime onSnapshot already delivers the delta update (1 read); no need to tear down & re-read 50 docs
+              }}
+            />
+          </Suspense>
         ) : (
           <ReceiptListView
             orders={dateScopedOrders || orders}
