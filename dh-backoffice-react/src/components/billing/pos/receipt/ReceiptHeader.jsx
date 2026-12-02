@@ -89,7 +89,10 @@ export default function ReceiptHeader({
                     })()}
                 </div>
                 <div className="text-right border-l pl-3 border-slate-200">
-                    <p className="text-[9.5px] font-medium text-slate-400 uppercase mb-0.5">ข้อมูลออเดอร์ (Order)</p>
+                    <p className="text-[10px] font-normal text-slate-500 mb-0.5 flex items-baseline justify-end gap-1">
+                        <span>เลขที่ใบเสร็จ:</span>
+                        <span className="font-semibold text-[11.5px] text-slate-900">{orderId || 'DRAFT'}</span>
+                    </p>
                     <p className="font-medium text-[11.5px] text-slate-900 flex items-center justify-end gap-1"><Calendar size={10}/> {orderData?.createdAt?.toDate ? orderData.createdAt.toDate().toLocaleDateString('th-TH') : new Date().toLocaleDateString('th-TH')}</p>
                     <div className="mt-1.5 flex items-center justify-end gap-1.5 flex-wrap">
                         <div className="inline-flex items-center gap-1 px-2 py-0.5 bg-white border border-slate-300 rounded-[3px] font-medium text-[9.5px] text-slate-900 uppercase">
