@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
-import { User, Phone, Shield, Save, X, Loader2, CheckCircle2 } from 'lucide-react';
+import { User, Phone, Shield, Save, X, Loader2, CheckCircle2, LogOut } from 'lucide-react';
 import { userService } from '../../firebase/userService';
 
-export default function UserProfileModal({ isOpen, onClose, user, profile }) {
+export default function UserProfileModal({ isOpen, onClose, user, profile, onLogout }) {
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
@@ -190,14 +190,14 @@ export default function UserProfileModal({ isOpen, onClose, user, profile }) {
             <button 
               type="button" 
               onClick={onClose} 
-              className="flex-1 py-2.5 px-4 text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-all"
+              className="flex-1 py-2.5 px-4 text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-all cursor-pointer"
             >
               ยกเลิก
             </button>
             <button 
               type="submit" 
               disabled={loading} 
-              className="flex-1 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm shadow-md shadow-blue-600/20 active:scale-98 transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+              className="flex-1 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm shadow-md shadow-blue-600/20 active:scale-98 transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
             >
               {loading ? (
                 <Loader2 size={18} className="animate-spin" />
@@ -209,6 +209,22 @@ export default function UserProfileModal({ isOpen, onClose, user, profile }) {
               )}
             </button>
           </div>
+
+          {typeof onLogout === 'function' && (
+            <div className="pt-3 mt-1 border-t border-slate-100 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={async () => {
+                  onClose();
+                  await onLogout();
+                }}
+                className="w-full py-2.5 px-4 text-sm font-bold text-red-600 dark:text-red-400 bg-red-50/70 hover:bg-red-100 dark:bg-red-950/30 dark:hover:bg-red-900/40 border border-red-200/80 dark:border-red-800/60 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <LogOut size={16} />
+                <span>ออกจากระบบ (Logout)</span>
+              </button>
+            </div>
+          )}
         </form>
       </div>
     </div>

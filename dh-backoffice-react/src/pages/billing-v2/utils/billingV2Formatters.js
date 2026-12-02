@@ -131,6 +131,23 @@ export const isWebOrderUnassigned = (order) => {
 export const isOrderFromWeb = (order) =>
   Boolean(order?.isWebOrder || order?.channel === 'storefront' || order?.source === 'storefront');
 
+export const isOrderTaxInvoice = (order) => {
+  if (!order) return false;
+  const rawVatType = String(order.vatType || order.customer?.vatType || '').trim().toLowerCase();
+  if (rawVatType === 'included' || rawVatType === 'excluded' || rawVatType === 'รวม vat' || rawVatType === 'แยก vat') {
+    return true;
+  }
+  return Boolean(
+    order.isTaxInvoice ||
+      order.taxInvoiceNeeded ||
+      order.hasPendingTax ||
+      order.customer?.taxInvoiceNeeded ||
+      order.customer?.taxId ||
+      order.taxInvoice?.taxId ||
+      order.taxId
+  );
+};
+
 export const SHIPPING_METHOD_OPTIONS = [
   { value: 'KEX', label: 'KEX / Kerry Express', fulfillmentType: 'Delivery', defaultFee: 50 },
   { value: 'FLASH', label: 'Flash Express', fulfillmentType: 'Delivery', defaultFee: 50 },

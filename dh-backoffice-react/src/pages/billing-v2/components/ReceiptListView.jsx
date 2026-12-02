@@ -5,6 +5,7 @@ import {
   formatMoney,
   formatOrderDateTH,
   isOrderFromWeb,
+  isOrderTaxInvoice,
   isWebOrderUnassigned,
   resolveOrderCustomerName,
   resolveOrderCustomerPhone,
@@ -30,12 +31,16 @@ export default function ReceiptListView({
   searchQuery,
   setSearchQuery,
   setDateRange,
+  periodPreset: controlledPeriodPreset,
+  setPeriodPreset: setControlledPeriodPreset,
   onRefresh,
   onNewBill,
   onSelectOrder,
   onEditOrder
 }) {
-  const [periodPreset, setPeriodPreset] = useState('recent'); // 'recent' | 'today' | 'month'
+  const [localPeriodPreset, setLocalPeriodPreset] = useState('today'); // 'recent' | 'today' | 'month'
+  const periodPreset = controlledPeriodPreset ?? localPeriodPreset;
+  const setPeriodPreset = setControlledPeriodPreset ?? setLocalPeriodPreset;
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' | 'asc'
 
   const handleSelectPeriod = (preset) => {
@@ -252,6 +257,7 @@ export default function ReceiptListView({
                 const orderId = order.orderId || order.id;
                 const statusInfo = classifyOrderStatus(order);
                 const fromWeb = isOrderFromWeb(order);
+                const needsTax = isOrderTaxInvoice(order);
                 const unassignedWeb = isWebOrderUnassigned(order);
                 const netTotal = resolveOrderNetTotal(order);
                 const customerName = resolveOrderCustomerName(order);
@@ -276,7 +282,17 @@ export default function ReceiptListView({
                     }`}
                   >
                     <td>
-                      <div className="text-blue-600 font-semibold bv2-num">{orderId}</div>
+                      <div className="flex items-center gap-1.5 whitespace-nowrap">
+                        <span className="text-blue-600 font-semibold bv2-num">{orderId}</span>
+                        {needsTax && (
+                          <span
+                            title="ต้องออกใบกำกับภาษี"
+                            className="inline-flex items-center px-1.5 py-[1px] rounded text-[10px] font-semibold tracking-wide bg-purple-100 text-purple-700 border border-purple-200 leading-tight shrink-0"
+                          >
+                            TAX
+                          </span>
+                        )}
+                      </div>
                       {fromWeb && (
                         <div className="inline-flex items-center gap-1 text-[11px] text-sky-600 font-medium mt-0.5">
                           <Globe size={11} />

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Camera,
@@ -6,6 +7,7 @@ import {
   Edit3,
   FileDown,
   Globe,
+  Maximize2,
   MoreHorizontal,
   Plus,
   Printer,
@@ -51,6 +53,7 @@ export default function ReceiptSplitView({
   const [snippedDone, setSnippedDone] = useState(false);
   const [isActionBusy, setIsActionBusy] = useState(false);
   const [scale, setScale] = useState(1);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const canvasRef = useRef(null);
   const paperHostRef = useRef(null);
@@ -67,7 +70,18 @@ export default function ReceiptSplitView({
     setA5Format(selectedOrder?.receiptFormat || 'short');
     setMoreOpen(false);
     setSnippedDone(false);
+    setIsFullscreen(false);
   }, [orderId, selectedOrder?.receiptFormat]);
+
+  // Close Fullscreen viewer on Escape key
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setIsFullscreen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFullscreen]);
 
   // R10: Auto-Fit true A5 (559x794) inside visible Split View pane without clipping
   useEffect(() => {
@@ -400,31 +414,119 @@ export default function ReceiptSplitView({
           ref={canvasRef}
           className="flex-1 overflow-auto min-h-0 flex justify-center items-start p-5"
         >
-          <div
-            style={{
-              width: `${Math.round(A5_BASE_W * scale)}px`,
-              minHeight: `${Math.round(A5_BASE_H * scale)}px`,
-              position: 'relative'
-            }}
-          >
+          <div className="flex items-start gap-2.5">
             <div
-              ref={paperHostRef}
               style={{
-                width: `${A5_BASE_W}px`,
-                transform: `scale(${scale})`,
-                transformOrigin: 'top left'
+                width: `${Math.round(A5_BASE_W * scale)}px`,
+                minHeight: `${Math.round(A5_BASE_H * scale)}px`,
+                position: 'relative'
               }}
             >
-              <ReceiptA5Sheets
-                orderData={selectedOrder}
-                format={a5Format}
-                convertToThaiBahtText={convertToThaiBahtText}
-                containerId="bv2-split-printable-receipt"
-              />
+              <div
+                ref={paperHostRef}
+                style={{
+                  width: `${A5_BASE_W}px`,
+                  transform: `scale(${scale})`,
+                  transformOrigin: 'top left'
+                }}
+              >
+                <ReceiptA5Sheets
+                  orderData={selectedOrder}
+                  format={a5Format}
+                  convertToThaiBahtText={convertToThaiBahtText}
+                  containerId="bv2-split-printable-receipt"
+                />
+              </div>
             </div>
+
+            {/* Expand A5 Fullscreen Button (Top-right beside A5 sheet) */}
+            <button
+              type="button"
+              onClick={() => setIsFullscreen(true)}
+              title="ขยายบิลเต็มหน้าจอ"
+              aria-label="ขยายบิลเต็มหน้าจอ"
+              className="w-9 h-9 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50/50 shadow-xs flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+            >
+              <Maximize2 size={16} />
+            </button>
           </div>
         </div>
       </section>
+
+      {/* Fullscreen A5 Viewer Overlay */}
+      {isFullscreen &&
+        createPortal(
+          <div
+            onClick={() => setIsFullscreen(false)}
+            className="fixed inset-0 z-[120] bg-slate-900/75 backdrop-blur-[2px] flex flex-col items-center p-4 cursor-pointer"
+            style={{ fontFamily: "'IBM Plex Sans Thai', 'Prompt', sans-serif" }}
+          >
+            {/* Fullscreen Top Bar */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[175mm] flex items-center justify-between gap-3 bg-white px-4 py-2.5 rounded-t-xl border-b border-slate-200 shadow-sm cursor-default shrink-0"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="font-semibold text-[14px] text-slate-900 truncate">
+                  บิลขนาด A5 · {orderId}
+                </span>
+                <span className="text-[12px] text-slate-400 hidden sm:inline">
+                  (กด Esc เพื่อปิด)
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="bv2-a5-switch"
+                  onClick={() => setA5Format((prev) => (prev === 'short' ? 'full' : 'short'))}
+                  title="สลับรูปแบบใบเสร็จ A5"
+                >
+                  <span className={a5Format === 'short' ? 'active' : ''}>ฉบับย่อ</span>
+                  <span>/</span>
+                  <span className={a5Format === 'full' ? 'active' : ''}>ฉบับเต็ม</span>
+                </button>
+                <button
+                  type="button"
+                  className="bv2-btn bv2-btn-primary bv2-btn-sm"
+                  onClick={handlePrintA5}
+                >
+                  <Printer size={14} /> พิมพ์บิล A5
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsFullscreen(false)}
+                  title="ปิดหน้าต่างขยาย"
+                  aria-label="ปิดหน้าต่างขยาย"
+                  className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            {/* Fullscreen Scrollable A5 Sheet */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[175mm] flex-1 min-h-0 overflow-y-auto bg-slate-200/95 rounded-b-xl p-6 flex justify-center items-start cursor-default"
+            >
+              <div
+                style={{
+                  transform: 'scale(1.12)',
+                  transformOrigin: 'top center',
+                  paddingBottom: '48px'
+                }}
+              >
+                <ReceiptA5Sheets
+                  orderData={selectedOrder}
+                  format={a5Format}
+                  convertToThaiBahtText={convertToThaiBahtText}
+                  containerId="bv2-fullscreen-printable-receipt"
+                />
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

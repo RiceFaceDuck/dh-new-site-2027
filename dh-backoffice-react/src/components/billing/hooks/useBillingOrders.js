@@ -76,16 +76,20 @@ function getCachedStaffMap() {
     return singletonStaffPromise;
 }
 
-export default function useBillingOrders() {
-    const [orders, setOrders] = useState(() => singletonOrders || readCachedOrders().orders || []);
-    const [loading, setLoading] = useState(() => !(singletonOrders && singletonOrders.length > 0));
+export default function useBillingOrders({ initialDateRange = null } = {}) {
+    const hasCustomInitialRange = Boolean(initialDateRange?.start || initialDateRange?.end);
+    const [orders, setOrders] = useState(() => (hasCustomInitialRange ? [] : singletonOrders || readCachedOrders().orders || []));
+    const [loading, setLoading] = useState(() => (hasCustomInitialRange ? true : !(singletonOrders && singletonOrders.length > 0)));
     const [filter, setFilter] = useState('All'); 
     const initialSearch = new URLSearchParams(window.location.search).get('search') || '';
     const [searchQuery, setSearchQuery] = useState(initialSearch);
     const [limitAmount, setLimitAmount] = useState(50); 
     const [isSearching, setIsSearching] = useState(false);
-    const [recentOrders, setRecentOrders] = useState(() => singletonOrders || readCachedOrders().orders || []);
-    const [dateRange, setDateRange] = useState({ start: '', end: '' });
+    const [recentOrders, setRecentOrders] = useState(() => (hasCustomInitialRange ? [] : singletonOrders || readCachedOrders().orders || []));
+    const [dateRange, setDateRange] = useState(() => ({
+        start: initialDateRange?.start || '',
+        end: initialDateRange?.end || ''
+    }));
     const [serviceMap, setServiceMap] = useState(() => singletonServiceMap);
     const [staffMap, setStaffMap] = useState(() => singletonStaffMap || {});
 

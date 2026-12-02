@@ -32,9 +32,23 @@ function BillingV2FormContainer({ editingOrder, onSavedAndShowA5, onBackToList }
   return <ReceiptFormView form={form} customers={mergedCustomers} />;
 }
 
+const getTodayIsoDate = () => {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
+
 export default function BillingV2Main() {
   const location = useLocation();
   const navigate = useNavigate();
+
+  const [initialDateRange] = useState(() => {
+    const todayStr = getTodayIsoDate();
+    return { start: todayStr, end: todayStr };
+  });
+  const [periodPreset, setPeriodPreset] = useState('today'); // 'recent' | 'today' | 'month'
 
   const {
     orders,
@@ -48,7 +62,7 @@ export default function BillingV2Main() {
     dateRange,
     setDateRange,
     refreshOrders
-  } = useBillingOrders();
+  } = useBillingOrders({ initialDateRange });
 
   const [view, setView] = useState('list'); // 'list' | 'form'
   const [selectedOrderId, setSelectedOrderId] = useState(null);
@@ -181,6 +195,8 @@ export default function BillingV2Main() {
             setSearchQuery={setSearchQuery}
             dateRange={dateRange}
             setDateRange={setDateRange}
+            periodPreset={periodPreset}
+            setPeriodPreset={setPeriodPreset}
             onRefresh={refreshOrders}
             onNewBill={openNewBill}
             onSelectOrder={(order) => {

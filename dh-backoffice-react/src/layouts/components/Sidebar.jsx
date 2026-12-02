@@ -313,6 +313,7 @@ export default function Sidebar({
         onClose={() => setIsProfileModalOpen(false)} 
         user={user} 
         profile={profile} 
+        onLogout={logout}
       />
     </aside>
   );
