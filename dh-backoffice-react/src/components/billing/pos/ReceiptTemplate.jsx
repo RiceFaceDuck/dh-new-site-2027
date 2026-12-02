@@ -86,10 +86,24 @@ function processReceiptData(props) {
     // 🛡️ Post-Tax/Shipping Adjustment: do not include _otherFeeAmount in _baseTotal for VAT calculation
     const _baseTotal = Math.max(0, _itemSubTotal - _manualDiscount - _promoDiscount);
 
+    const _isExempt = _vatType === 'exempt' || _vatType === 'none' || _vatType === 'ไม่มี VAT';
+    const _taxableSubTotal = (items || []).reduce((sum, item) => {
+        if (item.isFreebie) return sum;
+        const p = Math.max(0, Number(item.price ?? item.priceAtPurchase ?? 0));
+        const d = Math.max(0, Number(item.discount || 0));
+        const q = Math.max(0, Number(item.qty ?? item.quantity ?? 1));
+        const hasTax = (item.taxRate !== undefined && item.taxRate !== null) ? Number(item.taxRate) > 0 : !_isExempt;
+        return hasTax ? sum + Math.max(0, p - d) * q : sum;
+    }, 0);
+    const _taxableProductNet = _itemSubTotal > 0
+        ? Math.round((_baseTotal * (_taxableSubTotal / _itemSubTotal)) * 100) / 100
+        : 0;
+
     const vatBreakdown = canonical 
         ? canonical.vatBreakdown 
         : calculateDetailedVat({
             productNet: _baseTotal,
+            taxableProductNet: _taxableProductNet,
             shippingFee: _shippingFee,
             vatType: _vatType,
             vatOnShipping: _vatOnShipping,

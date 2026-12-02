@@ -39,10 +39,21 @@ export default function ReceiptFooter({
             ? `ภาษี VAT ${vatRate}% (แยกนอก)`
             : `ภาษี VAT ${vatRate}% (ไม่มี VAT)`;
     const vatMultiplier = 1 + vatRate / 100;
+    const productNetForRatio = Math.max(0, round2(_itemSubTotal - _promoDiscount - _manualDiscount));
+    const taxableProductNet = vatBreakdown?.taxableProductNet ?? (isVatIncluded ? productNetForRatio : 0);
+    const taxableRatio = productNetForRatio > 0
+        ? Math.min(1, Math.max(0, taxableProductNet / productNetForRatio))
+        : 0;
 
-    const displaySubTotal = isVatIncluded ? round2(_itemSubTotal / vatMultiplier) : _itemSubTotal;
-    const displayPromoDiscount = isVatIncluded && _promoDiscount > 0 ? round2(_promoDiscount / vatMultiplier) : _promoDiscount;
-    const displayManualDiscount = isVatIncluded && _manualDiscount > 0 ? round2(_manualDiscount / vatMultiplier) : _manualDiscount;
+    const extractPortionPreVat = (amt) => {
+        if (!isVatIncluded || amt <= 0 || taxableRatio <= 0 || vatRate <= 0) return amt;
+        if (taxableRatio >= 0.9999) return round2(amt / vatMultiplier);
+        return round2(amt - ((amt * taxableRatio) * vatRate) / (100 + vatRate));
+    };
+
+    const displaySubTotal = extractPortionPreVat(_itemSubTotal);
+    const displayPromoDiscount = extractPortionPreVat(_promoDiscount);
+    const displayManualDiscount = extractPortionPreVat(_manualDiscount);
 
     // Shipping display aligned with VAT mode so every line sums cleanly to netTotal:
     // - included + vatOnShipping: extract pre-VAT shipping (matching pre-VAT subtotal/discounts + VAT row)
@@ -50,7 +61,9 @@ export default function ReceiptFooter({
     // - exempt or !vatOnShipping: show _shippingFee as-is
     let displayShipping = _shippingFee;
     if (isVatIncluded && _vatOnShipping && _shippingFee > 0 && vatRate > 0) {
-        displayShipping = round2(_shippingFee / vatMultiplier);
+        displayShipping = vatBreakdown?.shippingBase !== undefined
+            ? vatBreakdown.shippingBase
+            : round2(_shippingFee / vatMultiplier);
     }
 
     const vatAmount = vatBreakdown?.vatAmount || 0;

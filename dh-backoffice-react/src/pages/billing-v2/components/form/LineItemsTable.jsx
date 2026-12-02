@@ -216,6 +216,9 @@ export default function LineItemsTable({
                 <th className="py-2.5 px-2 text-right font-semibold w-[84px]">ปริมาณ</th>
                 <th className="py-2.5 px-2 text-right font-semibold w-[112px]">อัตรา (฿)</th>
                 <th className="py-2.5 px-2 text-right font-semibold w-[98px]">ส่วนลด/ชิ้น</th>
+                {draft.vatType !== 'exempt' && (
+                  <th className="py-2.5 px-2 text-center font-semibold w-[112px]">ภาษี</th>
+                )}
                 <th className="py-2.5 px-3 text-right font-semibold w-[116px]">จำนวนเงิน</th>
                 <th className="py-2.5 px-2 w-[38px]" />
               </tr>
@@ -452,6 +455,22 @@ export default function LineItemsTable({
                       />
                     </td>
 
+                    {draft.vatType !== 'exempt' && (
+                      <td className="p-2.5">
+                        <select
+                          disabled={row.isFreebie}
+                          className="bv2-select text-[12px] disabled:bg-slate-50"
+                          style={{ height: '34px', padding: '0 6px' }}
+                          value={row.isFreebie ? 0 : Number(row.taxRate ?? 7)}
+                          onChange={(e) => onUpdateRow(idx, { taxRate: Number(e.target.value) || 0 })}
+                          aria-label="ภาษีรายการสินค้า"
+                        >
+                          <option value={0}>ไม่มีภาษี</option>
+                          <option value={7}>Vat [7%]</option>
+                        </select>
+                      </td>
+                    )}
+
                     <td className="p-2.5 pt-4 text-right font-semibold text-slate-900 bv2-num whitespace-nowrap">
                       {formatMoney(lineTotal)}
                     </td>
@@ -492,6 +511,9 @@ export default function LineItemsTable({
                   <td className="p-2.5 text-right bv2-num font-medium">{fb.calculatedQty || 1}</td>
                   <td className="p-2.5 text-right bv2-num text-emerald-700">0.00</td>
                   <td className="p-2.5 text-right text-slate-400">-</td>
+                  {draft.vatType !== 'exempt' && (
+                    <td className="p-2.5 text-center text-slate-400">-</td>
+                  )}
                   <td className="p-2.5 text-right bv2-num font-semibold text-emerald-700">0.00</td>
                   <td className="p-2.5 text-center">
                     <button

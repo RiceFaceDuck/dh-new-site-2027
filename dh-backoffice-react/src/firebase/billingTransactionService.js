@@ -158,7 +158,8 @@ function validateStock(productSnaps, productRefs, defaultBuffer, actorName, stat
 }
 
 async function calculateSecureTotal(orderData, productSnaps, statusLower) {
-  const { calculateNetTotal, calculateVat } = await import('dh-shared');
+  const { calculateNetTotal } = await import('dh-shared');
+  const { calculateDetailedVat } = await import('dh-shared/src/taxEngine');
   
   const verifiedItems = (orderData.items || []).map((item) => {
     const dbProduct = productSnaps.find(snap => snap.id === (item.id || item.sku))?.data();
@@ -170,7 +171,7 @@ async function calculateSecureTotal(orderData, productSnaps, statusLower) {
       : (item.price || 0);
     const secureName = dbProduct ? dbProduct.name : (item.name || item.itemName || 'Unknown Item');
     
-    if (item.isFreebie) return { ...item, nameAtPurchase: item.itemName || secureName, priceAtPurchase: 0, price: 0, discount: 0 };
+    if (item.isFreebie) return { ...item, nameAtPurchase: item.itemName || secureName, priceAtPurchase: 0, price: 0, discount: 0, taxRate: 0 };
     // Respect cashier-edited unit price in Backoffice POS while retaining dbReferencePrice for audit
     const hasValidItemPrice = item.price !== undefined && item.price !== null && Number.isFinite(Number(item.price)) && Number(item.price) >= 0;
     const effectivePrice = hasValidItemPrice ? Math.max(0, Number(item.price)) : Math.max(0, Number(dbSecurePrice || 0));
@@ -192,12 +193,9 @@ async function calculateSecureTotal(orderData, productSnaps, statusLower) {
 
   const shippingCost = Number(orderData.summary?.shippingFee ?? orderData.shippingFee ?? 0);
   const otherFeeAmount = Number(orderData.summary?.otherFeeAmount ?? orderData.otherFeeAmount ?? 0);
-  const rawVatType = (orderData.summary?.vatType || orderData.vatType || '').toLowerCase();
+  const rawVatType = (orderData.summary?.vatType || orderData.vatType || 'exempt').toLowerCase();
+  const isExemptVat = rawVatType === 'exempt' || rawVatType === 'none' || rawVatType === 'ไม่มี vat';
   const isVatOnShipping = Boolean(orderData.vatOnShipping ?? orderData.summary?.vatOnShipping ?? false);
-  const isExcludedVat = rawVatType === 'excluded';
-
-  // When vatOnShipping is false, shippingCost must NOT be part of the taxable base
-  const taxableShippingCost = (!isVatOnShipping) ? 0 : shippingCost;
 
   const manualBillDiscount = Number(orderData.summary?.manualDiscount ?? orderData.overallDiscount ?? 0);
   const promoList = Array.isArray(orderData.appliedPromotions) ? orderData.appliedPromotions : (orderData.appliedPromotion ? [orderData.appliedPromotion] : []);
@@ -210,25 +208,42 @@ async function calculateSecureTotal(orderData, productSnaps, statusLower) {
     ? manualBillDiscount
     : (manualBillDiscount + Number(orderData.promoDiscount || 0));
 
+  // Calculate product-only net first (shipping & VAT handled canonically by calculateDetailedVat)
   const calculatedPrices = calculateNetTotal({
     items: verifiedItems,
-    shippingCost: taxableShippingCost,
-    otherFeeAmount: 0, // 🛡️ Post-Tax/Shipping: do not include in taxable base for calculateVat
+    shippingCost: 0,
+    otherFeeAmount: 0,
     discountAmount: discountToPass,
     promotions: orderData.appliedPromotions || []
   });
 
-  let vatTypeMapped = 'ไม่มี VAT';
-  if (rawVatType === 'included') vatTypeMapped = 'รวม VAT';
-  if (rawVatType === 'excluded') vatTypeMapped = 'แยก VAT';
-  
-  const vatResult = calculateVat(calculatedPrices.netTotal, vatTypeMapped);
-  // 🛡️ Shipping Fee Integrity: When shipping is not taxed, it was excluded from calculateNetTotal, so it must always be added back to finalTotal across all VAT modes
-  const baseSecureNetTotal = (!isVatOnShipping)
-    ? Math.round((vatResult.finalTotal + shippingCost) * 100) / 100
-    : vatResult.finalTotal;
+  let taxableSubTotal = 0;
+  verifiedItems.forEach((item) => {
+    if (item.isFreebie) return;
+    const qty = Math.max(0, Number(item.qty ?? item.quantity ?? 1));
+    const lineAmt = Math.max(0, Number(item.price || 0) - Number(item.discount || 0)) * qty;
+    const itemHasTax = (item.taxRate !== undefined && item.taxRate !== null)
+      ? Number(item.taxRate) > 0
+      : !isExemptVat;
+    if (itemHasTax) taxableSubTotal += lineAmt;
+  });
+
+  const productNet = calculatedPrices.netTotal;
+  const taxableProductNet = calculatedPrices.subtotal > 0
+    ? Math.round((productNet * (taxableSubTotal / calculatedPrices.subtotal)) * 100) / 100
+    : 0;
+
+  const vatResult = calculateDetailedVat({
+    productNet,
+    taxableProductNet,
+    shippingFee: shippingCost,
+    vatType: rawVatType,
+    vatOnShipping: isVatOnShipping,
+    vatRate: 7
+  });
+
   // 🎯 Post-Tax/Shipping Adjustment: ยอดอื่นๆ (+/-) คิดท้ายสุด
-  const finalSecureNetTotal = Math.max(0, Math.round((baseSecureNetTotal + otherFeeAmount) * 100) / 100);
+  const finalSecureNetTotal = Math.max(0, Math.round((vatResult.netTotal + otherFeeAmount) * 100) / 100);
 
   const reportedNetTotal = Number(orderData.summary?.finalTotal || orderData.finalTotal || orderData.netTotal || 0);
   if (statusLower === 'paid' && Math.abs(finalSecureNetTotal - reportedNetTotal) > 2) {

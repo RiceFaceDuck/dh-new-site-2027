@@ -25,8 +25,13 @@ export default function SummarySlab({
       {/* Right: Soft Summary Slab (#F8FAFC) */}
       <div className="bv2-summary-slab">
         {/* Subtotal */}
-        <div className="flex items-center justify-between gap-3 text-[13.5px]">
-          <span className="text-slate-600">ผลรวมย่อย</span>
+        <div className="flex items-start justify-between gap-3 text-[13.5px]">
+          <div>
+            <div className="text-slate-600">ผลรวมย่อย</div>
+            {draft.vatType === 'included' && (
+              <div className="text-[11px] text-slate-400">(รวมภาษี)</div>
+            )}
+          </div>
           <span className="bv2-num font-semibold text-slate-900">
             {formatMoney(calc.itemSubTotal)}
           </span>
@@ -34,7 +39,14 @@ export default function SummarySlab({
 
         {/* Manual Bill Discount */}
         <div className="grid grid-cols-[1fr_auto_100px] items-center gap-2 text-[13.5px]">
-          <span className="text-slate-600">ส่วนลดท้ายบิล</span>
+          <div>
+            <div className="text-slate-600">ส่วนลดท้ายบิล</div>
+            {draft.vatType === 'included' && calc.manualDiscount > 0 && (
+              <div className="text-[11px] text-slate-400 bv2-num">
+                (ใช้งานเมื่อ {formatMoney(calc.preVatSubTotal)})
+              </div>
+            )}
+          </div>
           <div className="flex items-center gap-1">
             <input
               type="number"
@@ -77,7 +89,11 @@ export default function SummarySlab({
               calc.manualDiscount > 0 ? 'text-red-600' : 'text-slate-700'
             }`}
           >
-            {calc.manualDiscount > 0 ? `- ${formatMoney(calc.manualDiscount)}` : '0.00'}
+            {calc.manualDiscount > 0
+              ? `- ${formatMoney(
+                  draft.vatType === 'included' ? calc.preVatManualDiscount : calc.manualDiscount
+                )}`
+              : '0.00'}
           </span>
         </div>
 
@@ -184,14 +200,17 @@ export default function SummarySlab({
           </div>
         )}
 
-        {/* Other Fee (Applied AFTER VAT & Shipping per DH Domain Rule) */}
+        {/* Other Fee (Applied AFTER VAT & Shipping per DH Domain Rule — Editable Label like Zoho) */}
         <div className="grid grid-cols-[1fr_auto_100px] items-center gap-2 text-[13.5px]">
-          <span
-            className="text-slate-600"
-            title="คำนวณหลัง VAT และค่าจัดส่งตามกฎบัญชี DH Notebook"
-          >
-            หักยอดค้าง / อื่นๆ (+/-)
-          </span>
+          <input
+            type="text"
+            className="bv2-input text-[12.5px] border-dashed"
+            style={{ height: '30px', padding: '0 8px' }}
+            placeholder="หักยอดค้าง / เพิ่มค่าประกัน"
+            title="ตั้งชื่อรายการปรับยอดได้อิสระ (คำนวณหลัง VAT และค่าจัดส่ง)"
+            value={draft.otherFeeName || ''}
+            onChange={(e) => onUpdateDraft({ otherFeeName: e.target.value })}
+          />
           <input
             type="number"
             step="any"

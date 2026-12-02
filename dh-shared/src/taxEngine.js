@@ -45,10 +45,12 @@ export const calculateVat = (rawAmount, vatType = 'ไม่มี VAT') => {
 };
 
 /**
- * Detailed VAT calculation supporting product net, shipping fee, vatType, vatOnShipping, vatRate.
+ * Detailed VAT calculation supporting product net, per-item taxable subset, shipping fee, vatType, vatOnShipping, vatRate.
+ * Uses single combined-base rounding (Zoho-parity) to eliminate 0.01 satang drift between form, transaction, and receipt.
  */
 export const calculateDetailedVat = ({
     productNet = 0,
+    taxableProductNet = null,
     shippingFee = 0,
     vatType = 'exempt',
     vatOnShipping = false,
@@ -56,7 +58,7 @@ export const calculateDetailedVat = ({
 } = {}) => {
     const pNet = Math.max(0, Number(productNet) || 0);
     const sFee = Math.max(0, Number(shippingFee) || 0);
-    const rate = Math.max(0, Number(vatRate) ?? 7);
+    const rate = Math.max(0, Number(vatRate ?? 7));
     const rateFactor = rate / 100;
     const round2 = (val) => Math.round(Number(val || 0) * 100) / 100;
 
@@ -66,66 +68,56 @@ export const calculateDetailedVat = ({
             ? 'excluded'
             : 'exempt';
 
-    let productBase = 0;
+    const tProdNet = (taxableProductNet !== null && taxableProductNet !== undefined)
+        ? Math.min(pNet, Math.max(0, Number(taxableProductNet) || 0))
+        : (normalizedVatType === 'exempt' ? 0 : pNet);
+    const nonTaxableProdNet = Math.max(0, round2(pNet - tProdNet));
+    const tShipFee = (normalizedVatType !== 'exempt' && vatOnShipping) ? sFee : 0;
+    const combinedTaxableBase = round2(tProdNet + tShipFee);
+
+    let productBase = pNet;
     let productVat = 0;
     let productTotal = pNet;
-
-    if (normalizedVatType === 'included') {
-        if (rateFactor > 0) {
-            productBase = round2(pNet / (1 + rateFactor));
-            productVat = round2(pNet - productBase);
-        } else {
-            productBase = pNet;
-            productVat = 0;
-        }
-        productTotal = pNet;
-    } else if (normalizedVatType === 'excluded') {
-        productBase = pNet;
-        productVat = round2(pNet * rateFactor);
-        productTotal = round2(productBase + productVat);
-    } else {
-        productBase = pNet;
-        productVat = 0;
-        productTotal = pNet;
-    }
-
     let shippingBase = sFee;
     let shippingVat = 0;
     let shippingTotal = sFee;
+    let vatAmount = 0;
+    let netTotal = round2(pNet + sFee);
+    let amountBeforeVat = netTotal;
 
     if (normalizedVatType === 'included') {
-        if (vatOnShipping && rateFactor > 0) {
-            shippingBase = round2(sFee / (1 + rateFactor));
-            shippingVat = round2(sFee - shippingBase);
-            shippingTotal = sFee;
-        } else {
-            shippingBase = sFee;
-            shippingVat = 0;
-            shippingTotal = sFee;
+        if (rateFactor > 0 && combinedTaxableBase > 0) {
+            vatAmount = round2((combinedTaxableBase * rate) / (100 + rate));
+            productVat = tProdNet > 0 ? round2((tProdNet * rate) / (100 + rate)) : 0;
+            shippingVat = tShipFee > 0 ? round2(vatAmount - productVat) : 0;
+            if (tShipFee === 0) productVat = vatAmount;
         }
-    } else if (normalizedVatType === 'excluded') {
-        if (vatOnShipping && rateFactor > 0) {
-            shippingBase = sFee;
-            shippingVat = round2(sFee * rateFactor);
-            shippingTotal = round2(sFee + shippingVat);
-        } else {
-            shippingBase = sFee;
-            shippingVat = 0;
-            shippingTotal = sFee;
-        }
-    } else {
-        shippingBase = sFee;
-        shippingVat = 0;
+        productBase = round2(pNet - productVat);
+        shippingBase = round2(sFee - shippingVat);
+        productTotal = pNet;
         shippingTotal = sFee;
+        netTotal = round2(pNet + sFee);
+        amountBeforeVat = round2(netTotal - vatAmount);
+    } else if (normalizedVatType === 'excluded') {
+        if (rateFactor > 0 && combinedTaxableBase > 0) {
+            vatAmount = round2(combinedTaxableBase * rateFactor);
+            productVat = tProdNet > 0 ? round2(tProdNet * rateFactor) : 0;
+            shippingVat = tShipFee > 0 ? round2(vatAmount - productVat) : 0;
+            if (tShipFee === 0) productVat = vatAmount;
+        }
+        productBase = pNet;
+        shippingBase = sFee;
+        productTotal = round2(pNet + productVat);
+        shippingTotal = round2(sFee + shippingVat);
+        netTotal = round2(pNet + sFee + vatAmount);
+        amountBeforeVat = round2(pNet + sFee);
     }
-
-    const amountBeforeVat = round2(productBase + shippingBase);
-    const vatAmount = round2(productVat + shippingVat);
-    const netTotal = round2(productTotal + shippingTotal);
 
     return {
         vatRate: rate,
         vatType: normalizedVatType,
+        taxableProductNet: round2(tProdNet),
+        nonTaxableProductNet: nonTaxableProdNet,
         productBase,
         productNetExVat: productBase,
         productVat,

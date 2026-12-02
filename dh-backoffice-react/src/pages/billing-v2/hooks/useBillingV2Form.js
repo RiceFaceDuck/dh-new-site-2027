@@ -30,7 +30,7 @@ const ROLE_TIERS_CACHE_KEY = 'dh_pos_role_tiers_cache_v1';
 const CREDIT_CACHE_TIME_KEY = 'dh_pos_credit_cache_time_v1';
 const CACHE_TTL = 10 * 60 * 1000;
 
-const createEmptyRow = (isFreebie = false) => ({
+const createEmptyRow = (isFreebie = false, defaultTaxRate = 0) => ({
   rowKey: `row_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
   sku: '',
   name: '',
@@ -41,6 +41,7 @@ const createEmptyRow = (isFreebie = false) => ({
   baseWholesale: 0,
   baseRetail: 0,
   discount: 0,
+  taxRate: isFreebie ? 0 : sanitizeNum(defaultTaxRate),
   stock: null,
   isFreebie: Boolean(isFreebie),
   note: '',
@@ -119,6 +120,7 @@ function hydrateDraftFromOrder(order, customersList, fallbackStaffNickname) {
     ) ||
     (order.customer?.uid && order.customer.uid !== 'WALK-IN' ? order.customer : null);
 
+  const orderVatType = order.vatType || 'exempt';
   const nonFreebieItems = (order.items || [])
     .filter((i) => !i.isFreebie)
     .map((i, idx) => ({
@@ -132,6 +134,12 @@ function hydrateDraftFromOrder(order, customersList, fallbackStaffNickname) {
       baseWholesale: sanitizeNum(i.baseWholesale ?? i.price ?? 0),
       baseRetail: sanitizeNum(i.baseRetail ?? i.price ?? 0),
       discount: Math.max(0, sanitizeNum(i.discount ?? 0)),
+      taxRate:
+        i.taxRate !== undefined && i.taxRate !== null
+          ? sanitizeNum(i.taxRate)
+          : orderVatType !== 'exempt'
+            ? 7
+            : 0,
       stock: i.stock ?? null,
       isFreebie: false,
       note: i.note || '',
@@ -195,10 +203,24 @@ function hydrateDraftFromOrder(order, customersList, fallbackStaffNickname) {
           ? 'ZeerBranch'
           : order.courier || order.shippingMethod || 'KEX',
     shippingFee: sanitizeNum(order.shippingFee ?? order.shippingCost ?? 0),
-    vatType: order.vatType || 'exempt',
+    vatType: orderVatType,
     vatOnShipping: Boolean(order.vatOnShipping),
-    overallDiscount: sanitizeNum(order.overallDiscount ?? 0),
-    overallDiscountType: order.overallDiscountType || 'BAHT',
+    overallDiscount: (() => {
+      const savedType = order.overallDiscountType || 'BAHT';
+      if (savedType === 'PERCENT') {
+        if (order.overallDiscountValue !== undefined && order.overallDiscountValue !== null) {
+          return sanitizeNum(order.overallDiscountValue);
+        }
+        // Legacy fallback: old orders stored Baht inside overallDiscount even when type was PERCENT
+        return sanitizeNum(order.overallDiscount ?? 0);
+      }
+      return sanitizeNum(order.overallDiscount ?? 0);
+    })(),
+    overallDiscountType:
+      order.overallDiscountType === 'PERCENT' &&
+      (order.overallDiscountValue === undefined || order.overallDiscountValue === null)
+        ? 'BAHT'
+        : order.overallDiscountType || 'BAHT',
     otherFeeName: order.otherFeeName || '',
     otherFeeAmount: sanitizeNum(order.otherFeeAmount ?? 0),
     useWallet: sanitizeNum(order.walletUsed ?? order.walletUsedAmount ?? 0) > 0,
@@ -396,10 +418,25 @@ export function useBillingV2Form({
   );
 
   const updateDraft = useCallback((patch) => {
-    setDraft((prev) => ({
-      ...prev,
-      ...(typeof patch === 'function' ? patch(prev) : patch)
-    }));
+    setDraft((prev) => {
+      const resolvedPatch = typeof patch === 'function' ? patch(prev) : patch;
+      const next = { ...prev, ...resolvedPatch };
+      // When switching from exempt to a VAT mode, default untaxed rows to 7% (cashier can still set individual rows to 0%)
+      if (
+        resolvedPatch?.vatType &&
+        resolvedPatch.vatType !== prev.vatType &&
+        !resolvedPatch.items
+      ) {
+        if (resolvedPatch.vatType === 'exempt') {
+          next.vatOnShipping = false;
+        } else if (prev.vatType === 'exempt') {
+          next.items = (prev.items || []).map((row) =>
+            row.isFreebie ? row : { ...row, taxRate: 7 }
+          );
+        }
+      }
+      return next;
+    });
   }, []);
 
   const selectCustomer = useCallback(
@@ -487,13 +524,15 @@ export function useBillingV2Form({
   const addRow = useCallback((isFreebie = false) => {
     setDraft((prev) => ({
       ...prev,
-      items: [...prev.items, createEmptyRow(isFreebie)]
+      items: [...prev.items, createEmptyRow(isFreebie, prev.vatType !== 'exempt' ? 7 : 0)]
     }));
   }, []);
 
   const removeRow = useCallback((rowIdx) => {
     setDraft((prev) => {
-      if (prev.items.length <= 1) return { ...prev, items: [createEmptyRow(false)] };
+      if (prev.items.length <= 1) {
+        return { ...prev, items: [createEmptyRow(false, prev.vatType !== 'exempt' ? 7 : 0)] };
+      }
       return { ...prev, items: prev.items.filter((_, i) => i !== rowIdx) };
     });
   }, []);
@@ -524,7 +563,7 @@ export function useBillingV2Form({
 
         const emptyIdx = prev.items.findIndex((i) => !i.sku && !i.name);
         const newRow = {
-          ...createEmptyRow(false),
+          ...createEmptyRow(false, prev.vatType !== 'exempt' ? 7 : 0),
           sku: found.sku || '',
           name: found.name || '',
           type: found.type || '',
@@ -763,6 +802,11 @@ export function useBillingV2Form({
               qty: cleanQty,
               price: cleanPrice,
               discount: cleanDiscount,
+              taxRate: i.isFreebie
+                ? 0
+                : draft.vatType === 'exempt'
+                  ? 0
+                  : sanitizeNum(i.taxRate ?? 7),
               baseWholesale: sanitizeNum(i.baseWholesale ?? cleanPrice),
               baseRetail: sanitizeNum(i.baseRetail ?? cleanPrice),
               total: i.isFreebie ? 0 : Math.max(0, (cleanPrice - cleanDiscount) * cleanQty),
@@ -846,6 +890,7 @@ export function useBillingV2Form({
           vatOnShipping: Boolean(draft.vatOnShipping),
           subTotal: calc.itemSubTotal,
           overallDiscount: calc.manualDiscount,
+          overallDiscountValue: sanitizeNum(draft.overallDiscount),
           overallDiscountType: draft.overallDiscountType || 'BAHT',
           promoDiscount: calc.promoDiscount,
           discountTotal: sanitizeNum(

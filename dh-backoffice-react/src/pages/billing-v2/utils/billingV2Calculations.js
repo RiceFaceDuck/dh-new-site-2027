@@ -1,4 +1,5 @@
-import { calculateEarnedPoints, getUserTier } from '../../../firebase/credit/creditFormatService';
+import { calculateDetailedVat } from 'dh-shared/src/taxEngine';
+import { calculateEarnedPoints } from '../../../firebase/credit/creditFormatService';
 import { round2 } from './billingV2Formatters';
 
 export const sanitizeNum = (val) => {
@@ -159,14 +160,23 @@ export function calculateBillingV2Totals({
   const items = draft?.items || [];
   const validPaidItems = items.filter((i) => !i.isFreebie && (i.sku || i.name));
 
-  const itemSubTotal = round2(
-    validPaidItems.reduce((sum, item) => {
-      const cleanPrice = Math.max(0, sanitizeNum(item.price));
-      const cleanDiscount = Math.min(cleanPrice, Math.max(0, sanitizeNum(item.discount)));
-      const cleanQty = Math.max(1, sanitizeNum(item.qty));
-      return sum + (cleanPrice - cleanDiscount) * cleanQty;
-    }, 0)
-  );
+  const vatType = draft?.vatType || 'exempt';
+  const isExemptVat = vatType === 'exempt';
+
+  let itemSubTotal = 0;
+  let taxableItemSubTotal = 0;
+  validPaidItems.forEach((item) => {
+    const cleanPrice = Math.max(0, sanitizeNum(item.price));
+    const cleanDiscount = Math.min(cleanPrice, Math.max(0, sanitizeNum(item.discount)));
+    const cleanQty = Math.max(1, sanitizeNum(item.qty));
+    const lineAmt = round2((cleanPrice - cleanDiscount) * cleanQty);
+    itemSubTotal = round2(itemSubTotal + lineAmt);
+    const itemHasTax =
+      item.taxRate !== undefined && item.taxRate !== null ? sanitizeNum(item.taxRate) > 0 : !isExemptVat;
+    if (itemHasTax) {
+      taxableItemSubTotal = round2(taxableItemSubTotal + lineAmt);
+    }
+  });
 
   const rawBillDisc = Math.max(0, sanitizeNum(draft?.overallDiscount));
   const manualDiscount =
@@ -212,22 +222,33 @@ export function calculateBillingV2Totals({
   });
 
   const afterDiscount = Math.max(0, round2(itemSubTotal - manualDiscount - promoDiscount));
+  const taxableProductNet =
+    itemSubTotal > 0 ? round2(afterDiscount * (taxableItemSubTotal / itemSubTotal)) : 0;
   const shippingFee = Math.max(0, round2(sanitizeNum(draft?.shippingFee)));
-  const vatType = draft?.vatType || 'exempt';
   const vatOnShipping = Boolean(draft?.vatOnShipping);
 
-  let vatAmount = 0;
-  let totalBeforeOther = round2(afterDiscount + shippingFee);
+  const vatBreakdown = calculateDetailedVat({
+    productNet: afterDiscount,
+    taxableProductNet,
+    shippingFee,
+    vatType,
+    vatOnShipping,
+    vatRate: 7
+  });
 
-  if (vatType === 'excluded') {
-    const vatBase = vatOnShipping ? round2(afterDiscount + shippingFee) : afterDiscount;
-    vatAmount = round2(vatBase * 0.07);
-    totalBeforeOther = round2(afterDiscount + shippingFee + vatAmount);
-  } else if (vatType === 'included') {
-    const vatBase = vatOnShipping ? round2(afterDiscount + shippingFee) : afterDiscount;
-    vatAmount = round2((vatBase * 7) / 107);
-    totalBeforeOther = round2(afterDiscount + shippingFee);
-  }
+  const vatAmount = vatBreakdown.vatAmount;
+  const totalBeforeOther = vatBreakdown.netTotal;
+
+  // Zoho-parity display helpers for tax-inclusive mode (e.g. "ใช้งานเมื่อ 4532.71" & "-135.98")
+  const taxableRatio = itemSubTotal > 0 ? taxableItemSubTotal / itemSubTotal : 0;
+  const preVatSubTotal =
+    vatType === 'included' && taxableItemSubTotal > 0
+      ? round2(itemSubTotal - (taxableItemSubTotal * 7) / 107)
+      : itemSubTotal;
+  const preVatManualDiscount =
+    vatType === 'included' && taxableRatio > 0
+      ? round2(manualDiscount - ((manualDiscount * taxableRatio) * 7) / 107)
+      : manualDiscount;
 
   // DH Domain Rule: otherFeeAmount applied strictly AFTER VAT and shipping
   const otherFeeAmount = round2(sanitizeNum(draft?.otherFeeAmount));
@@ -241,10 +262,13 @@ export function calculateBillingV2Totals({
   const changeAmount = draft?.paymentMethod === 'Cash' && cashReceivedNum > 0 ? round2(cashReceivedNum - remainingToPay) : 0;
 
   let earnedPoints = 0;
-  if (draft?.customer && (draft.customer.uid || draft.customer.id) && creditConfig) {
+  const custUid = draft?.customer?.uid || draft?.customer?.id;
+  if (draft?.customer && custUid && custUid !== 'WALK-IN' && remainingToPay > 0 && creditConfig) {
     try {
-      const tier = getUserTier(draft.customer);
-      const ptsRes = calculateEarnedPoints(remainingToPay, creditConfig, tier);
+      const userTotalAccumulated = sanitizeNum(
+        draft.customer.totalAccumulatedPoints ?? draft.customer.creditPoints ?? 0
+      );
+      const ptsRes = calculateEarnedPoints(remainingToPay, creditConfig, validPaidItems, userTotalAccumulated);
       earnedPoints = typeof ptsRes === 'number' ? ptsRes : Number(ptsRes?.totalPoints || ptsRes?.points || 0);
     } catch {
       earnedPoints = 0;
@@ -253,6 +277,10 @@ export function calculateBillingV2Totals({
 
   return {
     itemSubTotal,
+    taxableItemSubTotal,
+    taxableProductNet,
+    preVatSubTotal,
+    preVatManualDiscount,
     manualDiscount,
     promoDiscount,
     totalDiscount: round2(manualDiscount + promoDiscount),
@@ -261,6 +289,7 @@ export function calculateBillingV2Totals({
     activeAutoFreebies,
     shippingFee,
     vatAmount,
+    vatBreakdown,
     otherFeeAmount,
     netTotal,
     maxWallet,

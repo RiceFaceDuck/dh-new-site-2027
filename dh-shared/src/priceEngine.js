@@ -129,16 +129,24 @@ export const calculateCanonicalTotals = (order) => {
     }
 
     let subTotal = 0;
+    let taxableSubTotal = 0;
+    const vatType = order.vatType || order.summary?.vatType || 'exempt';
+    const isExemptVat = vatType === 'exempt' || vatType === 'none' || vatType === 'ไม่มี VAT';
     const items = order.items || order.cartItems || [];
     if (items.length > 0) {
-        subTotal = items.reduce((sum, item) => {
-            if (item.isFreebie) return sum;
+        items.forEach((item) => {
+            if (item.isFreebie) return;
             const price = Math.max(0, Number(item.price ?? item.priceAtPurchase ?? item.pricePerUnit ?? item.unitPrice ?? item.retailPrice ?? 0));
             const itemDiscount = Math.max(0, Number(item.discount || 0));
             const effectiveUnitPrice = Math.max(0, price - itemDiscount);
             const qty = Math.max(0, Number(item.qty ?? item.quantity ?? item.count ?? 1));
-            return sum + (effectiveUnitPrice * qty);
-        }, 0);
+            const lineAmt = effectiveUnitPrice * qty;
+            subTotal += lineAmt;
+            const itemHasTax = (item.taxRate !== undefined && item.taxRate !== null)
+                ? Number(item.taxRate) > 0
+                : !isExemptVat;
+            if (itemHasTax) taxableSubTotal += lineAmt;
+        });
     }
 
     const promoDiscount = Number(order.summary?.promoDiscount ?? order.promoDiscount ?? 0);
@@ -148,14 +156,15 @@ export const calculateCanonicalTotals = (order) => {
         : Number(order.discountAmount ?? Math.max(0, Number(order.totals?.discount || 0) - promoDiscount));
     const shippingFee = Number(order.shippingFee || order.shippingCost || order.summary?.shippingFee || order.totals?.shipping || 0);
     const otherFees = Number(order.otherFeeAmount || order.otherFees || order.summary?.otherFeeAmount || 0);
-    const vatType = order.vatType || order.summary?.vatType || 'exempt';
     const vatOnShipping = Boolean(order.vatOnShipping || order.summary?.vatOnShipping);
     const vatRate = Number(order.vatRate || order.summary?.vatRate || 7);
 
     // 🛡️ Post-Tax/Shipping Adjustment: otherFees is applied after VAT & shipping to avoid distorting taxable base
     const productNet = Math.max(0, subTotal - manualDiscount - promoDiscount);
+    const taxableProductNet = subTotal > 0 ? Math.round((productNet * (taxableSubTotal / subTotal)) * 100) / 100 : 0;
     const vatBreakdown = calculateDetailedVat({
         productNet,
+        taxableProductNet,
         shippingFee,
         vatType,
         vatOnShipping,
