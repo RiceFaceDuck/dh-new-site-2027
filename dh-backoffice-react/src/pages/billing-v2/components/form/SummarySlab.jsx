@@ -189,17 +189,19 @@ export default function SummarySlab({
               type="number"
               min={0}
               step="any"
+              placeholder="0"
               className={`bv2-input bv2-input-num ${
                 draft.autoShippingEnabled ? '!bg-emerald-50/70 !border-emerald-300 !text-emerald-800 font-semibold' : ''
               }`}
               style={{ width: '96px', height: '30px' }}
               value={draft.autoShippingEnabled ? calc.shippingFee : draft.shippingFee}
-              onChange={(e) =>
+              onChange={(e) => {
+                const raw = e.target.value;
                 onUpdateDraft({
                   autoShippingEnabled: false,
-                  shippingFee: Math.max(0, Number(e.target.value) || 0)
-                })
-              }
+                  shippingFee: raw === '' ? '' : Math.max(0, Number(raw) || 0)
+                });
+              }}
             />
             <span className="text-right bv2-num text-slate-800">{formatMoney(calc.shippingFee)}</span>
           </div>

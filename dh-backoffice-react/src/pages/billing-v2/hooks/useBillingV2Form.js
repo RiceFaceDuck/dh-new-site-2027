@@ -14,7 +14,6 @@ import { promotionService } from '../../../firebase/promotionService';
 import { freebieService } from '../../../firebase/freebieService';
 import { shippingService } from '../../../firebase/shippingService';
 import { slipStorageService } from '../../../firebase/slipStorageService';
-import { syncRecentOrdersCatalog } from '../../../firebase/orderSyncService';
 import { fetchAndCacheRoleTiers, setCachedTiers } from '../../../firebase/credit/creditFormatService';
 import { calculateBillingV2Totals, sanitizeNum } from '../utils/billingV2Calculations';
 import {
@@ -88,7 +87,7 @@ const createBlankDraft = (staffNickname) => ({
   source: 'pos',
   fulfillmentType: 'Delivery',
   courier: 'KEX',
-  shippingFee: 50,
+  shippingFee: '',
   autoShippingEnabled: false,
   vatType: 'exempt',
   vatOnShipping: false,
@@ -554,7 +553,8 @@ export function useBillingV2Form({
         vatType: targetVat,
         courier: shipOpt ? shipOpt.value : prev.courier,
         fulfillmentType: shipOpt ? shipOpt.fulfillmentType : prev.fulfillmentType,
-        shippingFee: shipOpt ? shipOpt.defaultFee : prev.shippingFee,
+        shippingFee:
+          shipOpt && shipOpt.fulfillmentType !== 'Delivery' ? 0 : prev.shippingFee,
         useWallet: false,
         items: prev.items.map((item) => {
           if (item.isFreebie || !item.sku) return item;
@@ -699,7 +699,7 @@ export function useBillingV2Form({
       ...prev,
       courier: courierCode,
       fulfillmentType: opt?.fulfillmentType || 'Delivery',
-      shippingFee: opt ? opt.defaultFee : prev.shippingFee
+      shippingFee: opt && opt.fulfillmentType !== 'Delivery' ? 0 : prev.shippingFee
     }));
   }, []);
 
@@ -1054,8 +1054,6 @@ export function useBillingV2Form({
 
         const savedId = await billingService.createOrder(orderPayload, staffUid, lockedNickname);
         const finalOrderId = typeof savedId === 'string' ? savedId : savedId?.orderId || draft.orderId;
-
-        syncRecentOrdersCatalog().catch(() => {});
 
         if (resolvedStatus === 'Draft') {
           toast.success(`บันทึกร่าง ${finalOrderId} เรียบร้อย (ยังไม่ตัดสต็อก)`);

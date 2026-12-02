@@ -1,4 +1,4 @@
-import { collection, doc, serverTimestamp, runTransaction, increment, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, serverTimestamp, runTransaction, increment, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from './config';
 import { historyService } from './historyService';
 import { gasStockService } from './gasStockService';
@@ -8,7 +8,8 @@ import { calculateEarnedPoints, getUserTier, fetchAndCacheRoleTiers } from './cr
 import { unwrapCreditConfig } from 'dh-shared/src/utils/creditUtils';
 import { withToastError } from '../utils/safeAsync';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
-import { resolveEffectiveBuffer } from 'dh-shared';
+import { resolveEffectiveBuffer, calculateNetTotal } from 'dh-shared';
+import { calculateDetailedVat } from 'dh-shared/src/taxEngine';
 import { syncRecentOrdersCatalog } from './orderSyncService';
 import { syncCustomerToDirectoryChunk } from '../pages/Customers/services/customerCacheService';
 
@@ -23,10 +24,75 @@ async function fetchDependencies(transaction, orderData, statusLower) {
   const existingOrderIdStr = String(orderData.orderId || '');
   const hasExistingOfficialId = existingOrderIdStr.startsWith('DH-') && !existingOrderIdStr.startsWith('DH-TEMP-');
   const oldDraftDocId = orderData.docId || orderData.id || (hasExistingOfficialId ? existingOrderIdStr : null);
-  let oldDraftSnap = null;
-  if (oldDraftDocId) {
-    oldDraftSnap = await transaction.get(doc(db, COLLECTION_NAME, oldDraftDocId));
+
+  const aggregatedProductMap = new Map();
+  for (const item of (orderData.items || [])) {
+    const itemIdentifier = item.id || item.sku;
+    if (itemIdentifier) {
+      const qty = Math.max(1, Number(item.qty || 1));
+      if (aggregatedProductMap.has(itemIdentifier)) {
+        aggregatedProductMap.get(itemIdentifier).totalQty += qty;
+      } else {
+        aggregatedProductMap.set(itemIdentifier, {
+          ref: doc(db, getCollectionPath('products'), itemIdentifier),
+          itemIdentifier,
+          totalQty: qty,
+          item
+        });
+      }
+    }
   }
+
+  const terminalId = orderData.terminalId || 'O1'; // ใช้ O1 เป็น default หรือที่ส่งมา
+  const yearStr = new Date().getFullYear().toString();
+  const counterRef = doc(db, getCollectionPath('counters'), `receipt_sequence_global`);
+  const isOfficialStatus = (statusLower !== 'draft');
+  const needsOfficialId = (isOfficialStatus || Boolean(orderData.alwaysAssignOfficialId)) && !hasExistingOfficialId;
+
+  const promoFreebieTargets = [];
+  if (isOfficialStatus) {
+    const promosList = Array.isArray(orderData.appliedPromotions)
+      ? orderData.appliedPromotions
+      : (orderData.appliedPromotion && orderData.appliedPromotion.id ? [orderData.appliedPromotion] : []);
+    for (const promo of promosList) {
+      if (promo.id) promoFreebieTargets.push({ type: 'promo', ref: doc(db, getCollectionPath('promotions'), promo.id) });
+    }
+    if (orderData.appliedFreebies && Array.isArray(orderData.appliedFreebies)) {
+      for (const freebie of orderData.appliedFreebies) {
+        if (freebie.id) promoFreebieTargets.push({ type: 'freebie', ref: doc(db, getCollectionPath('freebies'), freebie.id) });
+      }
+    }
+  }
+
+  // ⚡ Wave 1: Fetch all independent transaction reads in parallel (1 round-trip instead of 6-8 serial hops)
+  const initialProductRefs = Array.from(aggregatedProductMap.values());
+  const [
+    oldDraftSnap,
+    initialProductSnaps,
+    settingsSnap,
+    userSnap,
+    counterSnap,
+    promoFreebieRawSnaps
+  ] = await Promise.all([
+    oldDraftDocId ? transaction.get(doc(db, COLLECTION_NAME, oldDraftDocId)) : Promise.resolve(null),
+    Promise.all(initialProductRefs.map(p => transaction.get(p.ref))),
+    transaction.get(doc(db, getCollectionPath('settings'), 'inventory')),
+    (customerUid && customerUid !== 'WALK-IN')
+      ? transaction.get(doc(db, getCollectionPath('users'), customerUid))
+      : Promise.resolve(null),
+    needsOfficialId ? transaction.get(counterRef) : Promise.resolve(null),
+    Promise.all(promoFreebieTargets.map(t => transaction.get(t.ref)))
+  ]);
+
+  if (customerUid && customerUid !== 'WALK-IN' && (!userSnap || !userSnap.exists())) {
+    throw new Error("ไม่พบข้อมูลสมาชิกระบบ กรุณาตรวจสอบอีกครั้ง");
+  }
+
+  const promoFreebieSnaps = promoFreebieTargets.map((target, idx) => ({
+    ...target,
+    snap: promoFreebieRawSnaps[idx]
+  }));
+
   const oldDraftData = oldDraftSnap?.exists() ? oldDraftSnap.data() : null;
   const alreadyStockDeducted = Boolean(oldDraftData?.isStockDeducted || orderData.isStockDeducted);
 
@@ -43,71 +109,29 @@ async function fetchDependencies(transaction, orderData, statusLower) {
     }
   }
 
-  const aggregatedProductMap = new Map();
-  for (const item of (orderData.items || [])) {
-    const itemIdentifier = item.id || item.sku; 
-    if (itemIdentifier) {
-      const qty = Math.max(1, Number(item.qty || 1));
-      if (aggregatedProductMap.has(itemIdentifier)) {
-        aggregatedProductMap.get(itemIdentifier).totalQty += qty;
-      } else {
-        aggregatedProductMap.set(itemIdentifier, {
-          ref: doc(db, getCollectionPath('products'), itemIdentifier),
-          itemIdentifier,
-          totalQty: qty,
-          item
-        });
-      }
-    }
-  }
+  // 🛡️ Wave 2 (Conditional): Only if editing an already-deducted bill where some items were removed
+  const removedProductRefs = [];
   if (alreadyStockDeducted) {
     for (const [prevId] of prevQtyMap.entries()) {
       if (!aggregatedProductMap.has(prevId)) {
-        aggregatedProductMap.set(prevId, {
+        const entry = {
           ref: doc(db, getCollectionPath('products'), prevId),
           itemIdentifier: prevId,
           totalQty: 0,
           item: { sku: prevId, qty: 0 }
-        });
+        };
+        aggregatedProductMap.set(prevId, entry);
+        removedProductRefs.push(entry);
       }
     }
   }
 
-  const productRefs = Array.from(aggregatedProductMap.values());
-  const productSnaps = await Promise.all(productRefs.map(p => transaction.get(p.ref)));
-  const settingsSnap = await transaction.get(doc(db, getCollectionPath('settings'), 'inventory'));
-  
-  let userSnap = null;
-  if (customerUid && customerUid !== 'WALK-IN') {
-    userSnap = await transaction.get(doc(db, getCollectionPath('users'), customerUid));
-    if (!userSnap.exists()) throw new Error("ไม่พบข้อมูลสมาชิกระบบ กรุณาตรวจสอบอีกครั้ง");
-  }
+  const removedProductSnaps = removedProductRefs.length > 0
+    ? await Promise.all(removedProductRefs.map(p => transaction.get(p.ref)))
+    : [];
 
-  const terminalId = orderData.terminalId || 'O1'; // ใช้ O1 เป็น default หรือที่ส่งมา
-  const yearStr = new Date().getFullYear().toString();
-  const counterRef = doc(db, getCollectionPath('counters'), `receipt_sequence_global`);
-  
-  let counterSnap = null;
-  let promoFreebieSnaps = [];
-  const isOfficialStatus = (statusLower !== 'draft');
-  const needsOfficialId = (isOfficialStatus || Boolean(orderData.alwaysAssignOfficialId)) && !hasExistingOfficialId;
-  if (needsOfficialId) {
-    counterSnap = await transaction.get(counterRef);
-  }
-  if (isOfficialStatus) {
-
-    const promosList = Array.isArray(orderData.appliedPromotions) 
-      ? orderData.appliedPromotions 
-      : (orderData.appliedPromotion && orderData.appliedPromotion.id ? [orderData.appliedPromotion] : []);
-    for (const promo of promosList) {
-      if (promo.id) promoFreebieSnaps.push({ type: 'promo', ref: doc(db, getCollectionPath('promotions'), promo.id), snap: await transaction.get(doc(db, getCollectionPath('promotions'), promo.id)) });
-    }
-    if (orderData.appliedFreebies && Array.isArray(orderData.appliedFreebies)) {
-      for (const freebie of orderData.appliedFreebies) {
-          if (freebie.id) promoFreebieSnaps.push({ type: 'freebie', ref: doc(db, getCollectionPath('freebies'), freebie.id), snap: await transaction.get(doc(db, getCollectionPath('freebies'), freebie.id)) });
-      }
-    }
-  }
+  const productRefs = [...initialProductRefs, ...removedProductRefs];
+  const productSnaps = [...initialProductSnaps, ...removedProductSnaps];
 
   return { productSnaps, productRefs, settingsSnap, userSnap, counterSnap, terminalId, yearStr, customerUid, promoFreebieSnaps, oldDraftData, alreadyStockDeducted, prevQtyMap };
 }
@@ -157,10 +181,7 @@ function validateStock(productSnaps, productRefs, defaultBuffer, actorName, stat
   return updates;
 }
 
-async function calculateSecureTotal(orderData, productSnaps, statusLower) {
-  const { calculateNetTotal } = await import('dh-shared');
-  const { calculateDetailedVat } = await import('dh-shared/src/taxEngine');
-  
+function calculateSecureTotal(orderData, productSnaps, statusLower) {
   const verifiedItems = (orderData.items || []).map((item) => {
     const dbProduct = productSnaps.find(snap => snap.id === (item.id || item.sku))?.data();
     const isWholesale = orderData.priceMode === 'wholesale';
@@ -624,10 +645,12 @@ export const billingTransactionService = {
         throw error;
       }
       
-      // 5. Post-Transaction Effects
+      // 5. Post-Transaction Effects (Non-blocking background GAS backup sync)
       if (successfulUpdates.length > 0) {
         successfulUpdates.forEach(p => gasStockService.queueUpdate(p));
-        await gasStockService.forceSync();
+        gasStockService.forceSync().catch(err =>
+          console.warn('[GAS Stock] Background backup sync warning:', err)
+        );
       }
 
       if (logsToPost.length > 0) {
@@ -671,7 +694,9 @@ export const billingTransactionService = {
             const oldDraftRef = doc(db, COLLECTION_NAME, oldDraftDocId);
             await updateDoc(oldDraftRef, { status: 'draft', orderStatus: 'draft' }).catch(() => {});
             await deleteDoc(oldDraftRef).catch(() => {});
-          } catch (_) {}
+          } catch {
+            // Ignore cleanup errors if cashier lacks delete permissions
+          }
         })();
       }
 
