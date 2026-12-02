@@ -33,31 +33,50 @@ export const calculateSubtotal = (items) => {
 export const calculatePromotionDiscount = (subtotal, items, promotion) => {
     if (!promotion) return 0;
 
-    // Check minimum spend
-    if (promotion.minSpend && subtotal < promotion.minSpend) {
-        return 0; // Does not qualify
+    const nonFreebies = Array.isArray(items) ? items.filter((item) => item && !item.isFreebie) : [];
+    const hasSkus = Array.isArray(promotion.applicableSkus) && promotion.applicableSkus.length > 0;
+    const hasTypes = Array.isArray(promotion.applicableTypes) && promotion.applicableTypes.length > 0;
+
+    let applicableSubtotal = 0;
+    let applicableQty = 0;
+
+    if (nonFreebies.length > 0) {
+        nonFreebies.forEach((item) => {
+            let isMatch = !hasSkus && !hasTypes;
+            if (!isMatch) {
+                const itemSku = String(item.id || item.sku || '').trim().toUpperCase();
+                const itemType = String(item.type || item.category || '').trim().toUpperCase();
+                if (hasSkus && promotion.applicableSkus.some((s) => String(s).trim().toUpperCase() === itemSku)) {
+                    isMatch = true;
+                }
+                if (hasTypes && promotion.applicableTypes.some((t) => String(t).trim().toUpperCase() === itemType)) {
+                    isMatch = true;
+                }
+            }
+            if (isMatch) {
+                applicableSubtotal += calculateItemTotal(item);
+                applicableQty += Math.max(0, safeNum(item.qty ?? item.quantity, 1));
+            }
+        });
+    } else if (!hasSkus && !hasTypes) {
+        applicableSubtotal = safeNum(subtotal);
     }
 
-    // Check applicable SKUs if any
-    let applicableSubtotal = subtotal;
-    if (promotion.applicableSkus && promotion.applicableSkus.length > 0) {
-        applicableSubtotal = items.reduce((sum, item) => {
-            const itemSku = String(item.id || item.sku || '').trim().toUpperCase();
-            const isMatch = promotion.applicableSkus.some(s => String(s).trim().toUpperCase() === itemSku);
-            if (isMatch) {
-                return sum + calculateItemTotal(item);
-            }
-            return sum;
-        }, 0);
-    }
+    applicableSubtotal = Math.round(applicableSubtotal * 100) / 100;
 
     if (applicableSubtotal <= 0) return 0;
+    if (promotion.minSpend > 0 && applicableSubtotal < promotion.minSpend) {
+        return 0; // Does not qualify
+    }
+    if (promotion.minQty > 0 && applicableQty < promotion.minQty) {
+        return 0; // Does not meet minimum quantity
+    }
 
     let discount = 0;
     const promoType = String(promotion.type || '').toUpperCase();
     if (promoType === 'PERCENTAGE') {
         discount = applicableSubtotal * (safeNum(promotion.value) / 100);
-        if (promotion.maxDiscount && discount > promotion.maxDiscount) {
+        if (promotion.maxDiscount > 0 && discount > promotion.maxDiscount) {
             discount = promotion.maxDiscount;
         }
     } else if (promoType === 'FIXED' || promoType === 'FIXED_AMOUNT') {

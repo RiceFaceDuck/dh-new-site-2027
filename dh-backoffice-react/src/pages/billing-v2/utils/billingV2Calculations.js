@@ -298,6 +298,19 @@ export function calculateBillingV2Totals({
     return manualIds.includes(fb.id);
   });
 
+  // Preserve historical applied freebies when editing an order whose freebie rule has expired or is no longer in activeFreebies
+  if (draft?.autoFreebieEnabled !== true && manualIds.length > 0 && Array.isArray(draft?.savedAppliedFreebies)) {
+    const activeIdSet = new Set(activeAutoFreebies.map((fb) => fb.id));
+    draft.savedAppliedFreebies.forEach((savedFb) => {
+      if (savedFb?.id && manualIds.includes(savedFb.id) && !activeIdSet.has(savedFb.id)) {
+        activeAutoFreebies.push({
+          ...savedFb,
+          calculatedQty: Math.max(1, sanitizeNum(savedFb.calculatedQty || savedFb.qty || 1))
+        });
+      }
+    });
+  }
+
   const afterDiscount = Math.max(0, round2(itemSubTotal - manualDiscount - promoDiscount));
   const taxableProductNet =
     itemSubTotal > 0 ? round2(afterDiscount * (taxableItemSubTotal / itemSubTotal)) : 0;

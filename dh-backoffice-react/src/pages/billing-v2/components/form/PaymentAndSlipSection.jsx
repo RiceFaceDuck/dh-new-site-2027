@@ -121,10 +121,10 @@ export default function PaymentAndSlipSection({
       <hr className="border-slate-200" />
 
       {/* Payment Mode & Reference */}
-      <div className="space-y-3.5 max-w-[780px]">
+      <div className="space-y-3.5 max-w-[940px]">
         <h2 className="text-[15.5px] font-semibold text-slate-900">รายละเอียดการชำระเงิน</h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label className="block text-[13px] font-medium text-slate-700 mb-1.5">
               โหมดการชำระเงิน <span className="text-red-500">*</span>
@@ -140,18 +140,40 @@ export default function PaymentAndSlipSection({
                 </option>
               ))}
             </select>
+            {draft.bankAccount === 'CUSTOM' && (
+              <input
+                type="text"
+                className="bv2-input mt-2"
+                placeholder="ระบุชื่อธนาคาร / เลขบัญชี..."
+                value={draft.customBankAccount || ''}
+                onChange={(e) => onUpdateDraft({ customBankAccount: e.target.value })}
+              />
+            )}
           </div>
 
           <div>
             <label className="block text-[13px] font-medium text-slate-700 mb-1.5">
-              เลขการอ้างอิง
+              เลขอ้างอิงสลิป / ชำระเงิน
             </label>
             <input
               type="text"
               className="bv2-input bv2-num"
-              placeholder="เช่น เลขอ้างอิงสลิป / เลขพัสดุ KEX..."
+              placeholder="เช่น เลขอ้างอิงสลิปธนาคาร..."
               value={draft.transactionRef}
               onChange={(e) => onUpdateDraft({ transactionRef: e.target.value })}
+            />
+          </div>
+
+          <div>
+            <label className="block text-[13px] font-medium text-slate-700 mb-1.5">
+              เลขพัสดุ (Tracking)
+            </label>
+            <input
+              type="text"
+              className="bv2-input bv2-num"
+              placeholder="เช่น KEX / Flash / ไปรษณีย์..."
+              value={draft.trackingNumber || ''}
+              onChange={(e) => onUpdateDraft({ trackingNumber: e.target.value })}
             />
           </div>
         </div>

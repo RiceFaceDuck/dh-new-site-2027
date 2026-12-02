@@ -249,7 +249,11 @@ export default function ReceiptSplitView({
 
   const handleVoidOrder = async () => {
     setMoreOpen(false);
-    if (!window.confirm(`ยืนยันยกเลิกบิล ${orderId} (Void) และคืนสต็อกสินค้าใช่หรือไม่?`)) return;
+    const hasDeductedStock = Boolean(selectedOrder?.isStockDeducted);
+    const confirmMsg = hasDeductedStock
+      ? `ยืนยันยกเลิกบิล ${orderId} (Void) และคืนสต็อกสินค้าใช่หรือไม่?`
+      : `ยืนยันยกเลิกบิล ${orderId} (Void) ใช่หรือไม่?`;
+    if (!window.confirm(confirmMsg)) return;
     setIsActionBusy(true);
     try {
       await billingStatusTransaction.updateOrderStatus(
@@ -258,7 +262,11 @@ export default function ReceiptSplitView({
         selectedOrder?.orderStatus || selectedOrder?.status,
         user?.uid || 'system'
       );
-      toast.success(`ยกเลิกบิล ${orderId} (Void) และคืนสต็อกเรียบร้อย`);
+      toast.success(
+        hasDeductedStock
+          ? `ยกเลิกบิล ${orderId} (Void) และคืนสต็อกเรียบร้อย`
+          : `ยกเลิกบิล ${orderId} (Void) เรียบร้อย`
+      );
       onOrderMutated?.();
     } catch (err) {
       console.error('[BillingV2] Void order error:', err);
@@ -477,7 +485,7 @@ export default function ReceiptSplitView({
                     className="w-full px-3.5 py-2 text-left text-[13px] flex items-center gap-2 text-red-600 hover:bg-red-50 disabled:opacity-45 cursor-pointer"
                   >
                     <XCircle size={14} />
-                    ยกเลิกบิล (Void · คืนสต็อก)
+                    {selectedOrder?.isStockDeducted ? 'ยกเลิกบิล (Void · คืนสต็อก)' : 'ยกเลิกบิล (Void)'}
                   </button>
                 ) : (
                   <div className="px-3.5 py-2 text-[12.5px] text-slate-400">

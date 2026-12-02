@@ -2,6 +2,27 @@ import { increment } from 'firebase/firestore';
 import { gasStockService } from '../gasStockService';
 import { resolveEffectiveBuffer, isStockAvailableForSale } from 'dh-shared';
 
+/**
+ * 🛑 Master Feature Flag Default: Auto Stock Deduction / Return on Billing & POS
+ * Live value is controlled via Manager Settings (`/managers/buffer` -> `settings/inventory.enableBillingStockSync`).
+ * - false (Default / Paused): Staff updates stock manually; billing still displays stock levels without mutating product quantities.
+ * - true: Re-enables atomic stock deduction on order confirm and stock return on Void (only for orders with isStockDeducted === true).
+ */
+export const ENABLE_BILLING_STOCK_SYNC = false;
+
+export const resolveBillingStockSyncEnabled = (inventorySettingsSnap) => {
+    if (inventorySettingsSnap && typeof inventorySettingsSnap.exists === 'function') {
+        if (inventorySettingsSnap.exists()) {
+            return Boolean(inventorySettingsSnap.data()?.enableBillingStockSync === true);
+        }
+        return ENABLE_BILLING_STOCK_SYNC;
+    }
+    if (inventorySettingsSnap && typeof inventorySettingsSnap === 'object' && 'enableBillingStockSync' in inventorySettingsSnap) {
+        return Boolean(inventorySettingsSnap.enableBillingStockSync === true);
+    }
+    return ENABLE_BILLING_STOCK_SYNC;
+};
+
 export const handleStockDeduction = (transaction, db, productRefs, productSnaps, inventorySettingsSnap, canBypass = false) => {
     const defaultBuffer = inventorySettingsSnap && inventorySettingsSnap.exists() 
         ? (inventorySettingsSnap.data().defaultBufferStock ?? 2) 

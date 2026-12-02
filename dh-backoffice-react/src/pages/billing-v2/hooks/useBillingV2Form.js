@@ -104,9 +104,12 @@ const createBlankDraft = (staffNickname) => ({
   autoFreebieEnabled: false,
   disabledFreebieIds: [],
   manualFreebieIds: [],
+  savedAppliedFreebies: [],
   paymentMethod: 'Transfer',
   bankAccount: 'UNPAID',
+  customBankAccount: '',
   transactionRef: '',
+  trackingNumber: '',
   cashReceived: '',
   slipImage: null,
   slipUrl: null,
@@ -132,8 +135,18 @@ function hydrateDraftFromOrder(order, customersList, fallbackStaffNickname) {
     (order.customer?.uid && order.customer.uid !== 'WALK-IN' ? order.customer : null);
 
   const orderVatType = order.vatType || 'exempt';
-  const nonFreebieItems = (order.items || [])
-    .filter((i) => !i.isFreebie)
+  const appliedFreebieSkus = new Set(
+    (Array.isArray(order.appliedFreebies) ? order.appliedFreebies : [])
+      .map((f) => String(f?.itemName || f?.sku || '').trim().toUpperCase())
+      .filter(Boolean)
+  );
+  const editableItems = (order.items || [])
+    .filter((i) => {
+      if (!i.isFreebie) return true;
+      // Preserve manual freebie rows (not managed by appliedFreebies rules)
+      const skuKey = String(i.sku || '').trim().toUpperCase();
+      return !skuKey || !appliedFreebieSkus.has(skuKey);
+    })
     .map((i, idx) => ({
       rowKey: `edit_${idx}_${i.sku || Date.now()}`,
       sku: i.sku || '',
@@ -141,18 +154,19 @@ function hydrateDraftFromOrder(order, customersList, fallbackStaffNickname) {
       type: i.type || '',
       category: i.category || '',
       qty: Math.max(1, sanitizeNum(i.qty ?? i.quantity ?? 1)),
-      price: Math.max(0, sanitizeNum(i.price ?? i.pricePerUnit ?? i.unitPrice ?? 0)),
+      price: i.isFreebie ? 0 : Math.max(0, sanitizeNum(i.price ?? i.pricePerUnit ?? i.unitPrice ?? 0)),
       baseWholesale: sanitizeNum(i.baseWholesale ?? i.price ?? 0),
       baseRetail: sanitizeNum(i.baseRetail ?? i.price ?? 0),
-      discount: Math.max(0, sanitizeNum(i.discount ?? 0)),
-      taxRate:
-        i.taxRate !== undefined && i.taxRate !== null
+      discount: i.isFreebie ? 0 : Math.max(0, sanitizeNum(i.discount ?? 0)),
+      taxRate: i.isFreebie
+        ? 0
+        : i.taxRate !== undefined && i.taxRate !== null
           ? sanitizeNum(i.taxRate)
           : orderVatType !== 'exempt'
             ? 7
             : 0,
       stock: i.stock ?? null,
-      isFreebie: false,
+      isFreebie: Boolean(i.isFreebie),
       note: i.note || '',
       noteColor: i.noteColor || 'rose',
       noteOpen: false,
@@ -261,9 +275,12 @@ function hydrateDraftFromOrder(order, customersList, fallbackStaffNickname) {
     manualFreebieIds: Array.isArray(order.appliedFreebies)
       ? order.appliedFreebies.map((f) => f.id).filter(Boolean)
       : [],
+    savedAppliedFreebies: Array.isArray(order.appliedFreebies) ? order.appliedFreebies : [],
     paymentMethod,
     bankAccount,
-    transactionRef: order.transactionRef || order.trackingNumber || '',
+    customBankAccount: order.customBankAccount || order.paymentDetails?.customBankAccount || '',
+    transactionRef: order.transactionRef || '',
+    trackingNumber: order.trackingNumber || order.trackingNo || order.shippingTracking || '',
     cashReceived: order.cashReceived != null ? String(order.cashReceived) : '',
     slipImage: order.paymentSlipUrl || order.slipImage || order.slipUrl || order.paymentProofUrl || null,
     slipUrl: order.paymentSlipUrl || order.slipUrl || order.slipImage || order.paymentProofUrl || null,
@@ -273,8 +290,9 @@ function hydrateDraftFromOrder(order, customersList, fallbackStaffNickname) {
       (order.paymentSlipUrl || order.slipUrl || order.slipImage || order.paymentProofUrl ? 'unverified' : 'none'),
     ocrResult: order.ocrResult || null,
     billNote: String(order.billNote || order.notes || '').replace(/\n?\[บันทึกโดยระบบอัตโนมัติ\]/g, '').trim(),
+    terms: order.terms !== undefined && order.terms !== null ? String(order.terms) : DEFAULT_WARRANTY_TERMS,
     receiptFormat: order.receiptFormat || 'short',
-    items: nonFreebieItems.length > 0 ? nonFreebieItems : [createEmptyRow(false)]
+    items: editableItems.length > 0 ? editableItems : [createEmptyRow(false)]
   };
 }
 
@@ -979,6 +997,8 @@ export function useBillingV2Form({
             return {
               sku: i.sku || '',
               name: i.name || '',
+              type: i.type || '',
+              category: i.category || '',
               qty: cleanQty,
               price: cleanPrice,
               discount: cleanDiscount,
@@ -1057,7 +1077,10 @@ export function useBillingV2Form({
                 : 'Paid',
           paymentMethod: draft.paymentMethod || 'Transfer',
           bankAccount: isTransfer ? bankSelection : null,
-          transactionRef: draft.transactionRef || '',
+          customBankAccount:
+            isTransfer && bankSelection === 'CUSTOM' ? String(draft.customBankAccount || '').trim() : '',
+          transactionRef: String(draft.transactionRef || '').trim(),
+          trackingNumber: String(draft.trackingNumber || '').trim(),
           slipUrl: isTransfer ? draft.slipUrl || draft.slipImage || null : null,
           slipImage: isTransfer ? draft.slipImage || draft.slipUrl || null : null,
           paymentSlipUrl: isTransfer ? draft.slipUrl || draft.slipImage || null : null,
@@ -1096,13 +1119,15 @@ export function useBillingV2Form({
           otherFeeAmount: calc.otherFeeAmount,
           vatAmount: calc.vatAmount,
           netTotal: calc.netTotal,
+          finalTotal: calc.netTotal,
           totals: {
-            subTotal: calc.itemSubTotal,
+            subtotal: calc.itemSubTotal,
             discount: calc.totalDiscount,
-            shippingFee: calc.shippingFee,
-            vatAmount: calc.vatAmount,
+            shipping: calc.shippingFee,
+            vat: calc.vatAmount,
             otherFeeAmount: calc.otherFeeAmount,
-            netTotal: calc.netTotal
+            netTotal: calc.netTotal,
+            grandTotal: calc.netTotal
           },
           walletUsed: calc.walletUsed,
           earnedPoints: resolvedStatus === 'Paid' ? calc.earnedPoints : 0,
@@ -1123,6 +1148,7 @@ export function useBillingV2Form({
               : null,
           thaiBahtText: convertToThaiBahtText(calc.remainingToPay) || '',
           billNote: finalNote,
+          terms: String(draft.terms || '').trim(),
           sellerUid: staffUid,
           staffUid,
           openedBy: draft.openedBy || staffUid,

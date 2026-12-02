@@ -11,6 +11,13 @@ export const formatMoney = (n) =>
   });
 
 export const resolveOrderTimestamp = (order) => {
+  const isoStr = typeof (order?.receiptDate || order?.date) === 'string'
+    ? String(order.receiptDate || order.date).trim()
+    : '';
+  const isoMatch = isoStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    return new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+  }
   const raw = order?.createdAt || order?.updatedAt || order?.date;
   if (!raw) return null;
   if (typeof raw?.toDate === 'function') return raw.toDate();
@@ -20,6 +27,13 @@ export const resolveOrderTimestamp = (order) => {
 };
 
 export const formatOrderDateTH = (order) => {
+  const isoStr = typeof (order?.receiptDate || order?.date) === 'string'
+    ? String(order.receiptDate || order.date).trim()
+    : '';
+  const isoMatch = isoStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
   const d = resolveOrderTimestamp(order);
   if (!d) return '-';
   const dd = String(d.getDate()).padStart(2, '0');
@@ -133,18 +147,18 @@ export const isOrderFromWeb = (order) =>
 
 export const isOrderTaxInvoice = (order) => {
   if (!order) return false;
-  const rawVatType = String(order.vatType || order.customer?.vatType || '').trim().toLowerCase();
+  const rawVatType = String(order.vatType || order.summary?.vatType || '').trim().toLowerCase();
   if (rawVatType === 'included' || rawVatType === 'excluded' || rawVatType === 'รวม vat' || rawVatType === 'แยก vat') {
     return true;
+  }
+  if (rawVatType === 'exempt' || rawVatType === 'none' || rawVatType === 'ไม่มี vat') {
+    return Boolean(order.isTaxInvoice || order.hasPendingTax);
   }
   return Boolean(
     order.isTaxInvoice ||
       order.taxInvoiceNeeded ||
       order.hasPendingTax ||
-      order.customer?.taxInvoiceNeeded ||
-      order.customer?.taxId ||
-      order.taxInvoice?.taxId ||
-      order.taxId
+      order.taxInvoice?.taxId
   );
 };
 
@@ -169,6 +183,7 @@ export const PAYMENT_MODE_OPTIONS = [
   { value: 'TTB', label: 'โอนเงินเข้า ทหารไทยธนชาต (TTB)', paymentMethod: 'Transfer' },
   { value: 'GSB', label: 'โอนเงินเข้า ออมสิน (GSB)', paymentMethod: 'Transfer' },
   { value: 'PROMPTPAY', label: 'โอนเงินเข้า พร้อมเพย์ (PromptPay)', paymentMethod: 'Transfer' },
+  { value: 'CUSTOM', label: 'โอนเข้าบัญชีอื่น (ระบุเอง)', paymentMethod: 'Transfer' },
   { value: 'CASH', label: 'เงินสด (หน้าร้าน)', paymentMethod: 'Cash' },
   { value: 'CREDIT_UNPAID', label: 'ค้างชำระ (ลูกค้าเครดิต)', paymentMethod: 'Transfer' }
 ];

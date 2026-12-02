@@ -8,6 +8,7 @@ import ReceiptItems from './receipt/ReceiptItems';
 import ReceiptFooter from './receipt/ReceiptFooter';
 import PrintReceiptModePopup from './receipt/PrintReceiptModePopup';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
+import { getRenderableImageUrl } from 'dh-shared';
 import { calculateCanonicalTotals } from 'dh-shared/src/priceEngine';
 import { calculateDetailedVat } from 'dh-shared/src/taxEngine';
 import { getBankLabel } from '../../../constants/bankConstants';
@@ -228,6 +229,14 @@ function processReceiptData(props) {
         }
     }
 
+    const rawSlipUrl =
+        data.slipUrl ||
+        data.slipImage ||
+        data.paymentSlipUrl ||
+        data.paymentDetails?.slipUrl ||
+        '';
+    const copySlipUrl = rawSlipUrl ? getRenderableImageUrl(rawSlipUrl) : '';
+
     return {
         data,
         customer,
@@ -253,7 +262,8 @@ function processReceiptData(props) {
         totalQtyCount,
         _vatOnShipping,
         bankAccountDisplay,
-        bankAccountLabel
+        bankAccountLabel,
+        copySlipUrl
     };
 }
 
@@ -323,6 +333,26 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                 .copy-page .receipt-page-container img,
                 .copy-page .receipt-page-container svg {
                     filter: grayscale(100%) !important;
+                }
+                .receipt-copy-slip {
+                    display: none !important;
+                }
+                .copy-page .receipt-copy-slip {
+                    display: flex !important;
+                    flex-direction: column !important;
+                    align-items: center !important;
+                }
+                .copy-page .receipt-copy-slip img {
+                    filter: grayscale(100%) contrast(1.08) !important;
+                }
+                .copy-page .receipt-signatures-row.has-copy-slip {
+                    align-items: flex-start !important;
+                    padding-top: 10px !important;
+                    padding-left: 8px !important;
+                    padding-right: 8px !important;
+                }
+                .copy-page .receipt-signatures-row.has-copy-slip > .receipt-sig-col {
+                    padding-top: 18px !important;
                 }
                 .copy-page .receipt-page-container *:not(.receipt-qty-multi) {
                     color: #0f172a !important;
@@ -496,7 +526,8 @@ export function ReceiptA5Sheets({
         totalQtyCount,
         _vatOnShipping,
         bankAccountDisplay,
-        bankAccountLabel
+        bankAccountLabel,
+        copySlipUrl
     } = processReceiptData({ ...restProps, convertToThaiBahtText });
 
     const rawPhone = customer?.phone || data.customerInfo?.phone || data.walkInPhone;
@@ -578,6 +609,7 @@ export function ReceiptA5Sheets({
                             _vatOnShipping={_vatOnShipping}
                             bankAccountDisplay={bankAccountDisplay}
                             bankAccountLabel={bankAccountLabel}
+                            copySlipUrl={isLastPage ? copySlipUrl : ''}
                         />
                     </div>
                 );
@@ -619,7 +651,8 @@ export default function ReceiptTemplate(props) {
         totalQtyCount,
         _vatOnShipping,
         bankAccountDisplay,
-        bankAccountLabel
+        bankAccountLabel,
+        copySlipUrl
     } = processReceiptData(props);
 
     const [format, setFormat] = useState(data.receiptFormat || 'short');
@@ -757,6 +790,7 @@ export default function ReceiptTemplate(props) {
                                     _vatOnShipping={_vatOnShipping}
                                     bankAccountDisplay={bankAccountDisplay}
                                     bankAccountLabel={bankAccountLabel}
+                                    copySlipUrl={isLastPage ? copySlipUrl : ''}
                                 />
                             </div>
                         );

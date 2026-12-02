@@ -9,7 +9,10 @@ export function useGlobalBufferSettings() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [changesDiff, setChangesDiff] = useState([]);
     const [originalConfig, setOriginalConfig] = useState(null);
-    const [inventoryConfig, setInventoryConfig] = useState({ defaultBufferStock: 2 });
+    const [inventoryConfig, setInventoryConfig] = useState({
+        defaultBufferStock: 2,
+        enableBillingStockSync: false
+    });
 
     useEffect(() => {
         const fetchData = async () => {
@@ -17,8 +20,13 @@ export function useGlobalBufferSettings() {
             try {
                 const data = await bufferService.getBufferConfig();
                 if (data) {
-                    setInventoryConfig(data);
-                    setOriginalConfig(data);
+                    const normalized = {
+                        ...data,
+                        defaultBufferStock: data.defaultBufferStock ?? 2,
+                        enableBillingStockSync: Boolean(data.enableBillingStockSync === true)
+                    };
+                    setInventoryConfig(normalized);
+                    setOriginalConfig(normalized);
                 }
             } catch (error) {
                 console.error("🔥 Error:", error);
@@ -35,6 +43,13 @@ export function useGlobalBufferSettings() {
             if (Number(inventoryConfig.defaultBufferStock) !== Number(originalConfig.defaultBufferStock)) {
                 changes.push({ label: 'ค่าบัฟเฟอร์สต็อกพื้นฐาน (Global Buffer)', oldVal: originalConfig.defaultBufferStock, newVal: inventoryConfig.defaultBufferStock });
             }
+            if (Boolean(inventoryConfig.enableBillingStockSync) !== Boolean(originalConfig.enableBillingStockSync)) {
+                changes.push({
+                    label: 'ตัด/คืนสต็อกอัตโนมัติตอนเปิดบิล',
+                    oldVal: originalConfig.enableBillingStockSync ? 'เปิดใช้งาน' : 'พักระบบ (ปิด)',
+                    newVal: inventoryConfig.enableBillingStockSync ? 'เปิดใช้งาน' : 'พักระบบ (ปิด)'
+                });
+            }
         }
         setChangesDiff(changes);
         setIsModalOpen(true);
@@ -47,13 +62,18 @@ export function useGlobalBufferSettings() {
         try {
             const buffer = Number(inventoryConfig.defaultBufferStock);
             if (buffer < 0) throw new Error("บัฟเฟอร์สต็อกห้ามติดลบ");
+            const enableStockSync = Boolean(inventoryConfig.enableBillingStockSync);
 
             const diffMsg = changesDiff.map(c => `${c.label}: ${c.oldVal}->${c.newVal}`).join(', ');
             
-            const res = await bufferService.updateBufferConfig(buffer, diffMsg, uid);
+            const res = await bufferService.updateBufferConfig(buffer, diffMsg, uid, enableStockSync);
             if (res.success) {
-                toast.success("บันทึกบัฟเฟอร์สต็อกสำเร็จเรียบร้อย");
-                setOriginalConfig({ ...inventoryConfig, defaultBufferStock: buffer });
+                toast.success("บันทึกการตั้งค่าคลังสินค้าสำเร็จเรียบร้อย");
+                setOriginalConfig({
+                    ...inventoryConfig,
+                    defaultBufferStock: buffer,
+                    enableBillingStockSync: enableStockSync
+                });
                 setIsModalOpen(false);
             } else {
                 throw new Error(res.message);

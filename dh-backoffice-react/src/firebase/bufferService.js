@@ -8,28 +8,38 @@ export const bufferService = {
     try {
       const invSnap = await getDoc(doc(db, getCollectionPath('settings'), 'inventory'));
       if (invSnap.exists()) {
-        return invSnap.data();
+        const data = invSnap.data() || {};
+        return {
+          defaultBufferStock: data.defaultBufferStock ?? 2,
+          enableBillingStockSync: Boolean(data.enableBillingStockSync === true),
+          ...data
+        };
       }
-      return null;
+      return { defaultBufferStock: 2, enableBillingStockSync: false };
     } catch (error) {
       console.error("🔥 Error fetching buffer config:", error);
       throw error;
     }
   },
 
-  async updateBufferConfig(bufferStock, diffMsg, uid) {
+  async updateBufferConfig(bufferStock, diffMsg, uid, enableBillingStockSync = false) {
     try {
       const numStock = parseInt(bufferStock, 10);
       if (isNaN(numStock) || numStock < 0) {
         return { success: false, message: 'จำนวนบัฟเฟอร์ต้องเป็นตัวเลขถ้วนไม่ติดลบ' };
       }
-      await setDoc(doc(db, getCollectionPath('settings'), 'inventory'), { defaultBufferStock: numStock }, { merge: true });
+      const stockSyncFlag = Boolean(enableBillingStockSync);
+      await setDoc(
+        doc(db, getCollectionPath('settings'), 'inventory'),
+        { defaultBufferStock: numStock, enableBillingStockSync: stockSyncFlag },
+        { merge: true }
+      );
       if (diffMsg && uid) {
         await historyService.addLog(
           'SystemConfig', 
           'Update', 
           'inventory', 
-          `อัปเดตบัฟเฟอร์กลางเป็น ${bufferStock} ชิ้น | ${diffMsg}`, 
+          `อัปเดตตั้งค่าคลังสินค้า (Buffer: ${numStock} ชิ้น, ตัดสต็อกบิลอัตโนมัติ: ${stockSyncFlag ? 'เปิด' : 'ปิด'}) | ${diffMsg}`, 
           uid
         );
       }

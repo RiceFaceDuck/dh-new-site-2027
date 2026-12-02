@@ -1,7 +1,7 @@
 import { doc, serverTimestamp, runTransaction, increment, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from './config';
 import { historyService } from './historyService';
-import { handleStockDeduction, handleStockReturn } from './billing/statusStockHandler';
+import { resolveBillingStockSyncEnabled, handleStockDeduction, handleStockReturn } from './billing/statusStockHandler';
 import { handleSalesStatsUpdate } from './billing/statusSalesHandler';
 import { handleWalletRefundAndClawback, handlePointsEarned, handleWalletDeduction } from './billing/statusWalletHandler';
 import { handlePromoFreebieReversal } from './billing/statusPromoHandler';
@@ -80,7 +80,16 @@ export const billingStatusTransaction = {
 
           const isCancelling = normalizedNewStatus === 'cancelled' && normalizedCurrentStatus !== 'cancelled';
           const isSettlingOnAccount = (normalizedCurrentStatus === 'on_account' || String(orderData.paymentStatus || '').toLowerCase() === 'on_account') && (normalizedNewStatus === 'paid' || normalizedNewStatus === 'approved' || normalizedNewStatus === 'completed');
-          const isConfirmingPayment = (normalizedNewStatus === 'paid' || normalizedNewStatus === 'approved' || normalizedNewStatus === 'completed') && !orderData.isStockDeducted;
+          const wasAlreadyPaid = ['paid', 'approved', 'completed', 'shipped'].includes(normalizedCurrentStatus) || String(orderData.paymentStatus || '').toLowerCase() === 'paid';
+          const isConfirmingPayment = (normalizedNewStatus === 'paid' || normalizedNewStatus === 'approved' || normalizedNewStatus === 'completed') && !wasAlreadyPaid && !isSettlingOnAccount;
+
+          let inventorySettingsSnap = null;
+          if (isCancelling || isConfirmingPayment) {
+              inventorySettingsSnap = await transaction.get(doc(db, getCollectionPath('settings'), 'inventory'));
+          }
+          const isStockSyncEnabled = resolveBillingStockSyncEnabled(inventorySettingsSnap);
+          const shouldMutateStockOnConfirm = isStockSyncEnabled && isConfirmingPayment && !orderData.isStockDeducted;
+          const shouldMutateStockOnCancel = isStockSyncEnabled && isCancelling && Boolean(orderData.isStockDeducted);
 
           if (isCancelling && (normalizedCurrentStatus === 'approved' || normalizedCurrentStatus === 'completed' || normalizedCurrentStatus === 'shipped')) {
               throw new Error("ไม่อนุญาตให้ยกเลิกบิลที่อนุมัติ จัดส่งแล้ว หรือเสร็จสิ้นไปแล้ว กรุณาทำรายการคืนสินค้า (RTN) แทน");
@@ -92,10 +101,9 @@ export const billingStatusTransaction = {
           let userSnap = null;
           let settingsRef = null;
           let settingsSnap = null;
-          let inventorySettingsSnap = null;
           
           if (isCancelling || isConfirmingPayment || isSettlingOnAccount) {
-              if (isCancelling || isConfirmingPayment) {
+              if (shouldMutateStockOnCancel || shouldMutateStockOnConfirm) {
               const aggregatedProductMap = new Map();
               for (const item of (orderData.items || [])) {
                   const itemIdentifier = item.id || item.sku;
@@ -215,10 +223,6 @@ export const billingStatusTransaction = {
 
           let updatedCreditPoints = null;
 
-          if (isConfirmingPayment) {
-              inventorySettingsSnap = await transaction.get(doc(db, getCollectionPath('settings'), 'inventory'));
-          }
-
           let updates = { 
             orderStatus: normalizedNewStatus, 
             status: normalizedNewStatus, 
@@ -232,28 +236,34 @@ export const billingStatusTransaction = {
 
 
           if (isConfirmingPayment) {
-             const canBypassBuffer = Boolean(
-               orderData?.canBypassBuffer ||
-               orderData?.canBypassBufferStock ||
-               orderData?.actorName === 'POS' ||
-               orderData?.channel === 'pos' ||
-               orderData?.source === 'pos'
-             );
-             handleStockDeduction(transaction, db, productRefs, productSnaps, inventorySettingsSnap, canBypassBuffer);
+             if (shouldMutateStockOnConfirm) {
+               const canBypassBuffer = Boolean(
+                 orderData?.canBypassBuffer ||
+                 orderData?.canBypassBufferStock ||
+                 orderData?.actorName === 'POS' ||
+                 orderData?.channel === 'pos' ||
+                 orderData?.source === 'pos'
+               );
+               handleStockDeduction(transaction, db, productRefs, productSnaps, inventorySettingsSnap, canBypassBuffer);
+               updates.isStockDeducted = true;
+             }
 
-             // 🎯 Deduct Promo/Freebie Quota on Approved/Paid (with Edge Case Lock)
-             for (const item of promoFreebieSnaps) {
-                 if (item.snap && item.snap.exists()) {
-                     const data = item.snap.data();
-                     if (data.quotaLimit && data.quotaLimit > 0) {
-                         const currentUsed = data.quotaUsed || 0;
-                         const qtyToDeduct = item.type === 'freebie' ? ((orderData.appliedFreebies || []).find(f => f.id === item.snap.id)?.qty || 1) : 1;
-                         if (currentUsed + qtyToDeduct > data.quotaLimit) {
-                             throw new Error(`ไม่อนุมัติบิล: สิทธิ์${item.type === 'promo' ? 'โปรโมชัน' : 'ของแถม'} "${data.title || data.name || item.snap.id}" เต็มแล้ว (มีบิลอื่นแย่งสิทธิ์ไปแล้ว) กรุณายกเลิกบิลนี้`);
-                         }
-                     }
-                     transaction.update(item.ref, { quotaUsed: increment(item.type === 'freebie' ? ((orderData.appliedFreebies || []).find(f => f.id === item.snap.id)?.qty || 1) : 1) });
-                 }
+             // 🎯 Deduct Promo/Freebie Quota on Approved/Paid (with double-deduction guard)
+             if (!orderData.isPromoQuotaDeducted) {
+               for (const item of promoFreebieSnaps) {
+                   if (item.snap && item.snap.exists()) {
+                       const data = item.snap.data();
+                       if (data.quotaLimit && data.quotaLimit > 0) {
+                           const currentUsed = data.quotaUsed || 0;
+                           const qtyToDeduct = item.type === 'freebie' ? ((orderData.appliedFreebies || []).find(f => f.id === item.snap.id)?.qty || 1) : 1;
+                           if (currentUsed + qtyToDeduct > data.quotaLimit) {
+                               throw new Error(`ไม่อนุมัติบิล: สิทธิ์${item.type === 'promo' ? 'โปรโมชัน' : 'ของแถม'} "${data.title || data.name || item.snap.id}" เต็มแล้ว (มีบิลอื่นแย่งสิทธิ์ไปแล้ว) กรุณายกเลิกบิลนี้`);
+                           }
+                       }
+                       transaction.update(item.ref, { quotaUsed: increment(item.type === 'freebie' ? ((orderData.appliedFreebies || []).find(f => f.id === item.snap.id)?.qty || 1) : 1) });
+                   }
+               }
+               updates.isPromoQuotaDeducted = true;
              }
 
              const totalSaleAmount = Number(orderData.summary?.finalTotal || orderData.finalTotal || orderData.netTotal || orderData.finalPayable || 0);
@@ -265,7 +275,6 @@ export const billingStatusTransaction = {
                  if (typeof earnedNewBal === 'number') updatedCreditPoints = earnedNewBal;
              }
              
-             updates.isStockDeducted = true;
              updates.paymentStatus = 'paid';
              updates.paidAt = serverTimestamp();
           } else if (isSettlingOnAccount) {
@@ -281,8 +290,9 @@ export const billingStatusTransaction = {
           }
 
           if (isCancelling) {
-             if (orderData.isStockDeducted || normalizedCurrentStatus === 'paid') {
+             if (shouldMutateStockOnCancel) {
                  handleStockReturn(transaction, db, productRefs, productSnaps);
+                 updates.isStockDeducted = false;
              }
              if (normalizedCurrentStatus === 'paid') {
                  const totalSaleAmount = Number(orderData.summary?.finalTotal || orderData.finalTotal || orderData.netTotal || orderData.finalPayable || 0);

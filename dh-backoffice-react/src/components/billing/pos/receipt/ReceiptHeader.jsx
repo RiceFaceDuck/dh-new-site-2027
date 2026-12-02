@@ -12,8 +12,14 @@ export default function ReceiptHeader({
     pageIndex = 1,
     totalPages = 1
 }) {
-    const rawVatType = data?.vatType || orderData?.vatType || customer?.vatType || '';
-    const isTaxInvoice = rawVatType === 'included' || rawVatType === 'excluded' || !!(data?.isTaxInvoice || orderData?.isTaxInvoice || customer?.taxInvoiceNeeded || customer?.taxId);
+    const rawVatType = String(data?.vatType || orderData?.vatType || '').trim().toLowerCase();
+    const isExplicitExempt = rawVatType === 'exempt' || rawVatType === 'none' || rawVatType === 'ไม่มี vat';
+    const isTaxInvoice =
+        rawVatType === 'included' ||
+        rawVatType === 'excluded' ||
+        rawVatType === 'รวม vat' ||
+        rawVatType === 'แยก vat' ||
+        (!isExplicitExempt && Boolean(data?.isTaxInvoice || orderData?.isTaxInvoice || customer?.taxInvoiceNeeded));
     const trackingNumber = data?.trackingNumber || data?.trackingNo || data?.shippingTracking || data?.shippingDetails?.trackingNumber || orderData?.trackingNumber || orderData?.trackingNo || orderData?.shippingTracking || orderData?.shippingDetails?.trackingNumber;
     const courierName = data?.courier || data?.shippingMethod || orderData?.courier || orderData?.shippingMethod;
     const resolveSafeText = (val) => {
@@ -27,6 +33,19 @@ export default function ReceiptHeader({
     const customerTaxId = resolveSafeText(customer?.taxId || customer?.taxInvoice?.taxId || data?.taxId || data?.taxInvoice?.taxId || orderData?.customer?.taxId || orderData?.taxInvoice?.taxId || orderData?.taxId);
     const customerBranch = resolveSafeText(customer?.branch || customer?.taxInvoice?.branch || data?.branch || data?.taxInvoice?.branch || orderData?.customer?.branch || orderData?.taxInvoice?.branch);
     const contactPerson = customer?.contactName || customer?.firstName || orderData?.customer?.contactName || orderData?.contactName || data?.contactName || '';
+    const receiptDateDisplay = (() => {
+        const rawIso = data?.receiptDate || data?.date || orderData?.receiptDate || orderData?.date;
+        if (typeof rawIso === 'string') {
+            const m = rawIso.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (m) {
+                return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString('th-TH');
+            }
+        }
+        if (orderData?.createdAt?.toDate) return orderData.createdAt.toDate().toLocaleDateString('th-TH');
+        if (orderData?.createdAt?.seconds) return new Date(orderData.createdAt.seconds * 1000).toLocaleDateString('th-TH');
+        if (typeof orderData?.createdAt === 'number') return new Date(orderData.createdAt).toLocaleDateString('th-TH');
+        return new Date().toLocaleDateString('th-TH');
+    })();
 
     return (
         <>
@@ -93,7 +112,7 @@ export default function ReceiptHeader({
                         <span>เลขที่ใบเสร็จ:</span>
                         <span className="font-semibold text-[11.5px] text-slate-900">{orderId || 'DRAFT'}</span>
                     </p>
-                    <p className="font-medium text-[11.5px] text-slate-900 flex items-center justify-end gap-1"><Calendar size={10}/> {orderData?.createdAt?.toDate ? orderData.createdAt.toDate().toLocaleDateString('th-TH') : new Date().toLocaleDateString('th-TH')}</p>
+                    <p className="font-medium text-[11.5px] text-slate-900 flex items-center justify-end gap-1"><Calendar size={10}/> {receiptDateDisplay}</p>
                     <div className="mt-1.5 flex items-center justify-end gap-1.5 flex-wrap">
                         <div className="inline-flex items-center gap-1 px-2 py-0.5 bg-white border border-slate-300 rounded-[3px] font-medium text-[9.5px] text-slate-900 uppercase">
                             {fulfillmentType === 'Delivery' ? (

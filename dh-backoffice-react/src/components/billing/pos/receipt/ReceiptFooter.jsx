@@ -21,7 +21,8 @@ export default function ReceiptFooter({
     totalQtyCount = 0,
     _vatOnShipping = false,
     bankAccountDisplay = '',
-    bankAccountLabel = 'รับโอนเข้าบัญชี'
+    bankAccountLabel = 'รับโอนเข้าบัญชี',
+    copySlipUrl = ''
 }) {
     const round2 = (val) => Math.round(Number(val || 0) * 100) / 100;
     const effectivePayableTotal = _payableTotal !== null && _payableTotal !== undefined
@@ -88,9 +89,15 @@ export default function ReceiptFooter({
         }
     }
 
-    const billNoteLines = typeof billNote === 'string'
-        ? billNote.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 3)
+    const DEFAULT_UNBOXING_NOTE = '⚠️จะไม่มีการเคลม หรือรับผิดชอบใดๆ หากไม่มีวีดีโอตอนแกะกล่อง อย่างชัดเจน⚠️';
+    const customBillNoteLines = typeof billNote === 'string'
+        ? billNote
+            .split(/\r?\n/)
+            .map((line) => line.replace(/\[บันทึกโดยระบบอัตโนมัติ\]/g, '').trim())
+            .filter(Boolean)
+            .slice(0, 3)
         : [];
+    const billNoteLines = customBillNoteLines.length > 0 ? customBillNoteLines : [DEFAULT_UNBOXING_NOTE];
 
     return (
         <>
@@ -234,14 +241,26 @@ export default function ReceiptFooter({
                 </p>
             </div>
 
-            {/* Signatures */}
-            <div className="flex justify-between items-end px-4 mt-auto pt-5">
-                <div className="text-center w-36">
+            {/* Signatures (+ Copy-Only Transfer Slip between signatures when printing copy page) */}
+            <div className={`flex justify-between items-end px-4 mt-auto pt-5 receipt-signatures-row ${copySlipUrl ? 'has-copy-slip' : ''}`}>
+                <div className="text-center w-36 shrink-0 receipt-sig-col">
                     <div className="border-b border-slate-600 mb-1.5"></div>
                     <p className="text-[10px] font-medium text-slate-800">ผู้รับเงิน / พนักงาน</p>
                     <p className="text-[10px] font-medium text-blue-700 mt-0.5 leading-none">{staffName}</p>
                 </div>
-                <div className="text-center w-36">
+                {copySlipUrl && (
+                    <div className="receipt-copy-slip hidden mx-2 shrink-0">
+                        <img
+                            src={copySlipUrl}
+                            alt="สลิปการโอน"
+                            referrerPolicy="no-referrer"
+                            loading="eager"
+                            decoding="sync"
+                            className="max-w-[46mm] max-h-[54mm] w-auto h-auto object-contain border border-slate-300 rounded-[2px] bg-white"
+                        />
+                    </div>
+                )}
+                <div className="text-center w-36 shrink-0 receipt-sig-col">
                     <div className="border-b border-slate-600 mb-1.5"></div>
                     <p className="text-[10px] font-medium text-slate-800">ผู้รับสินค้า / ลูกค้า</p>
                     <p className="text-[9px] font-normal text-slate-600 mt-0.5">วันที่ ......../......../........</p>

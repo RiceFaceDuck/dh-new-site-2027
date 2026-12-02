@@ -12,6 +12,7 @@ import { resolveEffectiveBuffer, calculateNetTotal } from 'dh-shared';
 import { calculateDetailedVat } from 'dh-shared/src/taxEngine';
 import { syncRecentOrdersCatalog } from './orderSyncService';
 import { syncCustomerToDirectoryChunk } from '../pages/Customers/services/customerCacheService';
+import { resolveBillingStockSyncEnabled } from './billing/statusStockHandler';
 
 const COLLECTION_NAME = getCollectionPath('orders');
 const POINTS_RATE = 100;
@@ -280,7 +281,7 @@ function calculateSecureTotal(orderData, productSnaps, statusLower) {
   };
 }
 
-function calculateWalletAndPoints(orderData, userSnap, finalSecureNetTotal, statusLower, creditPreloadSnaps = null, alreadyWalletDeducted = false) {
+function calculateWalletAndPoints(orderData, userSnap, finalSecureNetTotal, statusLower, creditPreloadSnaps = null, alreadyWalletDeducted = false, prevWalletUsed = 0) {
   let walletToUse = Number(orderData.summary?.walletUsed ?? orderData.walletUsedAmount ?? orderData.walletUsed ?? orderData.calculationLog?.usedWallet ?? 0);
   if (Number.isNaN(walletToUse) || walletToUse < 0) walletToUse = 0;
   
@@ -296,7 +297,10 @@ function calculateWalletAndPoints(orderData, userSnap, finalSecureNetTotal, stat
   
   if (userSnap && userSnap.exists()) {
     const currentWallet = Number(userSnap.data().walletBalance || 0);
-    if (walletToUse > 0 && !alreadyWalletDeducted && currentWallet < walletToUse) {
+    const additionalWalletNeeded = alreadyWalletDeducted
+      ? Math.max(0, Math.round((walletToUse - prevWalletUsed) * 100) / 100)
+      : walletToUse;
+    if ((statusLower === 'paid' || statusLower === 'approved') && additionalWalletNeeded > 0 && currentWallet < additionalWalletNeeded) {
       throw new Error("ยอดเงินค้างในระบบ (Wallet) ไม่เพียงพอ");
     }
     
@@ -401,8 +405,10 @@ export const billingTransactionService = {
             }
           });
 
-          // 🚀 Phase 2 (Item 9): Skip stock deduction on POS order confirmation (stock updated via staff file upload)
-          const skipStockDeduction = Boolean(orderData.skipStockDeduction !== false);
+          // 🚀 Live Master Switch (settings/inventory.enableBillingStockSync, default false):
+          // Controlled via Manager Settings (/managers/buffer) with 0 extra Firestore reads (settingsSnap already preloaded in Wave 1).
+          const isStockSyncEnabled = resolveBillingStockSyncEnabled(settingsSnap);
+          const skipStockDeduction = !isStockSyncEnabled || statusLower === 'draft' || orderData.skipStockDeduction === true;
           const updates = skipStockDeduction
             ? []
             : validateStock(productSnaps, productRefs, defaultBuffer, actorName, statusLower, canBypassBuffer, alreadyStockDeducted, prevQtyMap);
@@ -414,10 +420,14 @@ export const billingTransactionService = {
             calculatedShipping,
             calculatedVat
           } = await calculateSecureTotal(orderData, productSnaps, statusLower);
-          const { walletToUse, earnedPoints } = calculateWalletAndPoints(orderData, userSnap, finalSecureNetTotal, statusLower, creditPreloadSnaps, alreadyWalletDeducted);
+          const prevWalletUsed = alreadyWalletDeducted
+            ? Math.max(0, Number(oldDraftData?.walletUsedAmount ?? oldDraftData?.walletUsed ?? oldDraftData?.summary?.walletUsed ?? oldDraftData?.calculationLog?.usedWallet ?? 0))
+            : 0;
+          const { walletToUse, earnedPoints } = calculateWalletAndPoints(orderData, userSnap, finalSecureNetTotal, statusLower, creditPreloadSnaps, alreadyWalletDeducted, prevWalletUsed);
 
           // 4. Perform Updates (WRITES)
-          if (statusLower === 'paid' || isOnAccount || statusLower === 'pending') {
+          const shouldDeductOnCreate = statusLower === 'paid' || statusLower === 'approved' || isOnAccount || statusLower === 'pending';
+          if (shouldDeductOnCreate) {
             if (!skipStockDeduction) {
               updates.forEach(u => {
                 transaction.update(u.ref, { stockQuantity: u.newQty, 'stats.sold': increment(u.soldInc || 0) });
@@ -524,8 +534,10 @@ export const billingTransactionService = {
 
           const isPaidOrApproved = (statusLower === 'paid' || statusLower === 'approved');
           const isOfficialOrder = isPaidOrApproved || isOnAccount;
-          const shouldDeductWalletNow = isPaidOrApproved && walletToUse > 0 && !alreadyWalletDeducted;
-          const isWalletDeducted = alreadyWalletDeducted || shouldDeductWalletNow;
+          const walletDelta = isPaidOrApproved
+            ? Math.round((walletToUse - prevWalletUsed) * 100) / 100
+            : (alreadyWalletDeducted && prevWalletUsed > 0 ? -prevWalletUsed : 0);
+          const isWalletDeducted = isPaidOrApproved ? walletToUse > 0 : false;
           const alreadyPointsAwarded = Boolean(
             oldDraftData?.pointsAwarded ||
             orderData.pointsAwarded ||
@@ -559,8 +571,8 @@ export const billingTransactionService = {
               : (dataToSave.fulfillmentStatus || 'pending_payment_verification'),
             earnedPoints: effectiveEarnedPoints, 
             walletUsedAmount: walletToUse, 
-            isStockDeducted: (isOfficialOrder && !skipStockDeduction) || alreadyStockDeducted, 
-            isPromoQuotaDeducted: isOfficialOrder || alreadyQuotaDeducted,
+            isStockDeducted: (shouldDeductOnCreate && !skipStockDeduction) || alreadyStockDeducted, 
+            isPromoQuotaDeducted: shouldDeductOnCreate || alreadyQuotaDeducted,
             isWalletDeducted: isWalletDeducted,
             updatedAt: serverTimestamp(), 
             createdBy: actorUid || dataToSave.createdBy, 
@@ -576,6 +588,7 @@ export const billingTransactionService = {
               discount: effectiveTotalDiscount,
               shipping: calculatedShipping,
               vat: calculatedVat,
+              otherFeeAmount: Number(orderData.summary?.otherFeeAmount ?? orderData.otherFeeAmount ?? 0),
               netTotal: finalSecureNetTotal,
               grandTotal: finalSecureNetTotal
             },
@@ -585,21 +598,29 @@ export const billingTransactionService = {
 
           const prevStatusLower = String(oldDraftData?.orderStatus || oldDraftData?.status || '').toLowerCase();
           const wasAlreadyPaid = (prevStatusLower === 'paid' || prevStatusLower === 'approved');
-          if (statusLower === 'paid') {
-            const now = new Date();
-            const yyyyMM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-            const yyyyMMdd = `${yyyyMM}-${String(now.getDate()).padStart(2, '0')}`;
+          const statsDate =
+            oldDraftData?.createdAt?.toDate?.() ||
+            (oldDraftData?.createdAt?.seconds ? new Date(oldDraftData.createdAt.seconds * 1000) : null) ||
+            new Date();
+          const yyyyMM = `${statsDate.getFullYear()}-${String(statsDate.getMonth() + 1).padStart(2, '0')}`;
+          const yyyyMMdd = `${yyyyMM}-${String(statsDate.getDate()).padStart(2, '0')}`;
+          const prevTotal = Number(oldDraftData?.netTotal ?? oldDraftData?.finalTotal ?? 0);
+
+          if (isPaidOrApproved) {
             if (!wasAlreadyPaid) {
               transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMM), { totalSales: increment(finalSecureNetTotal), orderCount: increment(1), updatedAt: serverTimestamp() }, { merge: true });
               transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMMdd), { date: yyyyMMdd, totalSales: increment(finalSecureNetTotal), orderCount: increment(1), updatedAt: serverTimestamp() }, { merge: true });
             } else {
-              const prevTotal = Number(oldDraftData?.netTotal ?? oldDraftData?.finalTotal ?? 0);
               const salesDelta = Math.round((finalSecureNetTotal - prevTotal) * 100) / 100;
               if (salesDelta !== 0) {
                 transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMM), { totalSales: increment(salesDelta), updatedAt: serverTimestamp() }, { merge: true });
                 transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMMdd), { date: yyyyMMdd, totalSales: increment(salesDelta), updatedAt: serverTimestamp() }, { merge: true });
               }
             }
+          } else if (wasAlreadyPaid && prevTotal > 0) {
+            // Reverted a Paid order back to Draft/Pending/OnAccount: deduct previous total from original date's sales_stats
+            transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMM), { totalSales: increment(-prevTotal), orderCount: increment(-1), updatedAt: serverTimestamp() }, { merge: true });
+            transaction.set(doc(db, getCollectionPath('sales_stats'), yyyyMMdd), { date: yyyyMMdd, totalSales: increment(-prevTotal), orderCount: increment(-1), updatedAt: serverTimestamp() }, { merge: true });
           }
 
           if (customerUid && customerUid !== 'WALK-IN' && userSnap?.exists()) {
@@ -610,11 +631,11 @@ export const billingTransactionService = {
               updatedAt: serverTimestamp()
             };
 
-            // 🛡️ Deduct Wallet ONLY when order is Paid or Approved and not already deducted on Storefront
-            if (shouldDeductWalletNow) {
+            // 🛡️ Atomic Wallet Spend / Refund Delta (handles initial payment, edits to wallet amount, and revert from Paid)
+            if (walletDelta > 0) {
               const currentWallet = Number(userSnap.data()?.walletBalance || 0);
-              const balanceAfter = Math.max(0, Math.round((currentWallet - walletToUse) * 100) / 100);
-              const txId = `TXW_POS_${finalOrderId}`;
+              const balanceAfter = Math.max(0, Math.round((currentWallet - walletDelta) * 100) / 100);
+              const txId = alreadyWalletDeducted ? `TXW_POS_${finalOrderId}_ADJ_${Date.now()}` : `TXW_POS_${finalOrderId}`;
               const walletTxRef = doc(db, getCollectionPath('users'), customerUid, 'wallet_transactions', txId);
 
               customerUpdates.walletBalance = balanceAfter;
@@ -623,11 +644,35 @@ export const billingTransactionService = {
               transaction.set(walletTxRef, {
                 transactionId: txId, 
                 type: 'SPEND', 
-                amount: walletToUse, 
+                amount: walletDelta, 
                 balanceAfter: balanceAfter,
                 status: 'SUCCESS',
-                note: `หักจาก DH ค้างยอดสำหรับชำระค่าสินค้า (บิล ${finalOrderId})`, 
+                note: alreadyWalletDeducted
+                  ? `หักส่วนต่าง Wallet เพิ่มเติม (แก้ไขบิล ${finalOrderId})`
+                  : `หักจาก DH ค้างยอดสำหรับชำระค่าสินค้า (บิล ${finalOrderId})`, 
                 operatorUid: actorUid || 'System', 
+                timestamp: serverTimestamp()
+              });
+            } else if (walletDelta < 0) {
+              const refundDelta = Math.abs(walletDelta);
+              const currentWallet = Number(userSnap.data()?.walletBalance || 0);
+              const balanceAfter = Math.round((currentWallet + refundDelta) * 100) / 100;
+              const txId = `TXW_POS_REF_${finalOrderId}_${Date.now()}`;
+              const walletTxRef = doc(db, getCollectionPath('users'), customerUid, 'wallet_transactions', txId);
+
+              customerUpdates.walletBalance = balanceAfter;
+              customerUpdates.lastWalletTxId = txId;
+
+              transaction.set(walletTxRef, {
+                transactionId: txId,
+                type: 'REFUND',
+                amount: refundDelta,
+                balanceAfter: balanceAfter,
+                status: 'SUCCESS',
+                note: isPaidOrApproved
+                  ? `คืนส่วนต่าง Wallet (แก้ไขบิล ${finalOrderId})`
+                  : `คืนเงินเข้า Wallet (เปลี่ยนสถานะบิล ${finalOrderId} จากชำระแล้ว)`,
+                operatorUid: actorUid || 'System',
                 timestamp: serverTimestamp()
               });
             }
@@ -666,7 +711,7 @@ export const billingTransactionService = {
         });
       }
 
-      await historyService.addLog('Billing', 'Create', finalOrderId, `สร้างบิลใหม่ ยอดสุทธิ ฿${(orderData.finalTotal || 0).toLocaleString()}`, actorUid);
+      await historyService.addLog('Billing', 'Create', finalOrderId, `สร้างบิลใหม่ ยอดสุทธิ ฿${(orderData.finalTotal ?? orderData.netTotal ?? 0).toLocaleString()}`, actorUid);
 
       // ⚡ Background Cache Sync: Refresh catalogs/recent_orders so new order appears on dashboard immediately
       syncRecentOrdersCatalog(finalOrderId).catch(e => console.warn("[OrderSync] Background catalog sync error:", e));

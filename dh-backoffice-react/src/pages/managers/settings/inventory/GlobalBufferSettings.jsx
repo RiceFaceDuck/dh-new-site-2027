@@ -30,6 +30,7 @@ export default function GlobalBufferSettings() {
     }
 
     const currentBufferVal = Number(inventoryConfig?.defaultBufferStock) || 0;
+    const isStockSyncEnabled = Boolean(inventoryConfig?.enableBillingStockSync);
 
     return (
         <div className="w-full p-4 sm:p-6 lg:p-8 space-y-6 animate-in fade-in duration-500">
@@ -45,7 +46,7 @@ export default function GlobalBufferSettings() {
                 <div className="flex justify-between items-center pr-6">
                     <div className="flex-1">
                         <GlobalSettingsHeader 
-                            title="บัฟเฟอร์คลังสินค้า" 
+                            title="บัฟเฟอร์และระบบนับสต็อก" 
                             icon={Box}
                             onSave={handlePreSave}
                             isSaving={isSaving}
@@ -61,6 +62,55 @@ export default function GlobalBufferSettings() {
 
                 <div className="flex-1 p-6 sm:p-10 relative">
                     <div className="space-y-8 max-w-4xl mx-auto">
+                        {/* 🔄 Master Switch: Auto Stock Deduction / Return on Billing */}
+                        <div className="bg-white border-2 border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="space-y-1.5 min-w-0">
+                                <div className="flex items-center gap-2.5 flex-wrap">
+                                    <h2 className="text-base font-black text-slate-800">
+                                        ระบบตัด / คืนสต็อกอัตโนมัติ (หน้าเปิดบิล &amp; POS)
+                                    </h2>
+                                    <span
+                                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                                            isStockSyncEnabled
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : 'bg-slate-100 text-slate-600 border-slate-300'
+                                        }`}
+                                    >
+                                        {isStockSyncEnabled ? 'เปิดใช้งาน' : 'พักระบบ (ปิด)'}
+                                    </span>
+                                </div>
+                                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                                    {isStockSyncEnabled
+                                        ? 'เมื่อยืนยันบิล ระบบจะหักสต็อกสินค้าอัตโนมัติ และจะบวกสต็อกคืนเมื่อยกเลิกบิล (เฉพาะบิลที่เคยหักสต็อกจริง)'
+                                        : 'พักระบบนับสต็อกอัตโนมัติไว้ (พนักงานอัปเดตสต็อกเอง) — หน้าเปิดบิลยังคงแสดงเลขสต็อกคงเหลือให้ดูได้ตามปกติ'}
+                                </p>
+                            </div>
+
+                            <button
+                                type="button"
+                                role="switch"
+                                aria-checked={isStockSyncEnabled}
+                                aria-label="สลับเปิดปิดระบบตัดสต็อกอัตโนมัติ"
+                                onClick={() =>
+                                    setInventoryConfig({
+                                        ...inventoryConfig,
+                                        enableBillingStockSync: !isStockSyncEnabled
+                                    })
+                                }
+                                className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-hidden focus:ring-4 ${
+                                    isStockSyncEnabled
+                                        ? 'bg-emerald-500 focus:ring-emerald-500/20'
+                                        : 'bg-slate-300 focus:ring-slate-300/40'
+                                }`}
+                            >
+                                <span
+                                    className={`inline-block h-6 w-6 transform rounded-full bg-white shadow-sm transition-transform ${
+                                        isStockSyncEnabled ? 'translate-x-7' : 'translate-x-1'
+                                    }`}
+                                />
+                            </button>
+                        </div>
+
                         <div className="bg-rose-50 border border-rose-100 p-5 rounded-2xl flex gap-4 text-rose-800 shadow-xs transition-all hover:shadow-md">
                             <AlertTriangle size={24} className="shrink-0 text-rose-500"/>
                             <p className="text-sm font-bold leading-relaxed">
@@ -130,7 +180,8 @@ export default function GlobalBufferSettings() {
                 config={{
                     description: "ระบบบัฟเฟอร์ช่วยป้องกันปัญหาสินค้าหมดสต็อกกะทันหัน โดยระบบจะสำรองสินค้าไว้ไม่ให้ลูกค้าหน้าร้านกดซื้อได้ เพื่อให้คุณมีสินค้าสำรองสำหรับงานเคลม หรือสำหรับพันธมิตรระดับ VIP",
                     howTo: [
-                        "<strong>แก้ไขค่า:</strong> พิมพ์ตัวเลขใหม่ลงในช่อง (ค่าปกติคือ 2 ชิ้น)",
+                        "<strong>เปิด/ปิดตัดสต็อกอัตโนมัติ:</strong> กดสวิตช์ด้านบนเพื่อเปิดหรือพักระบบตัด/คืนสต็อกตอนเปิดบิล (ค่าเริ่มต้นปิดไว้ให้พนักงานอัปเดตสต็อกเอง)",
+                        "<strong>แก้ไขค่า Buffer:</strong> พิมพ์ตัวเลขใหม่ลงในช่อง (ค่าปกติคือ 2 ชิ้น)",
                         "<strong>บันทึก:</strong> กดปุ่ม 'บันทึก' มุมบนขวา ระบบจะอัปเดตให้ทันที"
                     ],
                     tips: [
