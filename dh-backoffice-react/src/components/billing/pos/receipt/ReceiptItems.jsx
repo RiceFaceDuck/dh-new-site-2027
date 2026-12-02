@@ -19,7 +19,7 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
             <thead>
                 <tr className="border-t border-slate-200 border-b-[1.5px] border-b-slate-900">
                     <th className="py-1.5 text-center w-6 text-[10.5px] font-semibold text-slate-800">#</th>
-                    <th className="py-1.5 text-left pl-1 w-[72px] text-[10.5px] font-semibold text-slate-800 whitespace-nowrap">SKU</th>
+                    <th className="py-1.5 text-left pl-1 w-[84px] text-[10.5px] font-semibold text-slate-800 whitespace-nowrap">SKU</th>
                     <th className="py-1.5 text-left pl-1 pr-3 text-[10.5px] font-semibold text-slate-800">รายการสินค้า</th>
                     <th className="py-1.5 text-center w-[44px] text-[10.5px] font-semibold text-slate-800">Qty</th>
                     <th className="py-1.5 text-right w-[64px] text-[10.5px] font-semibold text-slate-800 pr-1 whitespace-nowrap">ราคา/หน่วย</th>
@@ -74,7 +74,7 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                             </td>
                             <td className="pt-1.5 pb-1 pl-1 pr-1 align-top overflow-hidden">
                                 <span
-                                    className="block text-[10px] font-medium text-slate-800 uppercase leading-snug break-all"
+                                    className="block text-[12px] font-medium text-slate-900 uppercase tracking-[0.04em] leading-snug break-all"
                                     style={{ fontFamily: "'IBM Plex Sans Thai', 'Sarabun', sans-serif", fontVariantNumeric: 'tabular-nums' }}
                                     title={item.sku || ''}
                                 >

@@ -359,7 +359,7 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                     max-width: 148mm !important;
                     height: auto !important;
                     min-height: 0 !important;
-                    padding: 4mm 6mm !important;
+                    padding: 10mm 6mm 5mm 6mm !important;
                     margin: 0 auto !important; 
                     box-shadow: none !important;
                     display: flex !important; 
