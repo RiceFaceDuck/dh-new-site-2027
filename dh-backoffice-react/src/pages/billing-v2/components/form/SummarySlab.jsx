@@ -1,4 +1,4 @@
-import { Sparkles, Tag, Wallet } from 'lucide-react';
+import { Plus, Sparkles, Tag, Wallet, X } from 'lucide-react';
 import { formatMoney } from '../../utils/billingV2Formatters';
 
 export default function SummarySlab({
@@ -172,8 +172,14 @@ export default function SummarySlab({
 
         {/* R21: Always-visible VAT on Shipping Checkbox */}
         <label
-          className={`flex items-center gap-2 text-[12.5px] text-slate-600 select-none ${
-            draft.vatType === 'exempt' ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+          className={`flex items-center gap-2 text-[12.5px] select-none transition-colors ${
+            draft.vatType === 'exempt'
+              ? 'text-slate-600 opacity-60 cursor-not-allowed'
+              : draft.vatOnShipping
+                ? draft.vatType === 'excluded'
+                  ? 'text-blue-700 font-semibold cursor-pointer'
+                  : 'text-violet-700 font-semibold cursor-pointer'
+                : 'text-slate-600 cursor-pointer'
           }`}
         >
           <input
@@ -190,43 +196,108 @@ export default function SummarySlab({
 
         {/* VAT Amount */}
         {draft.vatType !== 'exempt' && (
-          <div className="flex items-center justify-between text-[13.5px]">
-            <span className="text-slate-600">
+          <div
+            className={`flex items-center justify-between text-[13.5px] px-2.5 py-1.5 rounded-md border ${
+              draft.vatType === 'excluded'
+                ? 'bg-blue-50/90 border-blue-200 text-blue-700'
+                : 'bg-violet-50/90 border-violet-200 text-violet-700'
+            }`}
+          >
+            <span className="font-semibold">
               ภาษีมูลค่าเพิ่ม (VAT 7% {draft.vatType === 'included' ? 'รวมใน' : 'แยกนอก'})
             </span>
-            <span className="bv2-num font-medium text-slate-900">
+            <span className="bv2-num font-bold">
+              {draft.vatType === 'excluded' && calc.vatAmount > 0 ? '+ ' : ''}
               {formatMoney(calc.vatAmount)}
             </span>
           </div>
         )}
 
-        {/* Other Fee (Applied AFTER VAT & Shipping per DH Domain Rule — Editable Label like Zoho) */}
-        <div className="grid grid-cols-[1fr_auto_100px] items-center gap-2 text-[13.5px]">
-          <input
-            type="text"
-            className="bv2-input text-[12.5px] border-dashed"
-            style={{ height: '30px', padding: '0 8px' }}
-            placeholder="หักยอดค้าง / เพิ่มค่าประกัน"
-            title="ตั้งชื่อรายการปรับยอดได้อิสระ (คำนวณหลัง VAT และค่าจัดส่ง)"
-            value={draft.otherFeeName || ''}
-            onChange={(e) => onUpdateDraft({ otherFeeName: e.target.value })}
-          />
-          <input
-            type="number"
-            step="any"
-            className="bv2-input bv2-input-num"
-            style={{ width: '96px', height: '30px' }}
-            value={draft.otherFeeAmount}
-            onChange={(e) => onUpdateDraft({ otherFeeAmount: Number(e.target.value) || 0 })}
-          />
-          <span
-            className={`text-right bv2-num font-medium ${
-              calc.otherFeeAmount < 0 ? 'text-red-600' : 'text-slate-800'
-            }`}
+        {/* Other Fee Items (Multi-row, applied AFTER VAT & Shipping per DH Domain Rule) */}
+        <div className="space-y-1.5">
+          {(Array.isArray(draft.otherFeeItems) && draft.otherFeeItems.length > 0
+            ? draft.otherFeeItems
+            : [{ id: 'fee_default', name: draft.otherFeeName || '', amount: draft.otherFeeAmount || 0 }]
+          ).map((feeRow, feeIdx, feeArr) => {
+            const feeAmt = Number(feeRow.amount) || 0;
+            const updateFeeRow = (patch) => {
+              const next = feeArr.map((r, i) => (i === feeIdx ? { ...r, ...patch } : r));
+              const sumAmt = Math.round(next.reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) / 100;
+              const joinedName = next.map((r) => String(r.name || '').trim()).filter(Boolean).join(', ');
+              onUpdateDraft({ otherFeeItems: next, otherFeeAmount: sumAmt, otherFeeName: joinedName });
+            };
+            const removeFeeRow = () => {
+              const next =
+                feeArr.length <= 1
+                  ? [{ id: `fee_${Date.now()}`, name: '', amount: 0 }]
+                  : feeArr.filter((_, i) => i !== feeIdx);
+              const sumAmt = Math.round(next.reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) / 100;
+              const joinedName = next.map((r) => String(r.name || '').trim()).filter(Boolean).join(', ');
+              onUpdateDraft({ otherFeeItems: next, otherFeeAmount: sumAmt, otherFeeName: joinedName });
+            };
+
+            return (
+              <div
+                key={feeRow.id || feeIdx}
+                className="grid grid-cols-[1fr_auto_86px_20px] items-center gap-1.5 text-[13.5px]"
+              >
+                <input
+                  type="text"
+                  className="bv2-input text-[12.5px] border-dashed"
+                  style={{ height: '30px', padding: '0 8px' }}
+                  placeholder="หักยอดค้าง / เพิ่มค่าประกัน"
+                  title="ตั้งชื่อรายการปรับยอดได้อิสระ (คำนวณหลัง VAT และค่าจัดส่ง)"
+                  value={feeRow.name || ''}
+                  onChange={(e) => updateFeeRow({ name: e.target.value })}
+                />
+                <input
+                  type="number"
+                  step="any"
+                  className="bv2-input bv2-input-num"
+                  style={{ width: '88px', height: '30px' }}
+                  value={feeRow.amount}
+                  onChange={(e) => updateFeeRow({ amount: Number(e.target.value) || 0 })}
+                />
+                <span
+                  className={`text-right bv2-num font-medium ${
+                    feeAmt < 0 ? 'text-red-600' : 'text-slate-800'
+                  }`}
+                >
+                  {feeAmt < 0 ? '- ' : ''}
+                  {formatMoney(Math.abs(feeAmt))}
+                </span>
+                <button
+                  type="button"
+                  onClick={removeFeeRow}
+                  className={`p-0.5 rounded text-slate-400 hover:text-red-600 cursor-pointer ${
+                    feeArr.length <= 1 && !feeRow.name && feeAmt === 0 ? 'invisible' : ''
+                  }`}
+                  title={feeArr.length <= 1 ? 'ล้างรายการนี้' : 'ลบรายการปรับยอดนี้'}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => {
+              const cur =
+                Array.isArray(draft.otherFeeItems) && draft.otherFeeItems.length > 0
+                  ? draft.otherFeeItems
+                  : [{ id: 'fee_default', name: draft.otherFeeName || '', amount: draft.otherFeeAmount || 0 }];
+              onUpdateDraft({
+                otherFeeItems: [
+                  ...cur,
+                  { id: `fee_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`, name: '', amount: 0 }
+                ]
+              });
+            }}
+            className="inline-flex items-center gap-1 text-[11.5px] font-medium text-blue-600 hover:text-blue-700 cursor-pointer"
           >
-            {calc.otherFeeAmount < 0 ? '- ' : ''}
-            {formatMoney(Math.abs(calc.otherFeeAmount))}
-          </span>
+            <Plus size={12} /> เพิ่มรายการปรับยอด (+/-)
+          </button>
         </div>
 
         {/* Customer Wallet Deduction */}

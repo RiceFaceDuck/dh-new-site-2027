@@ -250,8 +250,11 @@ export function calculateBillingV2Totals({
       ? round2(manualDiscount - ((manualDiscount * taxableRatio) * 7) / 107)
       : manualDiscount;
 
-  // DH Domain Rule: otherFeeAmount applied strictly AFTER VAT and shipping
-  const otherFeeAmount = round2(sanitizeNum(draft?.otherFeeAmount));
+  // DH Domain Rule: otherFeeAmount applied strictly AFTER VAT and shipping (supports multi-row otherFeeItems)
+  const otherFeeItemsList = Array.isArray(draft?.otherFeeItems) ? draft.otherFeeItems : null;
+  const otherFeeAmount = otherFeeItemsList
+    ? round2(otherFeeItemsList.reduce((sum, f) => sum + sanitizeNum(f?.amount), 0))
+    : round2(sanitizeNum(draft?.otherFeeAmount));
   const netTotal = Math.max(0, round2(totalBeforeOther + otherFeeAmount));
 
   const maxWallet = Math.max(0, sanitizeNum(draft?.customer?.walletBalance ?? draft?.customer?.dhWallet));

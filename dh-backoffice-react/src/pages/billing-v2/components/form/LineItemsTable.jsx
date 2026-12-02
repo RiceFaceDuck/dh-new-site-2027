@@ -157,15 +157,21 @@ export default function LineItemsTable({
       {/* Tax Mode + Quick Barcode Bar */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <select
-          className="bv2-select"
-          style={{ width: '260px' }}
+          className={`bv2-select font-semibold transition-colors ${
+            draft.vatType === 'excluded'
+              ? '!bg-blue-50 !border-blue-400 !text-blue-700'
+              : draft.vatType === 'included'
+                ? '!bg-violet-50 !border-violet-400 !text-violet-700'
+                : 'text-slate-700'
+          }`}
+          style={{ width: '275px' }}
           value={draft.vatType}
           onChange={(e) => onUpdateDraft({ vatType: e.target.value })}
           aria-label="รูปแบบภาษี"
         >
-          <option value="exempt">ไม่รวมภาษี (ไม่มี VAT)</option>
-          <option value="excluded">แยกภาษีมูลค่าเพิ่ม (VAT +7%)</option>
-          <option value="included">รวมภาษีมูลค่าเพิ่มแล้ว (VAT ใน)</option>
+          <option value="exempt">ไม่คิดภาษี (ไม่มี VAT)</option>
+          <option value="excluded">แบบคิด บวกเพิ่ม Vat +7%</option>
+          <option value="included">แบบรวม (Vat%) ในสินค้าแล้ว</option>
         </select>
 
         <div className="flex items-center gap-2">
@@ -459,7 +465,13 @@ export default function LineItemsTable({
                       <td className="p-2.5">
                         <select
                           disabled={row.isFreebie}
-                          className="bv2-select text-[12px] disabled:bg-slate-50"
+                          className={`bv2-select text-[12px] transition-colors disabled:bg-slate-50 ${
+                            row.isFreebie || Number(row.taxRate ?? 7) === 0
+                              ? '!text-slate-400 !border-slate-200'
+                              : draft.vatType === 'excluded'
+                                ? '!bg-blue-50 !border-blue-300 !text-blue-700 font-semibold'
+                                : '!bg-violet-50 !border-violet-300 !text-violet-700 font-semibold'
+                          }`}
                           style={{ height: '34px', padding: '0 6px' }}
                           value={row.isFreebie ? 0 : Number(row.taxRate ?? 7)}
                           onChange={(e) => onUpdateRow(idx, { taxRate: Number(e.target.value) || 0 })}

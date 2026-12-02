@@ -49,6 +49,12 @@ const createEmptyRow = (isFreebie = false, defaultTaxRate = 0) => ({
   noteOpen: false
 });
 
+const createEmptyOtherFee = (name = '', amount = 0) => ({
+  id: `fee_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+  name,
+  amount
+});
+
 const todayIso = () => {
   const d = new Date();
   const yyyy = d.getFullYear();
@@ -85,6 +91,7 @@ const createBlankDraft = (staffNickname) => ({
   overallDiscountType: 'BAHT',
   otherFeeName: '',
   otherFeeAmount: 0,
+  otherFeeItems: [createEmptyOtherFee()],
   useWallet: false,
   // R20: Default OFF for both Auto-Promotion and Auto-Freebie
   autoPromoEnabled: false,
@@ -223,6 +230,16 @@ function hydrateDraftFromOrder(order, customersList, fallbackStaffNickname) {
         : order.overallDiscountType || 'BAHT',
     otherFeeName: order.otherFeeName || '',
     otherFeeAmount: sanitizeNum(order.otherFeeAmount ?? 0),
+    otherFeeItems:
+      Array.isArray(order.otherFeeItems) && order.otherFeeItems.length > 0
+        ? order.otherFeeItems.map((f, idx) => ({
+            id: f.id || `fee_edit_${idx}`,
+            name: f.name || '',
+            amount: sanitizeNum(f.amount ?? 0)
+          }))
+        : sanitizeNum(order.otherFeeAmount ?? 0) !== 0 || order.otherFeeName
+          ? [createEmptyOtherFee(order.otherFeeName || '', sanitizeNum(order.otherFeeAmount ?? 0))]
+          : [createEmptyOtherFee()],
     useWallet: sanitizeNum(order.walletUsed ?? order.walletUsedAmount ?? 0) > 0,
     autoPromoEnabled: false,
     manualPromoId: appliedPromo?.id || null,
@@ -898,7 +915,19 @@ export function useBillingV2Form({
               calc.totalDiscount
           ),
           shippingFee: calc.shippingFee,
-          otherFeeName: draft.otherFeeName || '',
+          otherFeeItems: (draft.otherFeeItems || [])
+            .filter((f) => String(f.name || '').trim() || sanitizeNum(f.amount) !== 0)
+            .map((f) => ({
+              name: String(f.name || '').trim(),
+              amount: Math.round(sanitizeNum(f.amount) * 100) / 100
+            })),
+          otherFeeName:
+            (draft.otherFeeItems || [])
+              .map((f) => String(f.name || '').trim())
+              .filter(Boolean)
+              .join(', ') ||
+            draft.otherFeeName ||
+            '',
           otherFeeAmount: calc.otherFeeAmount,
           vatAmount: calc.vatAmount,
           netTotal: calc.netTotal,

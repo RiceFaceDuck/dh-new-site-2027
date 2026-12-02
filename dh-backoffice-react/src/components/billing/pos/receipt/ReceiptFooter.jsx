@@ -9,6 +9,7 @@ export default function ReceiptFooter({
     _manualDiscount = 0,
     _otherFeeAmount = 0,
     _otherFeeName = '',
+    _otherFeeItems = null,
     _shippingFee = 0,
     _walletUsed = 0,
     _netTotal = 0,
@@ -153,16 +154,34 @@ export default function ReceiptFooter({
                                         {vatAmount > 0 ? `+ ${vatAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}` : '0.00'}
                                     </td>
                                 </tr>
-                                <tr className="h-5">
-                                    <td className={`font-bold ${_otherFeeAmount < 0 ? 'text-rose-600' : 'text-slate-700'}`}>
-                                        {_otherFeeName || (_otherFeeAmount < 0 ? 'หักยอดอื่นๆ' : 'ยอดอื่นๆ')}
-                                    </td>
-                                    <td className={`text-right font-black ${_otherFeeAmount < 0 ? 'text-rose-600' : 'text-slate-950'}`}>
-                                        {_otherFeeAmount !== 0 
-                                            ? `${_otherFeeAmount > 0 ? '+ ' : '- '}${Math.abs(_otherFeeAmount).toLocaleString('th-TH', { minimumFractionDigits: 2 })}` 
-                                            : '0.00'}
-                                    </td>
-                                </tr>
+                                {Array.isArray(_otherFeeItems) && _otherFeeItems.some((f) => Number(f?.amount || 0) !== 0) ? (
+                                    _otherFeeItems
+                                        .filter((f) => Number(f?.amount || 0) !== 0)
+                                        .map((f, fIdx) => {
+                                            const amt = Number(f.amount || 0);
+                                            return (
+                                                <tr key={f.id || fIdx} className="h-5">
+                                                    <td className={`font-bold ${amt < 0 ? 'text-rose-600' : 'text-slate-700'}`}>
+                                                        {f.name || (amt < 0 ? 'หักยอดอื่นๆ' : 'ยอดอื่นๆ')}
+                                                    </td>
+                                                    <td className={`text-right font-black ${amt < 0 ? 'text-rose-600' : 'text-slate-950'}`}>
+                                                        {`${amt > 0 ? '+ ' : '- '}${Math.abs(amt).toLocaleString('th-TH', { minimumFractionDigits: 2 })}`}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })
+                                ) : (
+                                    <tr className="h-5">
+                                        <td className={`font-bold ${_otherFeeAmount < 0 ? 'text-rose-600' : 'text-slate-700'}`}>
+                                            {_otherFeeName || (_otherFeeAmount < 0 ? 'หักยอดอื่นๆ' : 'ยอดอื่นๆ')}
+                                        </td>
+                                        <td className={`text-right font-black ${_otherFeeAmount < 0 ? 'text-rose-600' : 'text-slate-950'}`}>
+                                            {_otherFeeAmount !== 0 
+                                                ? `${_otherFeeAmount > 0 ? '+ ' : '- '}${Math.abs(_otherFeeAmount).toLocaleString('th-TH', { minimumFractionDigits: 2 })}` 
+                                                : '0.00'}
+                                        </td>
+                                    </tr>
+                                )}
                                 <tr className="h-5">
                                     <td className="text-slate-700 font-bold">หักยอดค้าง</td>
                                     <td className="text-right font-black text-slate-950">

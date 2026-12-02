@@ -78,6 +78,13 @@ function processReceiptData(props) {
     const _promoDiscount = canonical ? canonical.promoDiscount : promoDiscount;
     const _otherFeeAmount = canonical ? canonical.otherFees : otherFeeAmount;
     const _otherFeeName = data.otherFeeName || orderData?.otherFeeName || activeTab?.otherFeeName || '';
+    const _otherFeeItems = Array.isArray(data.otherFeeItems)
+        ? data.otherFeeItems
+        : Array.isArray(orderData?.otherFeeItems)
+            ? orderData.otherFeeItems
+            : Array.isArray(activeTab?.otherFeeItems)
+                ? activeTab.otherFeeItems
+                : null;
     const _shippingFee = canonical ? canonical.shippingFee : shippingFee;
 
     const _vatType = data.vatType || vatType || 'exempt';
@@ -213,6 +220,7 @@ function processReceiptData(props) {
         _promoDiscount,
         _otherFeeAmount,
         _otherFeeName,
+        _otherFeeItems,
         _shippingFee,
         _walletUsed,
         _payableTotal,
@@ -335,6 +343,7 @@ export function ReceiptA5Sheets({
         _promoDiscount,
         _otherFeeAmount,
         _otherFeeName,
+        _otherFeeItems,
         _shippingFee,
         _walletUsed,
         _payableTotal,
@@ -414,6 +423,7 @@ export function ReceiptA5Sheets({
                             _manualDiscount={_manualDiscount}
                             _otherFeeAmount={_otherFeeAmount}
                             _otherFeeName={_otherFeeName}
+                            _otherFeeItems={_otherFeeItems}
                             _shippingFee={_shippingFee}
                             _walletUsed={_walletUsed}
                             _netTotal={_netTotal}
@@ -454,6 +464,7 @@ export default function ReceiptTemplate(props) {
         _promoDiscount,
         _otherFeeAmount,
         _otherFeeName,
+        _otherFeeItems,
         _shippingFee,
         _walletUsed,
         _payableTotal,
@@ -671,6 +682,7 @@ export default function ReceiptTemplate(props) {
                                     _manualDiscount={_manualDiscount}
                                     _otherFeeAmount={_otherFeeAmount}
                                     _otherFeeName={_otherFeeName}
+                                    _otherFeeItems={_otherFeeItems}
                                     _shippingFee={_shippingFee}
                                     _walletUsed={_walletUsed}
                                     _netTotal={_netTotal}
