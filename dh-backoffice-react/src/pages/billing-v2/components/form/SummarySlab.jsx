@@ -97,15 +97,15 @@ export default function SummarySlab({
           </span>
         </div>
 
-        {/* R6 + R20: Promotion Box (Default OFF) */}
-        <div className="p-2.5 rounded-md bg-white border border-slate-200 space-y-1.5">
-          <div className="flex items-center justify-between gap-2 text-[13px]">
-            <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
-              <Tag size={13} className="text-blue-600" /> โปรโมชันท้ายบิล
+        {/* R6 + R20: Promotion Row (Aligned flush with left/right columns, Default OFF) */}
+        <div className="py-2 border-y border-slate-200/80 space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-[13.5px]">
+            <span className="text-slate-700 font-medium inline-flex items-center gap-1.5">
+              <Tag size={13} className="text-blue-600 shrink-0" /> กิจกรรม และ โปรโมชั่น
             </span>
             <span
-              className={`bv2-num font-semibold ${
-                calc.promoDiscount > 0 ? 'text-emerald-600' : 'text-slate-600'
+              className={`bv2-num font-medium ${
+                calc.promoDiscount > 0 ? 'text-emerald-600 font-semibold' : 'text-slate-700'
               }`}
             >
               {calc.promoDiscount > 0 ? `- ${formatMoney(calc.promoDiscount)}` : '0.00'}
@@ -125,7 +125,7 @@ export default function SummarySlab({
               className={`px-2 py-0.5 rounded text-[11.5px] font-medium border cursor-pointer ${
                 draft.autoPromoEnabled
                   ? 'bg-blue-50 text-blue-700 border-blue-200'
-                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
               }`}
             >
               {draft.autoPromoEnabled ? 'Auto: เปิด' : 'Auto: ปิด'}
@@ -230,7 +230,7 @@ export default function SummarySlab({
         {/* VAT Amount */}
         {draft.vatType !== 'exempt' && (
           <div
-            className={`flex items-center justify-between text-[13.5px] px-2.5 py-1.5 rounded-md border ${
+            className={`-mx-2.5 px-2.5 py-1.5 flex items-center justify-between text-[13.5px] rounded-md border ${
               draft.vatType === 'excluded'
                 ? 'bg-blue-50/90 border-blue-200 text-blue-700'
                 : 'bg-violet-50/90 border-violet-200 text-violet-700'
@@ -272,22 +272,34 @@ export default function SummarySlab({
             return (
               <div
                 key={feeRow.id || feeIdx}
-                className="grid grid-cols-[1fr_auto_86px_20px] items-center gap-1.5 text-[13.5px]"
+                className="grid grid-cols-[1fr_auto_100px] items-center gap-2 text-[13.5px]"
               >
-                <input
-                  type="text"
-                  className="bv2-input text-[12.5px] border-dashed"
-                  style={{ height: '30px', padding: '0 8px' }}
-                  placeholder="หักยอดค้าง / เพิ่มค่าประกัน"
-                  title="ตั้งชื่อรายการปรับยอดได้อิสระ (คำนวณหลัง VAT และค่าจัดส่ง)"
-                  value={feeRow.name || ''}
-                  onChange={(e) => updateFeeRow({ name: e.target.value })}
-                />
+                <div className="relative flex items-center min-w-0">
+                  <input
+                    type="text"
+                    className="bv2-input text-[12.5px] border-dashed pr-6"
+                    style={{ height: '30px', padding: '0 24px 0 8px' }}
+                    placeholder="หักยอดค้าง / เพิ่มค่าประกัน"
+                    title="ตั้งชื่อรายการปรับยอดได้อิสระ (คำนวณหลัง VAT และค่าจัดส่ง)"
+                    value={feeRow.name || ''}
+                    onChange={(e) => updateFeeRow({ name: e.target.value })}
+                  />
+                  {(feeArr.length > 1 || feeRow.name || feeAmt !== 0) && (
+                    <button
+                      type="button"
+                      onClick={removeFeeRow}
+                      className="absolute right-1.5 p-0.5 rounded text-slate-400 hover:text-red-600 cursor-pointer"
+                      title={feeArr.length <= 1 ? 'ล้างรายการนี้' : 'ลบรายการปรับยอดนี้'}
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
                 <input
                   type="number"
                   step="any"
                   className="bv2-input bv2-input-num"
-                  style={{ width: '88px', height: '30px' }}
+                  style={{ width: '96px', height: '30px' }}
                   value={feeRow.amount}
                   onChange={(e) => updateFeeRow({ amount: Number(e.target.value) || 0 })}
                 />
@@ -299,16 +311,6 @@ export default function SummarySlab({
                   {feeAmt < 0 ? '- ' : ''}
                   {formatMoney(Math.abs(feeAmt))}
                 </span>
-                <button
-                  type="button"
-                  onClick={removeFeeRow}
-                  className={`p-0.5 rounded text-slate-400 hover:text-red-600 cursor-pointer ${
-                    feeArr.length <= 1 && !feeRow.name && feeAmt === 0 ? 'invisible' : ''
-                  }`}
-                  title={feeArr.length <= 1 ? 'ล้างรายการนี้' : 'ลบรายการปรับยอดนี้'}
-                >
-                  <X size={13} />
-                </button>
               </div>
             );
           })}
