@@ -7,6 +7,14 @@ import {
   sanitizeStaffNickname
 } from './billingV2Formatters';
 
+/**
+ * @typedef {import('../types/billingV2Types').BillingV2LineItem} BillingV2LineItem
+ * @typedef {import('../types/billingV2Types').BillingV2OtherFee} BillingV2OtherFee
+ * @typedef {import('../types/billingV2Types').BillingV2Draft} BillingV2Draft
+ * @typedef {import('../types/billingV2Types').BillingV2Totals} BillingV2Totals
+ */
+
+/** @returns {BillingV2LineItem} */
 export const createEmptyRow = (isFreebie = false, defaultTaxRate = 0) => ({
   rowKey: `row_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
   sku: '',
@@ -32,6 +40,12 @@ export const createEmptyOtherFee = (name = '', amount = 0) => ({
   amount
 });
 
+/**
+ * สร้าง Draft เปล่าสำหรับเปิดบิลใหม่ (Auto-Promo / Auto-Freebie ปิดเป็นค่าเริ่มต้นตาม R20)
+ * @param {string} [staffNickname]
+ * @param {string|null} [currentUserUid]
+ * @returns {BillingV2Draft}
+ */
 export const createBlankDraft = (staffNickname, currentUserUid = null) => ({
   isEditing: false,
   docId: null,
@@ -88,6 +102,14 @@ export const createBlankDraft = (staffNickname, currentUserUid = null) => ({
   items: [createEmptyRow(false)]
 });
 
+/**
+ * แปลง Order จาก Firestore กลับมาเป็น Draft สำหรับหน้าแก้ไขบิล
+ * @param {Object|null} order
+ * @param {Array<Object>} [customersList]
+ * @param {string} [fallbackStaffNickname]
+ * @param {string|null} [currentUserUid]
+ * @returns {BillingV2Draft}
+ */
 export function hydrateDraftFromOrder(
   order,
   customersList,
@@ -268,6 +290,11 @@ export function resolveOrderSaveStatus(targetAction, paymentMethod, bankAccount)
   return 'Paid';
 }
 
+/**
+ * แปลง Draft + ผลคำนวณยอดเงิน เป็น Order Payload สำหรับส่งเข้า billingService.createOrder
+ * @param {{ draft: BillingV2Draft, calc: BillingV2Totals, resolvedStatus: 'Draft'|'Paid'|'Pending'|'OnAccount', staffUid: string, lockedNickname: string, validItems: BillingV2LineItem[] }} params
+ * @returns {Object}
+ */
 export function buildBillingV2OrderPayload({
   draft,
   calc,
