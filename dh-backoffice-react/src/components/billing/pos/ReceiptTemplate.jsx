@@ -252,11 +252,12 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
     const iframe = document.createElement('iframe');
     iframe.id = 'dh-print-iframe-a5';
     iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
+    iframe.style.left = '-9999px';
+    iframe.style.top = '0';
+    iframe.style.width = '148mm';
+    iframe.style.height = '210mm';
     iframe.style.border = '0';
+    iframe.style.visibility = 'hidden';
     document.body.appendChild(iframe);
 
     const styles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
@@ -294,7 +295,63 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                     page-break-after: auto; 
                     break-after: auto;
                 }
-                .copy-page { filter: grayscale(100%); }
+                /* Copy page: monochrome document + vibrant yellow Qty highlight for packing staff */
+                .copy-page .receipt-page-container img,
+                .copy-page .receipt-page-container svg {
+                    filter: grayscale(100%) !important;
+                }
+                .copy-page .receipt-page-container *:not(.receipt-qty-badge) {
+                    color: #0f172a !important;
+                    border-color: #cbd5e1 !important;
+                }
+                .copy-page .receipt-page-container .text-slate-300 {
+                    color: #cbd5e1 !important;
+                }
+                .copy-page .receipt-page-container .text-slate-600 {
+                    color: #475569 !important;
+                }
+                .copy-page .receipt-page-container .text-slate-700,
+                .copy-page .receipt-page-container .text-slate-800 {
+                    color: #1e293b !important;
+                }
+                .copy-page .receipt-page-container .bg-slate-900 {
+                    background-color: #0f172a !important;
+                    color: #ffffff !important;
+                }
+                .copy-page .receipt-page-container .bg-purple-700 {
+                    background-color: #334155 !important;
+                    color: #ffffff !important;
+                }
+                .copy-page .receipt-page-container .bg-emerald-50 {
+                    background-color: #f1f5f9 !important;
+                }
+                .copy-page .receipt-page-container .border-slate-900,
+                .copy-page .receipt-page-container .border-b-slate-900,
+                .copy-page .receipt-page-container .border-t-slate-900 {
+                    border-color: #0f172a !important;
+                }
+                .copy-page .receipt-page-container .border-slate-600 {
+                    border-color: #475569 !important;
+                }
+                .copy-page .receipt-page-container .border-blue-600,
+                .copy-page .receipt-page-container .border-amber-500 {
+                    border-left-color: #475569 !important;
+                }
+                .copy-page .receipt-qty-badge {
+                    background-color: #fef9c3 !important;
+                    color: #0f172a !important;
+                    border: 1px solid #eab308 !important;
+                    font-size: 13px !important;
+                    font-weight: 700 !important;
+                    padding: 2.5px 6px !important;
+                }
+                .copy-page .receipt-qty-badge.receipt-qty-multi {
+                    background-color: #fde047 !important;
+                    color: #0f172a !important;
+                    border: 1.5px solid #a16207 !important;
+                    font-size: 13.5px !important;
+                    font-weight: 800 !important;
+                }
                 #printable-receipt, .printable-receipt-sheets { 
                     width: 100% !important; 
                     gap: 0 !important;
@@ -344,7 +401,17 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
             ${pagesHtml}
             <script>
                 window.onload = function() {
-                    setTimeout(function() { window.focus(); window.print(); }, 600);
+                    setTimeout(function() {
+                        var MAX_SAFE_H = 690;
+                        document.querySelectorAll('.receipt-page-container').forEach(function(el) {
+                            var h = el.scrollHeight;
+                            if (h > MAX_SAFE_H) {
+                                el.style.zoom = (MAX_SAFE_H / h).toFixed(4);
+                            }
+                        });
+                        window.focus();
+                        window.print();
+                    }, 600);
                 };
             </script>
         </body>

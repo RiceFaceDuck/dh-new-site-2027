@@ -36,7 +36,7 @@ export default function ReceiptHeader({
                     <img src="/dh-logo.png" alt="Logo" className="h-[30px] w-auto object-contain shrink-0" onError={(e)=>e.target.style.display='none'} loading="lazy" />
                     <div className="min-w-0">
                         <h1 className="font-bold text-[15px] leading-tight text-slate-900">บริษัท ดีเอช โน๊ตบุ๊ค จำกัด</h1>
-                        <p className="text-[10px] text-slate-600 font-normal whitespace-nowrap mt-0.5">
+                        <p className="text-[10px] text-slate-800 font-normal whitespace-nowrap mt-0.5">
                             dhnotebook.com | Line: @dhnotebook | 087-5153122
                         </p>
                     </div>
@@ -49,7 +49,7 @@ export default function ReceiptHeader({
                         {orderId || 'DRAFT'}
                     </p>
                     {totalPages > 1 && (
-                        <p className="text-[10px] font-normal text-slate-500 mt-0.5">
+                        <p className="text-[10px] font-normal text-slate-700 mt-0.5">
                             แผ่นที่ {pageIndex}/{totalPages}
                         </p>
                     )}
@@ -59,14 +59,14 @@ export default function ReceiptHeader({
             {/* Info Grid: 2 Columns */}
             <div className="grid grid-cols-[1.15fr_0.85fr] gap-3.5 mb-3 bg-slate-50 px-3 py-2 rounded-[4px] border border-slate-200">
                 <div className="min-w-0">
-                    <p className="text-[9.5px] font-medium text-slate-400 uppercase mb-0.5">ผู้รับสินค้า (Customer)</p>
+                    <p className="text-[9.5px] font-medium text-slate-700 uppercase mb-0.5">ผู้รับสินค้า (Customer)</p>
                     <p className="font-semibold text-[12.5px] text-slate-900 leading-snug truncate">{displayName}</p>
                     {contactPerson && contactPerson !== displayName && (
-                        <p className="text-[10.5px] text-slate-600 font-normal truncate mt-0.5">ผู้ติดต่อ: {contactPerson}</p>
+                        <p className="text-[10.5px] text-slate-800 font-normal truncate mt-0.5">ผู้ติดต่อ: {contactPerson}</p>
                     )}
                     <p className="font-medium text-[11px] text-blue-700 flex items-center gap-1 mt-0.5"><Phone size={10}/> {displayPhone}</p>
                     {customerTaxId && (
-                        <p className="text-[10px] text-slate-600 font-medium mt-0.5">
+                        <p className="text-[10px] text-slate-800 font-medium mt-0.5">
                             TAX ID: <span className="font-mono">{customerTaxId}</span> {customerBranch ? `(${customerBranch})` : ''}
                         </p>
                     )}
@@ -85,11 +85,11 @@ export default function ReceiptHeader({
                                 addr.postalCode || addr.zipCode
                             ].filter(Boolean).join(' ');
                         }
-                        return text ? <p className="text-[10px] text-slate-600 font-normal leading-snug mt-1 line-clamp-2">{text}</p> : null;
+                        return text ? <p className="text-[10px] text-slate-800 font-normal leading-snug mt-1 line-clamp-2">{text}</p> : null;
                     })()}
                 </div>
                 <div className="text-right border-l pl-3 border-slate-200">
-                    <p className="text-[10px] font-normal text-slate-500 mb-0.5 flex items-baseline justify-end gap-1">
+                    <p className="text-[10px] font-normal text-slate-700 mb-0.5 flex items-baseline justify-end gap-1">
                         <span>เลขที่ใบเสร็จ:</span>
                         <span className="font-semibold text-[11.5px] text-slate-900">{orderId || 'DRAFT'}</span>
                     </p>
@@ -109,8 +109,8 @@ export default function ReceiptHeader({
                         )}
                     </div>
                     {trackingNumber && (
-                        <div className="mt-1.5 flex items-center justify-end text-[9.5px] font-normal text-slate-600">
-                            <span className="text-slate-400 mr-1">เลขพัสดุ:</span>
+                        <div className="mt-1.5 flex items-center justify-end text-[9.5px] font-normal text-slate-800">
+                            <span className="text-slate-700 mr-1">เลขพัสดุ:</span>
                             <span className="font-mono bg-white px-1.5 py-0.5 rounded-[3px] border border-slate-300 font-medium text-slate-900">{trackingNumber}</span>
                         </div>
                     )}
