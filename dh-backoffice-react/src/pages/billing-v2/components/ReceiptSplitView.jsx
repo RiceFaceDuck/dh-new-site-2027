@@ -18,6 +18,7 @@ import {
 import toast from 'react-hot-toast';
 import { convertToThaiBahtText } from 'dh-shared';
 import { ReceiptA5Sheets, printA5Element } from '../../../components/billing/pos/ReceiptTemplate';
+import PrintReceiptModePopup from '../../../components/billing/pos/receipt/PrintReceiptModePopup';
 import { billingStatusTransaction } from '../../../firebase/billingStatusTransaction';
 import { billingDeleteService } from '../../../firebase/billingDeleteService';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -54,6 +55,7 @@ export default function ReceiptSplitView({
   const [isActionBusy, setIsActionBusy] = useState(false);
   const [scale, setScale] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isPrintPopupOpen, setIsPrintPopupOpen] = useState(false);
   const [fullscreenScale, setFullscreenScale] = useState(1);
   const [fullscreenContentH, setFullscreenContentH] = useState(A5_BASE_H);
 
@@ -75,17 +77,18 @@ export default function ReceiptSplitView({
     setMoreOpen(false);
     setSnippedDone(false);
     setIsFullscreen(false);
+    setIsPrintPopupOpen(false);
   }, [orderId, selectedOrder?.receiptFormat]);
 
-  // Close Fullscreen viewer on Escape key
+  // Close Fullscreen viewer on Escape key (only when print popup is closed)
   useEffect(() => {
-    if (!isFullscreen) return;
+    if (!isFullscreen || isPrintPopupOpen) return;
     const onKeyDown = (e) => {
       if (e.key === 'Escape') setIsFullscreen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isFullscreen]);
+  }, [isFullscreen, isPrintPopupOpen]);
 
   // Fit-to-width proportional A5 scaling in Fullscreen viewer (preserves aspect ratio)
   useEffect(() => {
@@ -152,13 +155,20 @@ export default function ReceiptSplitView({
     profile?.nickname || profile?.displayName || user?.displayName || user?.email?.split('@')[0] || 'พนักงาน';
 
   const handlePrintA5 = () => {
+    setIsPrintPopupOpen(true);
+  };
+
+  const handleSelectPrintMode = (mode) => {
+    setIsPrintPopupOpen(false);
     const sheetsEl = paperHostRef.current?.querySelector('#bv2-split-printable-receipt');
     if (!sheetsEl) {
       toast.error('ไม่พบเทมเพลตบิล A5 สำหรับสั่งพิมพ์');
       return;
     }
-    printA5Element(sheetsEl, orderId);
-    toast.success(`เปิดหน้าต่างพิมพ์บิล A5 (${orderId}) แล้ว`);
+    const modeLabel =
+      mode === 'color' ? 'สี' : mode === 'copy' ? 'สำเนา' : 'ทั้งสี และ สำเนา';
+    printA5Element(sheetsEl, orderId, mode);
+    toast.success(`เปิดหน้าต่างพิมพ์บิล A5 (${orderId}) · ${modeLabel}`);
   };
 
   const handleSnipA5 = async () => {
@@ -570,6 +580,13 @@ export default function ReceiptSplitView({
           </div>,
           document.body
         )}
+
+      <PrintReceiptModePopup
+        isOpen={isPrintPopupOpen}
+        orderId={orderId}
+        onSelectMode={handleSelectPrintMode}
+        onClose={() => setIsPrintPopupOpen(false)}
+      />
     </div>
   );
 }

@@ -42,17 +42,17 @@ export default function ReceiptHeader({
                     </div>
                 </div>
                 <div className="text-right shrink-0">
-                    <h2 className="font-semibold text-[11px] bg-slate-900 text-white px-2.5 py-0.5 rounded-[3px] leading-snug inline-block">
+                    <h2 className="font-semibold text-[10.5px] bg-slate-900 text-white px-2.5 py-0.5 rounded-[3px] leading-snug inline-block">
                         {isTaxInvoice ? 'ใบเสร็จรับเงิน / ใบกำกับภาษี' : 'ใบเสร็จรับเงิน'}
                     </h2>
-                    <p className="font-semibold text-[11px] text-slate-900 mt-1">
+                    <p className="font-bold text-[18px] leading-none tracking-tight tabular-nums text-slate-900 mt-1">
                         {orderId || 'DRAFT'}
-                        {totalPages > 1 && (
-                            <span className="text-[9.5px] font-normal text-slate-500 ml-1">
-                                (แผ่นที่ {pageIndex}/{totalPages})
-                            </span>
-                        )}
                     </p>
+                    {totalPages > 1 && (
+                        <p className="text-[10px] font-normal text-slate-500 mt-0.5">
+                            แผ่นที่ {pageIndex}/{totalPages}
+                        </p>
+                    )}
                 </div>
             </div>
 
