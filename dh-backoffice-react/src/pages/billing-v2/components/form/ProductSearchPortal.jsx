@@ -9,13 +9,6 @@ const PREVIEW_MAX_W = 216;
 const PREVIEW_MIN_W = 176;
 const PREVIEW_GAP = 10;
 
-const sanitizeExternalUrl = (raw) => {
-  const s = String(raw || '').trim();
-  if (!s) return '';
-  if (/^https?:\/\//i.test(s)) return s;
-  return '';
-};
-
 export default function ProductSearchPortal({
   openRowDropdown,
   dropdownRect,
@@ -45,14 +38,7 @@ export default function ProductSearchPortal({
   const previewImgKey = `${previewProduct?.sku || previewProduct?.id || ''}|${rawPreviewImg}`;
   const hasValidPreviewImg = Boolean(renderablePreviewImg) && failedImgKey !== previewImgKey;
 
-  const mainSiteUrl = previewProduct
-    ? sanitizeExternalUrl(previewProduct.landingPageUrl) ||
-      (previewProduct.sku
-        ? `https://dh-servicehub.com/product/${encodeURIComponent(previewProduct.sku)}`
-        : '')
-    : '';
-  const shopeeUrl = sanitizeExternalUrl(previewProduct?.externalLinks?.shopee);
-  const lazadaUrl = sanitizeExternalUrl(previewProduct?.externalLinks?.lazada);
+  const previewStock = previewProduct ? resolveStockNum(previewProduct) : 0;
 
   // Compute floating preview card position (prefers LEFT of dropdown per desktop layout, falls back to RIGHT)
   let previewBoxStyle = null;
@@ -127,66 +113,21 @@ export default function ProductSearchPortal({
               </div>
             )}
           </div>
-          <div className="p-2 bg-white grid grid-cols-3 gap-1.5">
-            {[
-              {
-                key: 'main',
-                label: 'เว็บหลัก',
-                url: mainSiteUrl,
-                icon: '/dh-logo.png',
-                activeCls: 'bg-white border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/50 hover:shadow-xs'
-              },
-              {
-                key: 'shopee',
-                label: 'Shopee',
-                url: shopeeUrl,
-                icon: '/images/shopee_logo.png',
-                activeCls: 'bg-white border-slate-200 hover:border-orange-400 hover:bg-orange-50/50 hover:shadow-xs'
-              },
-              {
-                key: 'lazada',
-                label: 'Lazada',
-                url: lazadaUrl,
-                icon: '/images/lazada_logo.png',
-                activeCls: 'bg-white border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/50 hover:shadow-xs'
-              }
-            ].map((ch) =>
-              ch.url ? (
-                <a
-                  key={ch.key}
-                  href={ch.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onMouseDown={(e) => e.preventDefault()}
-                  title={`เปิดหน้า ${ch.label}`}
-                  aria-label={`เปิดหน้า ${ch.label}`}
-                  className={`h-9 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${ch.activeCls}`}
-                >
-                  <img
-                    src={ch.icon}
-                    alt={ch.label}
-                    className="w-6 h-6 object-contain"
-                    draggable={false}
-                  />
-                </a>
-              ) : (
-                <button
-                  key={ch.key}
-                  type="button"
-                  disabled
-                  title={`ยังไม่มีลิงก์ ${ch.label}`}
-                  aria-label={`ยังไม่มีลิงก์ ${ch.label}`}
-                  className="h-9 rounded-lg border border-slate-200 bg-slate-100/80 flex items-center justify-center cursor-not-allowed"
-                >
-                  <img
-                    src={ch.icon}
-                    alt={ch.label}
-                    className="w-6 h-6 object-contain grayscale opacity-35"
-                    draggable={false}
-                  />
-                </button>
-              )
-            )}
+          <div className="px-2.5 py-2 bg-white flex items-center justify-between gap-2">
+            <span className="bv2-num px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold border border-slate-200 truncate">
+              {previewProduct.sku}
+            </span>
+            <span
+              className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+                previewStock <= 0
+                  ? 'text-red-500'
+                  : previewStock <= 3
+                    ? 'text-amber-600'
+                    : 'text-emerald-600'
+              }`}
+            >
+              {previewStock <= 0 ? 'หมด (0)' : `คงเหลือ ${previewStock} ชิ้น`}
+            </span>
           </div>
         </div>
       )}
