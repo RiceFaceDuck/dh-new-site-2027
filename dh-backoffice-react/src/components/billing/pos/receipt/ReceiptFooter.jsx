@@ -37,11 +37,9 @@ export default function ReceiptFooter({
     const isVatIncluded = vatBreakdown?.vatType === 'included' || vatBreakdown?.vatType === 'รวม VAT';
     const isVatExcluded = vatBreakdown?.vatType === 'excluded' || vatBreakdown?.vatType === 'แยก VAT';
     const vatRate = vatBreakdown?.vatRate || 7;
-    const vatLabel = isVatIncluded
-        ? `ภาษี VAT ${vatRate}% (รวมใน)`
-        : isVatExcluded
-            ? `ภาษี VAT ${vatRate}% (แยกนอก)`
-            : `ภาษี VAT ${vatRate}% (ไม่มี VAT)`;
+    const vatLabel = (isVatIncluded || isVatExcluded)
+        ? `ภาษี VAT ${vatRate}%`
+        : `ภาษี VAT ${vatRate}% (ไม่มี VAT)`;
     const vatMultiplier = 1 + vatRate / 100;
     const productNetForRatio = Math.max(0, round2(_itemSubTotal - _promoDiscount - _manualDiscount));
     const taxableProductNet = vatBreakdown?.taxableProductNet ?? (isVatIncluded ? productNetForRatio : 0);

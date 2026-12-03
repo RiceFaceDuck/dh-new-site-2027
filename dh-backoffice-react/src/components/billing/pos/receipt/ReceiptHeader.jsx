@@ -62,7 +62,7 @@ export default function ReceiptHeader({
                 </div>
                 <div className="text-right shrink-0">
                     <h2 className="font-semibold text-[10.5px] bg-slate-900 text-white px-2.5 py-0.5 rounded-[3px] leading-snug inline-block">
-                        {isTaxInvoice ? 'ใบเสร็จรับเงิน / ใบกำกับภาษี' : 'ใบเสร็จรับเงิน'}
+                        ใบเสร็จรับเงิน
                     </h2>
                     <p className="font-bold text-[18px] leading-none tracking-tight tabular-nums text-slate-900 mt-1">
                         {orderId || 'DRAFT'}
@@ -122,8 +122,8 @@ export default function ReceiptHeader({
                             )}
                         </div>
                         {isTaxInvoice && (
-                            <span className="px-2 py-0.5 bg-purple-700 text-white font-medium text-[9.5px] rounded-[3px] uppercase">
-                                TAX ใบกำกับภาษี
+                            <span className="px-2 py-0.5 bg-purple-700 text-white font-medium text-[9.5px] rounded-[3px]">
+                                ออกใบกำกับภาษีแยก
                             </span>
                         )}
                     </div>
