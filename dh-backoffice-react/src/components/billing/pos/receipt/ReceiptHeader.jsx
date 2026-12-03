@@ -47,6 +47,23 @@ export default function ReceiptHeader({
         return new Date().toLocaleDateString('th-TH');
     })();
 
+    const fullAddressText = (() => {
+        if (format !== 'full') return '';
+        const addr = customer?.address || customer?.fullAddress || data?.customerAddress || data?.shippingAddress || data?.address || orderData?.customerAddress || orderData?.shippingAddress || orderData?.address;
+        if (!addr) return '';
+        if (typeof addr === 'string') return addr.trim();
+        if (typeof addr === 'object') {
+            return (addr.fullAddress || [
+                addr.addressLine || addr.address,
+                addr.subDistrict ? `ต.${addr.subDistrict}` : '',
+                addr.district ? `อ.${addr.district}` : '',
+                addr.province ? `จ.${addr.province}` : '',
+                addr.postalCode || addr.zipCode
+            ].filter(Boolean).join(' ')).trim();
+        }
+        return '';
+    })();
+
     return (
         <>
             {/* Header: Clean & Single-Line Contact */}
@@ -76,38 +93,30 @@ export default function ReceiptHeader({
             </div>
 
             {/* Info Grid: 2 Columns */}
-            <div className="grid grid-cols-[1.15fr_0.85fr] gap-3.5 mb-3 bg-slate-50 px-3 py-2 rounded-[4px] border border-slate-200">
+            <div className="grid grid-cols-[1fr_auto] gap-2.5 mb-3 bg-slate-50 px-3 py-2 rounded-[4px] border border-slate-200">
                 <div className="min-w-0">
-                    <p className="text-[9.5px] font-medium text-slate-700 uppercase mb-0.5">ผู้รับสินค้า (Customer)</p>
+                    <div className="flex items-center gap-2.5 mb-0.5">
+                        <p className="text-[9.5px] font-medium text-slate-700 uppercase shrink-0">ผู้รับสินค้า (Customer)</p>
+                        {displayPhone && (
+                            <p className="font-medium text-[10.5px] text-blue-700 flex items-center gap-1 truncate">
+                                <Phone size={10} className="shrink-0"/> {displayPhone}
+                            </p>
+                        )}
+                    </div>
                     <p className="font-semibold text-[12.5px] text-slate-900 leading-snug truncate">{displayName}</p>
                     {contactPerson && contactPerson !== displayName && (
                         <p className="text-[10.5px] text-slate-800 font-normal truncate mt-0.5">ผู้ติดต่อ: {contactPerson}</p>
                     )}
-                    <p className="font-medium text-[11px] text-blue-700 flex items-center gap-1 mt-0.5"><Phone size={10}/> {displayPhone}</p>
                     {customerTaxId && (
                         <p className="text-[10px] text-slate-800 font-medium mt-0.5">
                             TAX ID: <span className="font-mono">{customerTaxId}</span> {customerBranch ? `(${customerBranch})` : ''}
                         </p>
                     )}
-                    {format === 'full' && (() => {
-                        const addr = customer?.address || customer?.fullAddress || data?.customerAddress || data?.shippingAddress || data?.address || orderData?.customerAddress || orderData?.shippingAddress || orderData?.address;
-                        if (!addr) return null;
-                        let text = '';
-                        if (typeof addr === 'string') {
-                            text = addr;
-                        } else if (typeof addr === 'object') {
-                            text = addr.fullAddress || [
-                                addr.addressLine || addr.address,
-                                addr.subDistrict ? `ต.${addr.subDistrict}` : '',
-                                addr.district ? `อ.${addr.district}` : '',
-                                addr.province ? `จ.${addr.province}` : '',
-                                addr.postalCode || addr.zipCode
-                            ].filter(Boolean).join(' ');
-                        }
-                        return text ? <p className="text-[10px] text-slate-800 font-normal leading-snug mt-1 line-clamp-2">{text}</p> : null;
-                    })()}
+                    {fullAddressText && (
+                        <p className="text-[10px] text-slate-800 font-normal leading-snug mt-1 break-words">{fullAddressText}</p>
+                    )}
                 </div>
-                <div className="text-right border-l pl-3 border-slate-200">
+                <div className="text-right border-l pl-2.5 border-slate-200 shrink-0">
                     <p className="text-[10px] font-normal text-slate-700 mb-0.5 flex items-baseline justify-end gap-1">
                         <span>เลขที่ใบเสร็จ:</span>
                         <span className="font-semibold text-[11.5px] text-slate-900">{orderId || 'DRAFT'}</span>
