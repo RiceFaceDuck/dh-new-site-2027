@@ -38,7 +38,8 @@ export default function BillingV2Main() {
     triggerServerSearch,
     dateRange,
     setDateRange,
-    refreshOrders
+    refreshOrders,
+    upsertOrderLocally
   } = useBillingOrders({ initialDateRange, enableServiceTodos: false, autoServerSearch: false });
 
   const [view, setView] = useState('list'); // 'list' | 'form'
@@ -123,12 +124,26 @@ export default function BillingV2Main() {
       (matchesOrderId(optimisticOrder, selectedOrderId) ? optimisticOrder : null)
     : null;
 
-  const handleSavedAndShowA5 = useCallback((finalOrderId, fallbackOrderObj) => {
-    setOptimisticOrder(fallbackOrderObj || null);
-    setEditingOrder(null);
-    setSelectedOrderId(finalOrderId);
-    setView('list');
-  }, []);
+  const handleSavedAndShowA5 = useCallback(
+    (finalOrderId, fallbackOrderObj) => {
+      if (fallbackOrderObj) upsertOrderLocally(fallbackOrderObj);
+      setOptimisticOrder(fallbackOrderObj || null);
+      setEditingOrder(null);
+      setSelectedOrderId(finalOrderId);
+      setView('list');
+    },
+    [upsertOrderLocally]
+  );
+
+  const handleSavedDraft = useCallback(
+    (finalOrderId, fallbackOrderObj) => {
+      if (fallbackOrderObj) upsertOrderLocally(fallbackOrderObj);
+      setOptimisticOrder(fallbackOrderObj || null);
+      setEditingOrder(null);
+      setView('list');
+    },
+    [upsertOrderLocally]
+  );
 
   const handleBackToList = useCallback(() => {
     setEditingOrder(null);
@@ -143,6 +158,7 @@ export default function BillingV2Main() {
             <BillingV2FormContainer
               editingOrder={editingOrder}
               onSavedAndShowA5={handleSavedAndShowA5}
+              onSavedDraft={handleSavedDraft}
               onBackToList={handleBackToList}
             />
           </Suspense>

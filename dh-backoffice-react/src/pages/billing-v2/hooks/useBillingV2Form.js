@@ -32,6 +32,7 @@ export function useBillingV2Form({
   customers = [],
   editingOrder = null,
   onSavedAndShowA5,
+  onSavedDraft,
   onBackToList,
   onCustomerAddedLocally
 }) {
@@ -514,12 +515,24 @@ export function useBillingV2Form({
 
         cleanupReplacedSlipsAfterCommit(orderPayload);
 
+        const savedOrderSnapshot = {
+          ...orderPayload,
+          id: finalOrderId,
+          orderId: finalOrderId,
+          createdAt: editingOrder?.createdAt || orderPayload.createdAt || Date.now(),
+          updatedAt: Date.now()
+        };
+
         if (resolvedStatus === 'Draft') {
           toast.success(`บันทึกร่าง ${finalOrderId} เรียบร้อย (ยังไม่ตัดสต็อก)`);
-          onBackToList?.();
+          if (onSavedDraft) {
+            onSavedDraft(finalOrderId, savedOrderSnapshot);
+          } else {
+            onBackToList?.();
+          }
         } else {
           toast.success(`บันทึกและรับชำระ ${finalOrderId} เรียบร้อย — เปิดบิล A5 พร้อมพิมพ์/สนิปภาพทันที`);
-          onSavedAndShowA5?.(finalOrderId, { ...orderPayload, id: finalOrderId, orderId: finalOrderId });
+          onSavedAndShowA5?.(finalOrderId, savedOrderSnapshot);
         }
       } catch (err) {
         console.error('[BillingV2] Save order error:', err);
@@ -533,10 +546,12 @@ export function useBillingV2Form({
       calc,
       cleanupReplacedSlipsAfterCommit,
       draft,
+      editingOrder,
       isSaving,
       loggedInNickname,
       onBackToList,
-      onSavedAndShowA5
+      onSavedAndShowA5,
+      onSavedDraft
     ]
   );
 

@@ -7,7 +7,12 @@ import ReceiptFormView from './ReceiptFormView';
  * Scoped lazy container: loads Customer Directory Cache (0 Read warm) ONLY when Form View is mounted.
  * Disables 30-day sales stats & focus-refetch + throttles users delta to 5 min for 0-read form open.
  */
-export default function BillingV2FormContainer({ editingOrder, onSavedAndShowA5, onBackToList }) {
+export default function BillingV2FormContainer({
+  editingOrder,
+  onSavedAndShowA5,
+  onSavedDraft,
+  onBackToList
+}) {
   const { customers: cachedCustomers } = useCustomerData({
     enableActiveStats: false,
     enableFocusRefresh: false,
@@ -28,6 +33,7 @@ export default function BillingV2FormContainer({ editingOrder, onSavedAndShowA5,
     customers: mergedCustomers,
     editingOrder,
     onSavedAndShowA5,
+    onSavedDraft,
     onBackToList,
     onCustomerAddedLocally: handleCustomerAddedLocally
   });

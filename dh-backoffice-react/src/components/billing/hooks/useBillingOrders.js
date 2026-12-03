@@ -178,6 +178,52 @@ function getCachedStaffMap() {
     return singletonStaffPromise;
 }
 
+const isSameOrderEntry = (entry, targetId, draftIds = []) => {
+    if (!entry) return false;
+    const keys = [entry.id, entry.orderId].filter(Boolean);
+    if (targetId && keys.includes(targetId)) return true;
+    return draftIds.some((dId) => dId && keys.includes(dId));
+};
+
+const mergeOrderIntoList = (list, incomingOrder) => {
+    if (!incomingOrder) return Array.isArray(list) ? list : [];
+    const targetId = incomingOrder.orderId || incomingOrder.id;
+    if (!targetId) return Array.isArray(list) ? list : [];
+
+    const supersededDraftIds = [incomingOrder.originalDraftId, incomingOrder.draftOrderId].filter(
+        (id) => id && id !== targetId
+    );
+    const safeList = Array.isArray(list) ? list : [];
+    const existing = safeList.find((o) => isSameOrderEntry(o, targetId));
+    const mergedOrder = {
+        ...(existing || {}),
+        ...incomingOrder,
+        id: incomingOrder.id || existing?.id || targetId,
+        orderId: incomingOrder.orderId || existing?.orderId || targetId,
+        createdAt: existing?.createdAt || incomingOrder.createdAt || Date.now()
+    };
+
+    let replaced = false;
+    const nextList = [];
+    for (const item of safeList) {
+        if (isSameOrderEntry(item, targetId)) {
+            if (!replaced) {
+                nextList.push(mergedOrder);
+                replaced = true;
+            }
+            continue;
+        }
+        if (supersededDraftIds.length > 0 && isSameOrderEntry(item, null, supersededDraftIds)) {
+            continue;
+        }
+        nextList.push(item);
+    }
+    if (!replaced) {
+        nextList.unshift(mergedOrder);
+    }
+    return nextList;
+};
+
 export default function useBillingOrders({
     initialDateRange = null,
     enableServiceTodos = true,
@@ -279,12 +325,15 @@ export default function useBillingOrders({
         };
     }, [limitAmount, dateRange, useSingletonFeed, refreshNonce]);
 
-    // Handle normal view when searchQuery is empty
+    const hasServerSearchResultsRef = useRef(false);
+
+    // Handle normal view when searchQuery is empty OR when local-filtering (!autoServerSearch) without active server search
     useEffect(() => {
-        if (!isSearching && (!searchQuery || searchQuery.trim().length < 2)) {
+        const isEmptyQuery = !searchQuery || searchQuery.trim().length < 2;
+        if (!isSearching && (isEmptyQuery || (!autoServerSearch && !hasServerSearchResultsRef.current))) {
             setOrders(recentOrders);
         }
-    }, [recentOrders, isSearching, searchQuery]);
+    }, [recentOrders, isSearching, searchQuery, autoServerSearch]);
 
     // Keep a stable ref to recentOrders for fallback without re-triggering Firestore query
     const recentOrdersRef = useRef(recentOrders);
@@ -295,6 +344,7 @@ export default function useBillingOrders({
     const runSearchQuery = useCallback(async (rawTerm, forceServer = false) => {
         const trimmedQuery = String(rawTerm || '').trim();
         if (!trimmedQuery || trimmedQuery.length < 2) {
+            hasServerSearchResultsRef.current = false;
             setIsSearching(false);
             setOrders(recentOrdersRef.current);
             return;
@@ -302,8 +352,13 @@ export default function useBillingOrders({
         setIsSearching(true);
         try {
             const searchResults = await billingQueryService.searchOrders(trimmedQuery, { forceServer });
-            if (searchResults) setOrders(searchResults);
-            else setOrders(recentOrdersRef.current);
+            if (searchResults) {
+                hasServerSearchResultsRef.current = true;
+                setOrders(searchResults);
+            } else {
+                hasServerSearchResultsRef.current = false;
+                setOrders(recentOrdersRef.current);
+            }
         } finally {
             setIsSearching(false);
         }
@@ -313,12 +368,14 @@ export default function useBillingOrders({
     useEffect(() => {
         const trimmedQuery = (searchQuery || '').trim();
         if (!trimmedQuery || trimmedQuery.length < 2) {
+            hasServerSearchResultsRef.current = false;
             setIsSearching(false);
             setOrders(recentOrdersRef.current); 
             return;
         }
 
         if (!autoServerSearch) {
+            hasServerSearchResultsRef.current = false;
             setIsSearching(false);
             setOrders(recentOrdersRef.current);
             return;
@@ -468,6 +525,27 @@ export default function useBillingOrders({
         }
     }, [useSingletonFeed]);
 
+    const upsertOrderLocally = useCallback((updatedOrder) => {
+        if (!updatedOrder) return;
+        const targetId = updatedOrder.orderId || updatedOrder.id;
+        if (!targetId) return;
+
+        if (Array.isArray(singletonOrders)) {
+            const nextSingleton = mergeOrderIntoList(singletonOrders, updatedOrder);
+            singletonOrders = nextSingleton;
+            writeCachedOrders(nextSingleton);
+            singletonOrderListeners.forEach((cb) => cb(nextSingleton));
+        } else {
+            const { orders: cached } = readCachedOrders();
+            if (Array.isArray(cached) && cached.length > 0) {
+                writeCachedOrders(mergeOrderIntoList(cached, updatedOrder));
+            }
+        }
+
+        setRecentOrders((prev) => mergeOrderIntoList(prev, updatedOrder));
+        setOrders((prev) => mergeOrderIntoList(prev, updatedOrder));
+    }, []);
+
     return {
         orders: enrichedOrders,
         dateScopedOrders,
@@ -484,7 +562,8 @@ export default function useBillingOrders({
         setLimitAmount,
         dateRange,
         setDateRange,
-        refreshOrders
+        refreshOrders,
+        upsertOrderLocally
     };
 }
 
