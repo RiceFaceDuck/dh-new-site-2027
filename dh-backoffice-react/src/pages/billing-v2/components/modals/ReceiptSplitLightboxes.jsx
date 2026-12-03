@@ -1,14 +1,43 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, X, ZoomIn } from 'lucide-react';
-import { convertToThaiBahtText, handleImageError } from 'dh-shared';
+import { ChevronLeft, ChevronRight, Printer, X, ZoomIn } from 'lucide-react';
+import { convertToThaiBahtText, getRenderableImageUrl, handleImageError } from 'dh-shared';
 import { ReceiptA5Sheets } from '../../../../components/billing/pos/ReceiptTemplate';
 
 const A5_BASE_W = 559;
 const A5_BASE_H = 794;
 
-export function SlipLightboxModal({ isOpen, orderId, renderableSlipUrl, rawSlipUrl, onClose }) {
-  if (!isOpen || !renderableSlipUrl) return null;
+export function SlipLightboxModal({
+  isOpen,
+  orderId,
+  slips = [],
+  activeIndex = 0,
+  onChangeIndex,
+  renderableSlipUrl,
+  rawSlipUrl,
+  onClose
+}) {
+  const total = Array.isArray(slips) ? slips.length : 0;
+  const safeIdx = total > 0 ? Math.min(Math.max(0, activeIndex), total - 1) : 0;
+  const currentRaw = total > 0 ? slips[safeIdx]?.url || rawSlipUrl : rawSlipUrl;
+  const currentRenderable = currentRaw ? getRenderableImageUrl(currentRaw) : renderableSlipUrl;
+
+  useEffect(() => {
+    if (!isOpen || total <= 1) return;
+    const onKey = (e) => {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        onChangeIndex?.((safeIdx - 1 + total) % total);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        onChangeIndex?.((safeIdx + 1) % total);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onChangeIndex, safeIdx, total]);
+
+  if (!isOpen || !currentRenderable) return null;
 
   return createPortal(
     <div
@@ -24,8 +53,13 @@ export function SlipLightboxModal({ isOpen, orderId, renderableSlipUrl, rawSlipU
             <span className="font-semibold text-[14px] text-slate-900 truncate">
               สลิปการโอน · {orderId}
             </span>
+            {total > 1 && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11.5px] font-semibold bg-blue-100 text-blue-700 bv2-num">
+                ใบที่ {safeIdx + 1} / {total}
+              </span>
+            )}
             <span className="text-[12px] text-slate-400 hidden sm:inline">
-              (กด Esc เพื่อปิด)
+              (กด Esc เพื่อปิด{total > 1 ? ' · ลูกศรซ้าย/ขวาเพื่อเลื่อน' : ''})
             </span>
           </div>
           <button
@@ -38,15 +72,60 @@ export function SlipLightboxModal({ isOpen, orderId, renderableSlipUrl, rawSlipU
             <X size={18} />
           </button>
         </div>
-        <div className="p-4 bg-[#dde3ec] overflow-auto flex items-center justify-center">
+        <div className="relative p-4 bg-[#dde3ec] overflow-auto flex items-center justify-center">
+          {total > 1 && (
+            <button
+              type="button"
+              onClick={() => onChangeIndex?.((safeIdx - 1 + total) % total)}
+              aria-label="สลิปก่อนหน้า"
+              className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-700 shadow-md flex items-center justify-center cursor-pointer"
+            >
+              <ChevronLeft size={20} />
+            </button>
+          )}
           <img
-            src={renderableSlipUrl}
+            src={currentRenderable}
             alt={`สลิปการโอน ${orderId}`}
             referrerPolicy="no-referrer"
-            onError={(e) => handleImageError(e, rawSlipUrl)}
-            className="max-w-[82vw] max-h-[78vh] object-contain rounded-md shadow-xs bg-white"
+            onError={(e) => handleImageError(e, currentRaw)}
+            className="max-w-[82vw] max-h-[72vh] object-contain rounded-md shadow-xs bg-white"
           />
+          {total > 1 && (
+            <button
+              type="button"
+              onClick={() => onChangeIndex?.((safeIdx + 1) % total)}
+              aria-label="สลิปถัดไป"
+              className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-700 shadow-md flex items-center justify-center cursor-pointer"
+            >
+              <ChevronRight size={20} />
+            </button>
+          )}
         </div>
+        {total > 1 && (
+          <div className="flex items-center justify-center gap-2 px-4 py-2.5 bg-white border-t border-slate-200 overflow-x-auto shrink-0">
+            {slips.map((s, idx) => (
+              <button
+                key={s.id || idx}
+                type="button"
+                onClick={() => onChangeIndex?.(idx)}
+                className={`relative w-12 h-12 rounded-md overflow-hidden border-2 transition-all cursor-pointer shrink-0 ${
+                  idx === safeIdx ? 'border-blue-600 ring-2 ring-blue-500/25' : 'border-slate-200 opacity-70 hover:opacity-100'
+                }`}
+              >
+                <img
+                  src={getRenderableImageUrl(s.url)}
+                  alt={`สลิปใบที่ ${idx + 1}`}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => handleImageError(e, s.url)}
+                  className="w-full h-full object-cover"
+                />
+                <span className="absolute bottom-0 right-0 px-1 bg-slate-900/75 text-white text-[9.5px] font-bold bv2-num">
+                  {idx + 1}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>,
     document.body
@@ -58,6 +137,9 @@ export function FullscreenA5Modal({
   orderId,
   selectedOrder,
   a5Format,
+  slips = [],
+  activeSlipIndex = 0,
+  onChangeSlipIndex,
   renderableSlipUrl,
   rawSlipUrl,
   onToggleFormat,
@@ -201,7 +283,14 @@ export function FullscreenA5Modal({
         {renderableSlipUrl && (
           <aside className="w-full md:w-[340px] lg:w-[400px] shrink-0 border-t md:border-t-0 md:border-l border-slate-300/90 bg-[#d5dce7]/80 flex flex-col min-h-0">
             <div className="flex items-center justify-between px-4 py-2.5 bg-white/90 border-b border-slate-200 shrink-0">
-              <span className="text-[13px] font-semibold text-slate-800">สลิปการโอน</span>
+              <div className="flex items-center gap-2">
+                <span className="text-[13px] font-semibold text-slate-800">สลิปการโอน</span>
+                {Array.isArray(slips) && slips.length > 1 && (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-700 bv2-num">
+                    {activeSlipIndex + 1}/{slips.length} ({slips.length} สลิป)
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={onOpenSlipFullscreen}
@@ -211,7 +300,7 @@ export function FullscreenA5Modal({
                 <ZoomIn size={14} /> ซูมเต็มจอ
               </button>
             </div>
-            <div className="flex-1 min-h-0 overflow-y-auto p-4 flex items-start justify-center">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col items-center gap-3">
               <button
                 type="button"
                 onClick={onOpenSlipFullscreen}
@@ -223,9 +312,27 @@ export function FullscreenA5Modal({
                   alt={`สลิปการโอน ${orderId}`}
                   referrerPolicy="no-referrer"
                   onError={(e) => handleImageError(e, rawSlipUrl)}
-                  className="w-full max-h-[calc(100vh-165px)] object-contain rounded-[4px] mx-auto"
+                  className="w-full max-h-[calc(100vh-215px)] object-contain rounded-[4px] mx-auto"
                 />
               </button>
+              {Array.isArray(slips) && slips.length > 1 && (
+                <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                  {slips.map((s, idx) => (
+                    <button
+                      key={s.id || idx}
+                      type="button"
+                      onClick={() => onChangeSlipIndex?.(idx)}
+                      className={`px-2.5 py-1 rounded text-[12px] font-medium bv2-num cursor-pointer transition-colors ${
+                        idx === activeSlipIndex
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
+                      }`}
+                    >
+                      ใบที่ {idx + 1}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </aside>
         )}

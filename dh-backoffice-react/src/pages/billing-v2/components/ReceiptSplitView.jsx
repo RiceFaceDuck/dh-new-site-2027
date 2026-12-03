@@ -29,6 +29,7 @@ import {
   resolveOrderCustomerName,
   resolveOrderNetTotal
 } from '../utils/billingV2Formatters';
+import { normalizeOrderSlips } from '../utils/billingV2DraftMapper';
 
 const A5_BASE_W = 559; // 148mm at 96dpi
 const A5_BASE_H = 794; // 210mm at 96dpi
@@ -47,6 +48,7 @@ export default function ReceiptSplitView({
   const [scale, setScale] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isSlipFullscreen, setIsSlipFullscreen] = useState(false);
+  const [activeSlipIndex, setActiveSlipIndex] = useState(0);
   const [isPrintPopupOpen, setIsPrintPopupOpen] = useState(false);
 
   const canvasRef = useRef(null);
@@ -58,13 +60,23 @@ export default function ReceiptSplitView({
   const statusInfo = classifyOrderStatus(selectedOrder);
   const fromWeb = isOrderFromWeb(selectedOrder);
   const unassignedWeb = isWebOrderUnassigned(selectedOrder);
-  const rawSlipUrl =
-    selectedOrder?.slipUrl ||
-    selectedOrder?.slipImage ||
-    selectedOrder?.paymentSlipUrl ||
-    selectedOrder?.paymentDetails?.slipUrl ||
-    '';
+  const orderSlips = normalizeOrderSlips(
+    selectedOrder?.paymentDetails?.slipUrl &&
+      !selectedOrder?.slipUrl &&
+      !selectedOrder?.slipImage &&
+      !selectedOrder?.paymentSlipUrl &&
+      (!Array.isArray(selectedOrder?.slips) || selectedOrder.slips.length === 0)
+      ? { ...selectedOrder, slipUrl: selectedOrder.paymentDetails.slipUrl }
+      : selectedOrder
+  );
+  const safeSlipIndex = orderSlips.length > 0 ? Math.min(activeSlipIndex, orderSlips.length - 1) : 0;
+  const activeSlip = orderSlips[safeSlipIndex] || null;
+  const rawSlipUrl = activeSlip?.url || '';
   const renderableSlipUrl = rawSlipUrl ? getRenderableImageUrl(rawSlipUrl) : '';
+
+  useEffect(() => {
+    setActiveSlipIndex(0);
+  }, [orderId]);
 
   const closeMoreMenu = useCallback(() => setMoreOpen(false), []);
 
@@ -408,34 +420,115 @@ export default function ReceiptSplitView({
                 <Maximize2 size={16} />
               </button>
 
-              {renderableSlipUrl && (
-                <div className="w-[210px] bg-white border border-slate-200 rounded-lg shadow-xs overflow-hidden">
-                  <div className="flex items-center justify-between px-3 py-2 border-b border-slate-100 bg-slate-50/70">
-                    <span className="text-[12px] font-semibold text-slate-700">สลิปการโอน</span>
+              {orderSlips.length > 0 && (
+                <div className="w-[238px] bg-white border border-slate-200 rounded-lg shadow-xs overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-100 bg-slate-50/70">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[12px] font-semibold text-slate-700">สลิปการโอน</span>
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-blue-100 text-blue-700 bv2-num">
+                        {orderSlips.length} สลิป
+                      </span>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setIsSlipFullscreen(true)}
                       title="คลิกขยายดูสลิปเต็มจอ"
                       aria-label="ขยายดูสลิป"
-                      className="text-slate-400 hover:text-blue-600 transition-colors cursor-pointer"
+                      className="text-slate-400 hover:text-blue-600 transition-colors cursor-pointer shrink-0"
                     >
                       <ZoomIn size={14} />
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsSlipFullscreen(true)}
-                    title="คลิกเพื่อขยายดูสลิป"
-                    className="block w-full bg-slate-50 p-2 hover:bg-slate-100/80 transition-colors cursor-zoom-in"
-                  >
-                    <img
-                      src={renderableSlipUrl}
-                      alt={`สลิปการโอน ${orderId}`}
-                      referrerPolicy="no-referrer"
-                      onError={(e) => handleImageError(e, rawSlipUrl)}
-                      className="w-full max-h-[340px] object-contain rounded-[4px] mx-auto"
-                    />
-                  </button>
+
+                  {/* Card-Stack Peek Layout (like fanned playing cards) */}
+                  <div className="bg-slate-50 p-2.5">
+                    {(() => {
+                      const backSlips = orderSlips
+                        .map((s, idx) => ({ slip: s, idx }))
+                        .filter((entry) => entry.idx !== safeSlipIndex)
+                        .slice(0, 3);
+                      const peekStep = 14;
+                      const leftPad = backSlips.length * peekStep;
+                      return (
+                        <div
+                          className="relative"
+                          style={{ paddingLeft: `${leftPad}px` }}
+                        >
+                          {/* Back fanned/peeking cards on the left */}
+                          {backSlips.map((entry, stackPos) => {
+                            const offsetLeft = stackPos * peekStep;
+                            const scaleY = 1 - (backSlips.length - stackPos) * 0.03;
+                            return (
+                              <button
+                                key={entry.slip.id || `${entry.slip.url}_${entry.idx}`}
+                                type="button"
+                                onClick={() => setActiveSlipIndex(entry.idx)}
+                                title={`คลิกเพื่อดูสลิปใบที่ ${entry.idx + 1}`}
+                                style={{
+                                  left: `${offsetLeft}px`,
+                                  transform: `scaleY(${scaleY})`,
+                                  zIndex: stackPos + 1
+                                }}
+                                className="absolute top-0 bottom-0 w-[calc(100%-0px)] max-w-[185px] rounded-md border border-slate-300 bg-white shadow-sm overflow-hidden hover:border-blue-400 transition-all cursor-pointer text-left"
+                              >
+                                <img
+                                  src={getRenderableImageUrl(entry.slip.url)}
+                                  alt={`สลิปใบที่ ${entry.idx + 1}`}
+                                  referrerPolicy="no-referrer"
+                                  onError={(e) => handleImageError(e, entry.slip.url)}
+                                  className="w-full h-full object-cover opacity-80"
+                                />
+                                <span className="absolute top-1.5 left-1 w-4 h-4 rounded-full bg-slate-800/85 text-white text-[9.5px] font-bold flex items-center justify-center bv2-num">
+                                  {entry.idx + 1}
+                                </span>
+                              </button>
+                            );
+                          })}
+
+                          {/* Front active card */}
+                          <button
+                            type="button"
+                            onClick={() => setIsSlipFullscreen(true)}
+                            title="คลิกเพื่อขยายดูสลิป"
+                            style={{ zIndex: backSlips.length + 2 }}
+                            className="relative block w-full bg-white p-1.5 rounded-md border border-slate-300 shadow-md hover:border-blue-400 transition-colors cursor-zoom-in"
+                          >
+                            <img
+                              src={renderableSlipUrl}
+                              alt={`สลิปการโอน ${orderId} (${safeSlipIndex + 1}/${orderSlips.length})`}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => handleImageError(e, rawSlipUrl)}
+                              className="w-full max-h-[300px] object-contain rounded-[4px] mx-auto"
+                            />
+                            {orderSlips.length > 1 && (
+                              <span className="absolute top-2.5 left-2.5 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[10px] font-semibold bv2-num">
+                                {safeSlipIndex + 1}/{orderSlips.length}
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })()}
+
+                    {orderSlips.length > 1 && (
+                      <div className="flex items-center justify-center gap-1 mt-2">
+                        {orderSlips.map((s, idx) => (
+                          <button
+                            key={s.id || idx}
+                            type="button"
+                            onClick={() => setActiveSlipIndex(idx)}
+                            className={`px-2 py-0.5 rounded text-[11px] font-medium bv2-num transition-colors cursor-pointer ${
+                              idx === safeSlipIndex
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {idx + 1}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -446,6 +539,9 @@ export default function ReceiptSplitView({
       <SlipLightboxModal
         isOpen={isSlipFullscreen}
         orderId={orderId}
+        slips={orderSlips}
+        activeIndex={safeSlipIndex}
+        onChangeIndex={setActiveSlipIndex}
         renderableSlipUrl={renderableSlipUrl}
         rawSlipUrl={rawSlipUrl}
         onClose={() => setIsSlipFullscreen(false)}
@@ -456,6 +552,9 @@ export default function ReceiptSplitView({
         orderId={orderId}
         selectedOrder={selectedOrder}
         a5Format={a5Format}
+        slips={orderSlips}
+        activeSlipIndex={safeSlipIndex}
+        onChangeSlipIndex={setActiveSlipIndex}
         renderableSlipUrl={renderableSlipUrl}
         rawSlipUrl={rawSlipUrl}
         onToggleFormat={() => setA5Format((prev) => (prev === 'short' ? 'full' : 'short'))}

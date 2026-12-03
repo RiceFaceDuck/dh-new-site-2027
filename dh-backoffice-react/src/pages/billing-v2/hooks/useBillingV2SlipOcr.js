@@ -3,17 +3,38 @@ import toast from 'react-hot-toast';
 import { slipStorageService } from '../../../firebase/slipStorageService';
 import { sanitizeNum } from '../utils/billingV2Calculations';
 import { OCR_SUPPORTED_BANK_CODES } from '../utils/billingV2Formatters';
+import { MAX_BILLING_SLIPS, normalizeOrderSlips } from '../utils/billingV2DraftMapper';
 
 const AUTO_SLIP_OCR_PREF_KEY = 'dh_bv2_auto_slip_ocr_v1';
 
-const extractOrderSlipPath = (order) =>
-  slipStorageService.extractSlipStoragePath(
-    order?.slipStoragePath ||
-      order?.paymentSlipUrl ||
-      order?.slipUrl ||
-      order?.slipImage ||
-      null
+const extractOrderSlipPaths = (order) => {
+  const paths = new Set();
+  const slips = normalizeOrderSlips(order);
+  slips.forEach((s) => {
+    const p = slipStorageService.extractSlipStoragePath(s.storagePath || s.url || null);
+    if (p) paths.add(p);
+  });
+  const legacyPath = slipStorageService.extractSlipStoragePath(
+    order?.slipStoragePath || order?.paymentSlipUrl || order?.slipUrl || order?.slipImage || null
   );
+  if (legacyPath) paths.add(legacyPath);
+  return paths;
+};
+
+async function computeFileSha256(file) {
+  try {
+    if (typeof window !== 'undefined' && window.crypto?.subtle && typeof file.arrayBuffer === 'function') {
+      const buf = await file.arrayBuffer();
+      const digest = await window.crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // Fallback below
+  }
+  return `fallback:${file.size || 0}:${file.type || ''}:${file.name || ''}:${file.lastModified || 0}`;
+}
 
 export function useBillingV2SlipOcr({ draft, remainingToPay, editingOrder, updateDraft }) {
   const [isUploadingSlip, setIsUploadingSlip] = useState(false);
@@ -27,8 +48,9 @@ export function useBillingV2SlipOcr({ draft, remainingToPay, editingOrder, updat
   });
 
   const isMountedRef = useRef(true);
-  const initialSlipPathRef = useRef(extractOrderSlipPath(editingOrder));
+  const initialSlipPathsRef = useRef(extractOrderSlipPaths(editingOrder));
   const sessionUploadedSlipsRef = useRef(new Set());
+  const inFlightHashesRef = useRef(new Set());
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -38,8 +60,9 @@ export function useBillingV2SlipOcr({ draft, remainingToPay, editingOrder, updat
   }, []);
 
   const resetSlipTracking = useCallback((order) => {
-    initialSlipPathRef.current = order ? extractOrderSlipPath(order) : null;
+    initialSlipPathsRef.current = order ? extractOrderSlipPaths(order) : new Set();
     sessionUploadedSlipsRef.current.clear();
+    inFlightHashesRef.current.clear();
   }, []);
 
   const toggleAutoSlipOcr = useCallback((nextVal) => {
@@ -117,41 +140,107 @@ export function useBillingV2SlipOcr({ draft, remainingToPay, editingOrder, updat
     [remainingToPay, draft.orderId, draft.slipImage, draft.slipUrl, updateDraft]
   );
 
-  // R25: Slip Upload via centralized slipStorageService
+  // R25: Multi-Slip Upload with SHA-256 Duplicate Guard (blocks repeated Ctrl+V of the same image)
   const handleSlipUpload = useCallback(
-    async (file) => {
-      if (!file) return;
+    async (fileInput) => {
+      const files = Array.isArray(fileInput)
+        ? fileInput.filter(Boolean)
+        : fileInput
+          ? [fileInput]
+          : [];
+      if (files.length === 0) return;
+
+      const currentSlips = normalizeOrderSlips(draft);
+      const remainingSlots = MAX_BILLING_SLIPS - currentSlips.length;
+      if (remainingSlots <= 0) {
+        toast.error(`แนบสลิปได้สูงสุด ${MAX_BILLING_SLIPS} ใบต่อบิลค่ะ`);
+        return;
+      }
+
+      const filesToProcess = files.slice(0, remainingSlots);
+      if (files.length > remainingSlots) {
+        toast(`แนบได้อีก ${remainingSlots} ใบ (สูงสุด ${MAX_BILLING_SLIPS} ใบต่อบิล)`, { icon: 'ℹ️' });
+      }
+
+      const existingHashes = new Set(currentSlips.map((s) => s.hash).filter(Boolean));
       setIsUploadingSlip(true);
+
+      let uploadedCount = 0;
+      let lastUploadedSlip = null;
+      let lastUploadedFile = null;
+      let lastOrderIdForSlip = null;
+
       try {
-        const orderIdForSlip =
-          draft.orderId || `DH-TEMP-${Math.floor(1000 + Math.random() * 9000)}`;
-        const uploadedUrl = await slipStorageService.uploadSlip(file, orderIdForSlip);
-
-        const storagePath =
-          slipStorageService.extractSlipStoragePath(uploadedUrl) || `slips/${orderIdForSlip}`;
-        // If user already closed the form before upload finished, clean up orphan file immediately
-        if (!isMountedRef.current) {
-          if (storagePath && storagePath.startsWith('slips/') && storagePath !== `slips/${orderIdForSlip}`) {
-            slipStorageService.deleteSlipByUrlOrPath(storagePath).catch(() => {});
+        for (const file of filesToProcess) {
+          const fileHash = await computeFileSha256(file);
+          if (existingHashes.has(fileHash) || inFlightHashesRef.current.has(fileHash)) {
+            toast.error('สลิปนี้ถูกแนบไปแล้ว (ป้องกันการแปะ Ctrl+V ซ้ำ)');
+            continue;
           }
-          return;
-        }
-        if (storagePath && storagePath.startsWith('slips/') && storagePath !== `slips/${orderIdForSlip}`) {
-          sessionUploadedSlipsRef.current.add(storagePath);
+
+          inFlightHashesRef.current.add(fileHash);
+          try {
+            const orderIdForSlip =
+              draft.orderId || `DH-TEMP-${Math.floor(1000 + Math.random() * 9000)}`;
+            const uploadedUrl = await slipStorageService.uploadSlip(file, orderIdForSlip);
+            const storagePath =
+              slipStorageService.extractSlipStoragePath(uploadedUrl) || `slips/${orderIdForSlip}`;
+
+            if (!isMountedRef.current) {
+              if (storagePath && storagePath.startsWith('slips/') && storagePath !== `slips/${orderIdForSlip}`) {
+                slipStorageService.deleteSlipByUrlOrPath(storagePath).catch(() => {});
+              }
+              return;
+            }
+            if (storagePath && storagePath.startsWith('slips/') && storagePath !== `slips/${orderIdForSlip}`) {
+              sessionUploadedSlipsRef.current.add(storagePath);
+            }
+
+            const newSlipEntry = {
+              id: `slip_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              url: uploadedUrl,
+              storagePath,
+              hash: fileHash,
+              verificationStatus: 'unverified',
+              ocrResult: null
+            };
+            existingHashes.add(fileHash);
+            uploadedCount += 1;
+            lastUploadedSlip = newSlipEntry;
+            lastUploadedFile = file;
+            lastOrderIdForSlip = orderIdForSlip;
+
+            updateDraft((prev) => {
+              const prevSlips = normalizeOrderSlips(prev);
+              if (prevSlips.some((s) => (s.hash && s.hash === fileHash) || s.url === uploadedUrl)) {
+                return prev;
+              }
+              const nextSlips = [...prevSlips, newSlipEntry].slice(0, MAX_BILLING_SLIPS);
+              const primary = nextSlips[0] || null;
+              return {
+                slips: nextSlips,
+                slipImage: primary?.url || null,
+                slipUrl: primary?.url || null,
+                slipStoragePath: primary?.storagePath || null,
+                slipVerificationStatus:
+                  prev.slipVerificationStatus === 'verified' ? 'verified' : 'unverified'
+              };
+            });
+          } finally {
+            inFlightHashesRef.current.delete(fileHash);
+          }
         }
 
-        updateDraft({
-          slipImage: uploadedUrl,
-          slipUrl: uploadedUrl,
-          slipStoragePath: storagePath,
-          slipVerificationStatus: 'unverified',
-          ocrResult: null
-        });
-
-        if (autoSlipOcr) {
-          await handleVerifySlipOcr(uploadedUrl, orderIdForSlip, file);
-        } else {
-          toast.success('แนบสลิปโอนเงินเรียบร้อย (กดปุ่ม "ตรวจยอด OCR" หากต้องการให้ระบบอ่านยอด)');
+        if (uploadedCount > 0 && lastUploadedSlip) {
+          if (autoSlipOcr && uploadedCount === 1) {
+            await handleVerifySlipOcr(lastUploadedSlip.url, lastOrderIdForSlip, lastUploadedFile);
+          } else {
+            toast.success(
+              uploadedCount > 1
+                ? `แนบสลิปโอนเงินเพิ่ม ${uploadedCount} ใบเรียบร้อย`
+                : 'แนบสลิปโอนเงินเรียบร้อย (กดปุ่ม "ตรวจยอด OCR" หากต้องการให้ระบบอ่านยอด)'
+            );
+          }
         }
       } catch (err) {
         console.error('[BillingV2] Slip upload error:', err);
@@ -164,33 +253,50 @@ export function useBillingV2SlipOcr({ draft, remainingToPay, editingOrder, updat
         }
       }
     },
-    [autoSlipOcr, draft.orderId, handleVerifySlipOcr, updateDraft]
+    [autoSlipOcr, draft, handleVerifySlipOcr, updateDraft]
+  );
+
+  const handleRemoveSlip = useCallback(
+    (slipIndex) => {
+      updateDraft((prev) => {
+        const prevSlips = normalizeOrderSlips(prev);
+        const nextSlips = prevSlips.filter((_, idx) => idx !== slipIndex);
+        const primary = nextSlips[0] || null;
+        return {
+          slips: nextSlips,
+          slipImage: primary?.url || null,
+          slipUrl: primary?.url || null,
+          slipStoragePath: primary?.storagePath || null,
+          slipVerificationStatus: primary ? prev.slipVerificationStatus || 'unverified' : 'none',
+          ocrResult: primary ? prev.ocrResult : null
+        };
+      });
+    },
+    [updateDraft]
   );
 
   const cleanupUnsavedSlipsOnExit = useCallback(() => {
     const unsavedPaths = Array.from(sessionUploadedSlipsRef.current);
     sessionUploadedSlipsRef.current.clear();
     unsavedPaths.forEach((p) => {
-      if (p && p !== initialSlipPathRef.current) {
+      if (p && !initialSlipPathsRef.current.has(p)) {
         slipStorageService.deleteSlipByUrlOrPath(p).catch(() => {});
       }
     });
   }, []);
 
   const cleanupReplacedSlipsAfterCommit = useCallback((orderPayload) => {
-    const activeFinalSlipPath = slipStorageService.extractSlipStoragePath(
-      orderPayload?.slipStoragePath || orderPayload?.slipUrl || orderPayload?.paymentSlipUrl || null
-    );
+    const activeFinalPaths = extractOrderSlipPaths(orderPayload);
     const pathsToDelete = new Set();
-    if (initialSlipPathRef.current && initialSlipPathRef.current !== activeFinalSlipPath) {
-      pathsToDelete.add(initialSlipPathRef.current);
-    }
-    sessionUploadedSlipsRef.current.forEach((p) => {
-      if (p && p !== activeFinalSlipPath) {
-        pathsToDelete.add(p);
-      }
+
+    initialSlipPathsRef.current.forEach((p) => {
+      if (p && !activeFinalPaths.has(p)) pathsToDelete.add(p);
     });
-    initialSlipPathRef.current = activeFinalSlipPath;
+    sessionUploadedSlipsRef.current.forEach((p) => {
+      if (p && !activeFinalPaths.has(p)) pathsToDelete.add(p);
+    });
+
+    initialSlipPathsRef.current = activeFinalPaths;
     sessionUploadedSlipsRef.current.clear();
     pathsToDelete.forEach((p) => {
       slipStorageService.deleteSlipByUrlOrPath(p).catch(() => {});
@@ -203,6 +309,7 @@ export function useBillingV2SlipOcr({ draft, remainingToPay, editingOrder, updat
     autoSlipOcr,
     toggleAutoSlipOcr,
     handleSlipUpload,
+    handleRemoveSlip,
     handleVerifySlipOcr,
     resetSlipTracking,
     cleanupUnsavedSlipsOnExit,

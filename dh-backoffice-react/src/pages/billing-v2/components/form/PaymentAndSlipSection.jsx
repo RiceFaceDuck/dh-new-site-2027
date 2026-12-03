@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { AlertTriangle, CheckCircle2, ScanText, Settings, Trash2, Upload } from 'lucide-react';
 import { getRenderableImageUrl, handleImageError } from 'dh-shared';
 import { formatMoney, PAYMENT_MODE_OPTIONS } from '../../utils/billingV2Formatters';
+import { MAX_BILLING_SLIPS, normalizeOrderSlips } from '../../utils/billingV2DraftMapper';
 
 export default function PaymentAndSlipSection({
   draft,
@@ -13,12 +14,13 @@ export default function PaymentAndSlipSection({
   onUpdateDraft,
   onPaymentModeChange,
   onSlipUpload,
+  onRemoveSlip,
   onVerifySlipOcr,
   onToggleAutoSlipOcr,
   onOpenDefaultTerms
 }) {
   const fileInputRef = useRef(null);
-  const slipPreviewUrl = draft.slipImage || draft.slipUrl;
+  const slips = normalizeOrderSlips(draft);
   const cashReceivedNum = Number(draft.cashReceived) || 0;
   const cashDiff = Math.round((cashReceivedNum - calc.remainingToPay) * 100) / 100;
 
@@ -62,21 +64,26 @@ export default function PaymentAndSlipSection({
                 ref={fileInputRef}
                 type="file"
                 accept="image/*"
+                multiple
                 className="hidden"
                 onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) onSlipUpload(file);
+                  const selected = Array.from(e.target.files || []);
+                  if (selected.length > 0) onSlipUpload(selected);
                   e.target.value = '';
                 }}
               />
               <button
                 type="button"
                 className="bv2-btn bv2-btn-secondary bv2-btn-sm"
-                disabled={isUploadingSlip}
+                disabled={isUploadingSlip || slips.length >= MAX_BILLING_SLIPS}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload size={14} />
-                {isUploadingSlip ? 'กำลังอัปโหลดสลิป...' : 'อัปโหลดสลิป / แปะ Ctrl+V'}
+                {isUploadingSlip
+                  ? 'กำลังอัปโหลดสลิป...'
+                  : slips.length > 0
+                    ? `เพิ่มสลิป (${slips.length}/${MAX_BILLING_SLIPS}) / Ctrl+V`
+                    : 'อัปโหลดสลิป / แปะ Ctrl+V'}
               </button>
               <label className="inline-flex items-center gap-1.5 text-[12px] text-slate-600 cursor-pointer select-none">
                 <input
@@ -89,68 +96,87 @@ export default function PaymentAndSlipSection({
               </label>
             </div>
 
-            {slipPreviewUrl && (
-              <div className="flex items-center justify-between gap-3 p-2.5 bg-white border border-slate-200 rounded-md">
-                <div className="flex items-center gap-3 min-w-0">
-                  <img
-                    src={getRenderableImageUrl(slipPreviewUrl)}
-                    alt="สลิปโอนเงิน"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => handleImageError(e, slipPreviewUrl)}
-                    className="w-12 h-12 rounded object-cover border border-slate-200 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-medium text-slate-800 truncate">
-                      แนบสลิปโอนเงินเรียบร้อย
-                    </div>
-                    {draft.slipVerificationStatus === 'verified' ? (() => {
-                      const ocrAmt = Number(draft.ocrResult?.amount);
-                      const hasOcrAmt = Number.isFinite(ocrAmt) && ocrAmt > 0;
-                      const isAmountMatched = !hasOcrAmt || Math.abs(ocrAmt - calc.remainingToPay) < 0.01;
-                      return isAmountMatched ? (
-                        <div className="inline-flex items-center gap-1 text-[12px] text-emerald-600 font-medium bv2-num">
-                          <CheckCircle2 size={13} /> OCR ตรวจยอดตรงกัน: ฿{formatMoney(hasOcrAmt ? ocrAmt : calc.remainingToPay)}
-                        </div>
-                      ) : (
-                        <div className="inline-flex items-center gap-1 text-[12px] text-amber-600 font-medium bv2-num">
-                          <AlertTriangle size={13} /> ยอดสลิป OCR (฿{formatMoney(ocrAmt)}) ไม่ตรงกับยอดบิลปัจจุบัน (฿{formatMoney(calc.remainingToPay)})
-                        </div>
-                      );
-                    })() : (
-                      <div className="text-[12px] text-slate-500">พร้อมบันทึกแนบกับใบเสร็จ (ยังไม่ตรวจ OCR)</div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {typeof onVerifySlipOcr === 'function' && (
-                    <button
-                      type="button"
-                      disabled={isVerifyingOcr || isUploadingSlip}
-                      onClick={onVerifySlipOcr}
-                      title="ส่งรูปสลิปนี้ตรวจยอดและเลขที่อ้างอิงด้วย OCR"
-                      className="bv2-btn bv2-btn-secondary bv2-btn-sm"
-                    >
-                      <ScanText size={13} />
-                      {isVerifyingOcr ? 'กำลังตรวจ...' : 'ตรวจยอด OCR'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="bv2-btn bv2-btn-ghost-muted bv2-btn-sm"
-                    onClick={() =>
-                      onUpdateDraft({
-                        slipImage: null,
-                        slipUrl: null,
-                        slipStoragePath: null,
-                        slipVerificationStatus: 'none',
-                        ocrResult: null
-                      })
-                    }
+            {slips.length > 0 && (
+              <div className="space-y-2">
+                {slips.map((slip, idx) => (
+                  <div
+                    key={slip.id || `${slip.url}_${idx}`}
+                    className="flex items-center justify-between gap-3 p-2.5 bg-white border border-slate-200 rounded-md"
                   >
-                    <Trash2 size={14} /> ลบ
-                  </button>
-                </div>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="relative shrink-0">
+                        <img
+                          src={getRenderableImageUrl(slip.url)}
+                          alt={`สลิปโอนเงิน #${idx + 1}`}
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleImageError(e, slip.url)}
+                          className="w-12 h-12 rounded object-cover border border-slate-200"
+                        />
+                        {slips.length > 1 && (
+                          <span className="absolute -top-1.5 -left-1.5 w-5 h-5 rounded-full bg-slate-800 text-white text-[10px] font-bold flex items-center justify-center shadow-xs bv2-num">
+                            {idx + 1}
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-medium text-slate-800 truncate">
+                          {slips.length > 1
+                            ? `สลิปใบที่ ${idx + 1} (จาก ${slips.length} ใบ)`
+                            : 'แนบสลิปโอนเงินเรียบร้อย'}
+                        </div>
+                        {idx === 0 && draft.slipVerificationStatus === 'verified' ? (() => {
+                          const ocrAmt = Number(draft.ocrResult?.amount);
+                          const hasOcrAmt = Number.isFinite(ocrAmt) && ocrAmt > 0;
+                          const isAmountMatched = !hasOcrAmt || Math.abs(ocrAmt - calc.remainingToPay) < 0.01;
+                          return isAmountMatched ? (
+                            <div className="inline-flex items-center gap-1 text-[12px] text-emerald-600 font-medium bv2-num">
+                              <CheckCircle2 size={13} /> OCR ตรวจยอดตรงกัน: ฿{formatMoney(hasOcrAmt ? ocrAmt : calc.remainingToPay)}
+                            </div>
+                          ) : (
+                            <div className="inline-flex items-center gap-1 text-[12px] text-amber-600 font-medium bv2-num">
+                              <AlertTriangle size={13} /> ยอดสลิป OCR (฿{formatMoney(ocrAmt)}) ไม่ตรงกับยอดบิลปัจจุบัน (฿{formatMoney(calc.remainingToPay)})
+                            </div>
+                          );
+                        })() : (
+                          <div className="text-[12px] text-slate-500">พร้อมบันทึกแนบกับใบเสร็จ (ยังไม่ตรวจ OCR)</div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {typeof onVerifySlipOcr === 'function' && (
+                        <button
+                          type="button"
+                          disabled={isVerifyingOcr || isUploadingSlip}
+                          onClick={() => onVerifySlipOcr(slip.url)}
+                          title="ส่งรูปสลิปนี้ตรวจยอดและเลขที่อ้างอิงด้วย OCR"
+                          className="bv2-btn bv2-btn-secondary bv2-btn-sm"
+                        >
+                          <ScanText size={13} />
+                          {isVerifyingOcr ? 'กำลังตรวจ...' : 'ตรวจยอด OCR'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="bv2-btn bv2-btn-ghost-muted bv2-btn-sm"
+                        onClick={() =>
+                          onRemoveSlip
+                            ? onRemoveSlip(idx)
+                            : onUpdateDraft({
+                                slips: [],
+                                slipImage: null,
+                                slipUrl: null,
+                                slipStoragePath: null,
+                                slipVerificationStatus: 'none',
+                                ocrResult: null
+                              })
+                        }
+                      >
+                        <Trash2 size={14} /> ลบ
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>

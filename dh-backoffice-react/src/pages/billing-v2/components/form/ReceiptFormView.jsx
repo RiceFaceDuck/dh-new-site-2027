@@ -141,7 +141,8 @@ export default function ReceiptFormView({
           onUpdateDraft={form.updateDraft}
           onPaymentModeChange={form.handlePaymentModeChange}
           onSlipUpload={form.handleSlipUpload}
-          onVerifySlipOcr={() => form.handleVerifySlipOcr()}
+          onRemoveSlip={form.handleRemoveSlip}
+          onVerifySlipOcr={(slipUrl) => form.handleVerifySlipOcr(slipUrl || null)}
           onToggleAutoSlipOcr={form.toggleAutoSlipOcr}
           onOpenDefaultTerms={() => setShowDefaultTermsModal(true)}
         />

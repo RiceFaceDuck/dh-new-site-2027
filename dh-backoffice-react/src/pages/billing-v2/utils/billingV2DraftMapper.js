@@ -40,6 +40,53 @@ export const createEmptyOtherFee = (name = '', amount = 0) => ({
   amount
 });
 
+export const MAX_BILLING_SLIPS = 5;
+
+/**
+ * Normalize slip list from either new `slips[]` array or legacy single `slipUrl`/`slipImage`/`paymentSlipUrl`.
+ * Guarantees backward compatibility with all existing orders.
+ * @param {Object|null} source
+ * @returns {Array<{ id: string, url: string, storagePath: string|null, hash: string|null, verificationStatus: string, ocrResult: Object|null }>}
+ */
+export function normalizeOrderSlips(source) {
+  if (!source) return [];
+  const rawList = Array.isArray(source.slips) ? source.slips : [];
+  const out = [];
+  const seenUrls = new Set();
+
+  rawList.forEach((item, idx) => {
+    const url = typeof item === 'string' ? item : item?.url || item?.slipUrl || item?.slipImage || '';
+    if (!url || seenUrls.has(url)) return;
+    seenUrls.add(url);
+    out.push({
+      id: (typeof item === 'object' && item?.id) || `slip_${idx}_${Date.now()}`,
+      url,
+      storagePath: (typeof item === 'object' && item?.storagePath) || null,
+      hash: (typeof item === 'object' && item?.hash) || null,
+      verificationStatus:
+        (typeof item === 'object' && item?.verificationStatus) || 'unverified',
+      ocrResult: (typeof item === 'object' && item?.ocrResult) || null
+    });
+  });
+
+  if (out.length === 0) {
+    const legacyUrl =
+      source.paymentSlipUrl || source.slipUrl || source.slipImage || source.paymentProofUrl || null;
+    if (legacyUrl) {
+      out.push({
+        id: 'slip_legacy_0',
+        url: legacyUrl,
+        storagePath: source.slipStoragePath || null,
+        hash: null,
+        verificationStatus: source.slipVerificationStatus || 'unverified',
+        ocrResult: source.ocrResult || null
+      });
+    }
+  }
+
+  return out.slice(0, MAX_BILLING_SLIPS);
+}
+
 /**
  * สร้าง Draft เปล่าสำหรับเปิดบิลใหม่ (Auto-Promo / Auto-Freebie ปิดเป็นค่าเริ่มต้นตาม R20)
  * @param {string} [staffNickname]
@@ -94,6 +141,7 @@ export const createBlankDraft = (staffNickname, currentUserUid = null) => ({
   slipImage: null,
   slipUrl: null,
   slipStoragePath: null,
+  slips: [],
   slipVerificationStatus: 'none',
   ocrResult: null,
   billNote: '',
@@ -265,13 +313,19 @@ export function hydrateDraftFromOrder(
     transactionRef: order.transactionRef || '',
     trackingNumber: order.trackingNumber || order.trackingNo || order.shippingTracking || '',
     cashReceived: order.cashReceived != null ? String(order.cashReceived) : '',
-    slipImage: order.paymentSlipUrl || order.slipImage || order.slipUrl || order.paymentProofUrl || null,
-    slipUrl: order.paymentSlipUrl || order.slipUrl || order.slipImage || order.paymentProofUrl || null,
-    slipStoragePath: order.slipStoragePath || null,
-    slipVerificationStatus:
-      order.slipVerificationStatus ||
-      (order.paymentSlipUrl || order.slipUrl || order.slipImage || order.paymentProofUrl ? 'unverified' : 'none'),
-    ocrResult: order.ocrResult || null,
+    ...(() => {
+      const normalizedSlips = normalizeOrderSlips(order);
+      const primary = normalizedSlips[0] || null;
+      return {
+        slips: normalizedSlips,
+        slipImage: primary?.url || null,
+        slipUrl: primary?.url || null,
+        slipStoragePath: primary?.storagePath || order.slipStoragePath || null,
+        slipVerificationStatus:
+          order.slipVerificationStatus || (primary ? primary.verificationStatus || 'unverified' : 'none'),
+        ocrResult: order.ocrResult || primary?.ocrResult || null
+      };
+    })(),
     billNote: String(order.billNote || order.notes || '').replace(/\n?\[บันทึกโดยระบบอัตโนมัติ\]/g, '').trim(),
     terms: order.terms !== undefined && order.terms !== null ? String(order.terms) : DEFAULT_WARRANTY_TERMS,
     receiptFormat: order.receiptFormat || 'short',
@@ -411,12 +465,19 @@ export function buildBillingV2OrderPayload({
       isTransfer && bankSelection === 'CUSTOM' ? String(draft.customBankAccount || '').trim() : '',
     transactionRef: String(draft.transactionRef || '').trim(),
     trackingNumber: String(draft.trackingNumber || '').trim(),
-    slipUrl: isTransfer ? draft.slipUrl || draft.slipImage || null : null,
-    slipImage: isTransfer ? draft.slipImage || draft.slipUrl || null : null,
-    paymentSlipUrl: isTransfer ? draft.slipUrl || draft.slipImage || null : null,
-    slipStoragePath: isTransfer ? draft.slipStoragePath || null : null,
-    slipVerificationStatus: isTransfer ? draft.slipVerificationStatus || 'none' : 'none',
-    ocrResult: isTransfer ? draft.ocrResult || null : null,
+    ...(() => {
+      const finalSlips = isTransfer ? normalizeOrderSlips(draft) : [];
+      const primary = finalSlips[0] || null;
+      return {
+        slips: finalSlips,
+        slipUrl: primary?.url || null,
+        slipImage: primary?.url || null,
+        paymentSlipUrl: primary?.url || null,
+        slipStoragePath: primary?.storagePath || null,
+        slipVerificationStatus: primary ? draft.slipVerificationStatus || primary.verificationStatus || 'unverified' : 'none',
+        ocrResult: primary ? draft.ocrResult || primary.ocrResult || null : null
+      };
+    })(),
     fulfillmentType: draft.fulfillmentType || 'Delivery',
     courier: draft.fulfillmentType === 'Delivery' ? draft.courier || 'KEX' : null,
     receiptFormat: draft.receiptFormat || 'short',
