@@ -119,7 +119,7 @@ export const createBlankDraft = (staffNickname, currentUserUid = null) => ({
   vatType: 'exempt',
   vatOnShipping: false,
   overallDiscount: 0,
-  overallDiscountType: 'BAHT',
+  overallDiscountType: 'PERCENT',
   otherFeeName: '',
   otherFeeAmount: 0,
   otherFeeItems: [createEmptyOtherFee()],
