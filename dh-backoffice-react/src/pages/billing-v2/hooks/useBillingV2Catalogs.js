@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { safeJsonParse } from 'dh-shared';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 import { unwrapCreditConfig } from 'dh-shared/src/utils/creditUtils';
@@ -10,6 +10,7 @@ import { promotionService } from '../../../firebase/promotionService';
 import { freebieService } from '../../../firebase/freebieService';
 import { shippingService } from '../../../firebase/shippingService';
 import { fetchAndCacheRoleTiers, setCachedTiers } from '../../../firebase/credit/creditFormatService';
+import { DEFAULT_WARRANTY_TERMS } from '../utils/billingV2Formatters';
 
 const MARKETING_CACHE_KEY_PROMOS = 'dh_pos_promos_cache_v1';
 const MARKETING_CACHE_KEY_FREEBIES = 'dh_pos_freebies_cache_v1';
@@ -20,6 +21,8 @@ const CREDIT_CACHE_TIME_KEY = 'dh_pos_credit_cache_time_v1';
 const SHIPPING_RULES_CACHE_KEY = 'dh_pos_shipping_rules_cache_v1';
 const SHIPPING_CONFIG_CACHE_KEY = 'dh_pos_shipping_config_cache_v1';
 const SHIPPING_CACHE_TIME_KEY = 'dh_pos_shipping_cache_time_v1';
+const BILLING_TERMS_CACHE_KEY = 'dh_pos_billing_terms_cache_v1';
+const BILLING_TERMS_CACHE_TIME_KEY = 'dh_pos_billing_terms_cache_time_v1';
 const CACHE_TTL = 10 * 60 * 1000;
 
 function readSessionCache(timeKey, keys) {
@@ -56,6 +59,18 @@ export function useBillingV2Catalogs() {
   const [creditConfig, setCreditConfig] = useState(null);
   const [shippingRules, setShippingRules] = useState([]);
   const [defaultShippingFee, setDefaultShippingFee] = useState(60);
+  const [defaultTermsConfig, setDefaultTermsConfig] = useState(() => {
+    const cached = readSessionCache(BILLING_TERMS_CACHE_TIME_KEY, [BILLING_TERMS_CACHE_KEY]);
+    if (cached && cached[BILLING_TERMS_CACHE_KEY]?.defaultTerms) {
+      return cached[BILLING_TERMS_CACHE_KEY];
+    }
+    return {
+      defaultTerms: DEFAULT_WARRANTY_TERMS,
+      updatedAtMs: null,
+      updatedByName: '',
+      updatedByUid: ''
+    };
+  });
 
   // 1. Hydrate Product Catalog (L1 Memory -> L2 IndexedDB -> L3 Chunks <= 8 reads)
   useEffect(() => {
@@ -201,6 +216,67 @@ export function useBillingV2Catalogs() {
     };
   }, []);
 
+  // 5. Hydrate Default Billing Terms (SessionStorage 10-min TTL Cache -> Cold 1 Read / Warm 0 Read)
+  useEffect(() => {
+    let active = true;
+    const loadTerms = async () => {
+      const cached = readSessionCache(BILLING_TERMS_CACHE_TIME_KEY, [BILLING_TERMS_CACHE_KEY]);
+      if (cached && cached[BILLING_TERMS_CACHE_KEY]?.defaultTerms) {
+        if (active) setDefaultTermsConfig(cached[BILLING_TERMS_CACHE_KEY]);
+        return;
+      }
+      try {
+        const snap = await getDoc(doc(db, getCollectionPath('settings'), 'billing_terms'));
+        const data = snap.exists() ? snap.data() || {} : {};
+        const rawUpdatedAtMs =
+          Number(data.updatedAtMs) ||
+          data.updatedAt?.toMillis?.() ||
+          (data.updatedAt?.seconds ? data.updatedAt.seconds * 1000 : null);
+        const resolved = {
+          defaultTerms:
+            typeof data.defaultTerms === 'string' && data.defaultTerms.trim()
+              ? data.defaultTerms.trim()
+              : DEFAULT_WARRANTY_TERMS,
+          updatedAtMs: rawUpdatedAtMs || null,
+          updatedByName: data.updatedByName || '',
+          updatedByUid: data.updatedByUid || ''
+        };
+        writeSessionCache(BILLING_TERMS_CACHE_TIME_KEY, {
+          [BILLING_TERMS_CACHE_KEY]: resolved
+        });
+        if (active) setDefaultTermsConfig(resolved);
+      } catch (err) {
+        console.warn('[BillingV2] Billing terms fetch warning:', err);
+      }
+    };
+    loadTerms();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const saveDefaultTerms = useCallback(async (newTerms, actorName, actorUid) => {
+    const cleanText = String(newTerms || '').trim();
+    if (!cleanText) return null;
+    const nowMs = Date.now();
+    const payload = {
+      defaultTerms: cleanText,
+      updatedAtMs: nowMs,
+      updatedByName: actorName || 'พนักงาน',
+      updatedByUid: actorUid || ''
+    };
+    await setDoc(
+      doc(db, getCollectionPath('settings'), 'billing_terms'),
+      { ...payload, updatedAt: serverTimestamp() },
+      { merge: true }
+    );
+    writeSessionCache(BILLING_TERMS_CACHE_TIME_KEY, {
+      [BILLING_TERMS_CACHE_KEY]: payload
+    });
+    setDefaultTermsConfig(payload);
+    return payload;
+  }, []);
+
   const upsertLocalProduct = useCallback((product) => {
     if (!product || !product.sku) return;
     const upperSku = String(product.sku).trim().toUpperCase();
@@ -222,6 +298,8 @@ export function useBillingV2Catalogs() {
     creditConfig,
     shippingRules,
     defaultShippingFee,
+    defaultTermsConfig,
+    saveDefaultTerms,
     upsertLocalProduct
   };
 }

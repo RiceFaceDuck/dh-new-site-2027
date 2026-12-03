@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { AlertTriangle, CheckCircle2, ScanText, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ScanText, Settings, Trash2, Upload } from 'lucide-react';
 import { getRenderableImageUrl, handleImageError } from 'dh-shared';
 import { formatMoney, PAYMENT_MODE_OPTIONS } from '../../utils/billingV2Formatters';
 
@@ -14,7 +14,8 @@ export default function PaymentAndSlipSection({
   onPaymentModeChange,
   onSlipUpload,
   onVerifySlipOcr,
-  onToggleAutoSlipOcr
+  onToggleAutoSlipOcr,
+  onOpenDefaultTerms
 }) {
   const fileInputRef = useRef(null);
   const slipPreviewUrl = draft.slipImage || draft.slipUrl;
@@ -27,9 +28,22 @@ export default function PaymentAndSlipSection({
       <section className="bv2-sheet p-4 sm:px-5">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
           <div>
-            <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-              ข้อกำหนดและเงื่อนไข
-            </label>
+            <div className="flex items-center gap-1.5 mb-1.5">
+              <label className="block text-[13px] font-semibold text-slate-800">
+                ข้อกำหนดและเงื่อนไข
+              </label>
+              {onOpenDefaultTerms && (
+                <button
+                  type="button"
+                  onClick={onOpenDefaultTerms}
+                  title="ตั้งค่าข้อกำหนดและเงื่อนไขเริ่มต้น (Default)"
+                  aria-label="ตั้งค่าข้อกำหนดและเงื่อนไขเริ่มต้น"
+                  className="inline-flex items-center justify-center w-6 h-6 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                >
+                  <Settings size={14} />
+                </button>
+              )}
+            </div>
             <textarea
               className="bv2-textarea"
               rows={4}

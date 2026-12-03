@@ -610,6 +610,7 @@ export function ReceiptA5Sheets({
                             bankAccountDisplay={bankAccountDisplay}
                             bankAccountLabel={bankAccountLabel}
                             copySlipUrl={isLastPage ? copySlipUrl : ''}
+                            terms={data?.terms || ''}
                         />
                     </div>
                 );
@@ -791,6 +792,7 @@ export default function ReceiptTemplate(props) {
                                     bankAccountDisplay={bankAccountDisplay}
                                     bankAccountLabel={bankAccountLabel}
                                     copySlipUrl={isLastPage ? copySlipUrl : ''}
+                                    terms={activeTab?.terms || ''}
                                 />
                             </div>
                         );

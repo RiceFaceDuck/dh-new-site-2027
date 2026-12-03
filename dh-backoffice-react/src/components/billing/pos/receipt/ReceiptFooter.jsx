@@ -22,7 +22,8 @@ export default function ReceiptFooter({
     _vatOnShipping = false,
     bankAccountDisplay = '',
     bankAccountLabel = 'รับโอนเข้าบัญชี',
-    copySlipUrl = ''
+    copySlipUrl = '',
+    terms = ''
 }) {
     const round2 = (val) => Math.round(Number(val || 0) * 100) / 100;
     const effectivePayableTotal = _payableTotal !== null && _payableTotal !== undefined
@@ -239,8 +240,10 @@ export default function ReceiptFooter({
 
             {/* Terms */}
             <div className="border-t border-dashed border-slate-300 pt-2 pb-1 mb-2">
-                <p className="text-[9.5px] leading-relaxed text-slate-800 font-normal">
-                    * คืนสินค้าได้ใน 7 วันหากไม่ผ่านการใช้งาน/ดัดแปลง สินค้าพร้อมกล่อง/บิลต้องอยู่ในสภาพสมบูรณ์ การโอนเงินผิดบัญชีบริษัทไม่รับผิดชอบทุกกรณี
+                <p className="text-[9.5px] leading-relaxed text-slate-800 font-normal whitespace-pre-line break-words">
+                    {typeof terms === 'string' && terms.trim()
+                        ? terms.trim()
+                        : '* คืนสินค้าได้ใน 7 วันหากไม่ผ่านการใช้งาน/ดัดแปลง สินค้าพร้อมกล่อง/บิลต้องอยู่ในสภาพสมบูรณ์ การโอนเงินผิดบัญชีบริษัทไม่รับผิดชอบทุกกรณี'}
                 </p>
             </div>
 

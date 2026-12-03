@@ -12,6 +12,7 @@ const QuickAddCustomerV2Modal = lazy(() => import('../modals/QuickAddCustomerV2M
 const QuickCreateSkuV2Modal = lazy(() => import('../modals/QuickCreateSkuV2Modal'));
 const PromoV2Modal = lazy(() => import('../modals/PromoV2Modal'));
 const FreebieV2Modal = lazy(() => import('../modals/FreebieV2Modal'));
+const DefaultTermsV2Modal = lazy(() => import('../modals/DefaultTermsV2Modal'));
 
 export default function ReceiptFormView({
   form,
@@ -21,6 +22,7 @@ export default function ReceiptFormView({
   const [quickSkuTarget, setQuickSkuTarget] = useState(null);
   const [showPromoModal, setShowPromoModal] = useState(false);
   const [showFreebieModal, setShowFreebieModal] = useState(false);
+  const [showDefaultTermsModal, setShowDefaultTermsModal] = useState(false);
   const [showA5Preview, setShowA5Preview] = useState(false);
 
   const {
@@ -130,6 +132,7 @@ export default function ReceiptFormView({
           onSlipUpload={form.handleSlipUpload}
           onVerifySlipOcr={() => form.handleVerifySlipOcr()}
           onToggleAutoSlipOcr={form.toggleAutoSlipOcr}
+          onOpenDefaultTerms={() => setShowDefaultTermsModal(true)}
         />
 
         <div className="h-4" />
@@ -235,6 +238,18 @@ export default function ReceiptFormView({
             onClose={() => setShowFreebieModal(false)}
             onUpdateDraft={form.updateDraft}
             onToggleFreebie={form.toggleFreebieItem}
+          />
+        </Suspense>
+      )}
+
+      {showDefaultTermsModal && (
+        <Suspense fallback={null}>
+          <DefaultTermsV2Modal
+            isOpen={showDefaultTermsModal}
+            defaultTermsConfig={form.defaultTermsConfig}
+            hasManagerAccess={form.hasManagerAccess}
+            onSave={form.handleSaveDefaultTerms}
+            onClose={() => setShowDefaultTermsModal(false)}
           />
         </Suspense>
       )}

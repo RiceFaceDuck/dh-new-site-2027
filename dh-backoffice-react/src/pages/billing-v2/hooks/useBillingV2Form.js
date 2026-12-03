@@ -11,6 +11,7 @@ import {
   sanitizeNum
 } from '../utils/billingV2Calculations';
 import {
+  DEFAULT_WARRANTY_TERMS,
   PAYMENT_MODE_OPTIONS,
   SHIPPING_METHOD_OPTIONS,
   resolveStaffNickname,
@@ -36,7 +37,8 @@ export function useBillingV2Form({
   onBackToList,
   onCustomerAddedLocally
 }) {
-  const { user, profile } = useAuth();
+  const { user, profile, isManagerOrOwner } = useAuth();
+  const hasManagerAccess = typeof isManagerOrOwner === 'function' ? isManagerOrOwner() : false;
   const loggedInNickname = resolveStaffNickname(profile, user);
   const currentUserUid = auth?.currentUser?.uid || user?.uid || null;
 
@@ -61,8 +63,22 @@ export function useBillingV2Form({
     creditConfig,
     shippingRules,
     defaultShippingFee,
+    defaultTermsConfig,
+    saveDefaultTerms,
     upsertLocalProduct
   } = useBillingV2Catalogs();
+
+  // Hydrate new bill's default terms from Firestore/session cache (without overwriting manual edits)
+  useEffect(() => {
+    if (editingOrder) return;
+    const configuredTerms = defaultTermsConfig?.defaultTerms;
+    if (!configuredTerms || configuredTerms === DEFAULT_WARRANTY_TERMS) return;
+    setDraft((prev) => {
+      if (prev.isEditing) return prev;
+      if (prev.terms && prev.terms !== DEFAULT_WARRANTY_TERMS) return prev;
+      return { ...prev, terms: configuredTerms };
+    });
+  }, [editingOrder, defaultTermsConfig?.defaultTerms]);
 
   // Scope calculation dependencies strictly to financial fields so typing notes/terms/refs never recomputes totals
   const calc = useMemo(
@@ -564,6 +580,29 @@ export function useBillingV2Form({
     cashInputRef
   });
 
+  const handleSaveDefaultTerms = useCallback(
+    async (newTerms, applyToCurrentBill = true) => {
+      if (!hasManagerAccess) {
+        toast.error('เฉพาะผู้จัดการหรือแอดมินที่สามารถบันทึกค่าเริ่มต้นได้');
+        return false;
+      }
+      try {
+        const saved = await saveDefaultTerms(newTerms, loggedInNickname, currentUserUid);
+        if (!saved) return false;
+        if (applyToCurrentBill) {
+          setDraft((prev) => ({ ...prev, terms: saved.defaultTerms }));
+        }
+        toast.success('บันทึกข้อกำหนดและเงื่อนไขเริ่มต้นเรียบร้อยแล้ว');
+        return true;
+      } catch (err) {
+        console.error('[BillingV2] Save default terms error:', err);
+        toast.error(`บันทึกค่าเริ่มต้นไม่สำเร็จ: ${err.message || 'กรุณาลองใหม่อีกครั้ง'}`);
+        return false;
+      }
+    },
+    [currentUserUid, hasManagerAccess, loggedInNickname, saveDefaultTerms]
+  );
+
   const handleQuickCustomerSelected = useCallback(
     (custObj, isNewlyCreated = false) => {
       if (isNewlyCreated) onCustomerAddedLocally?.(custObj);
@@ -578,6 +617,9 @@ export function useBillingV2Form({
     products,
     activePromotions,
     activeFreebies,
+    hasManagerAccess,
+    defaultTermsConfig,
+    handleSaveDefaultTerms,
     isSaving,
     isUploadingSlip,
     isVerifyingOcr,
