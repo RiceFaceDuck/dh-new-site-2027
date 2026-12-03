@@ -92,7 +92,8 @@ export default function ProductSearchPortal({
       {previewProduct && previewBoxStyle && (
         <div
           style={previewBoxStyle}
-          className="bv2-portal-root pointer-events-none bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden"
+          onMouseDown={(e) => e.preventDefault()}
+          className="bv2-portal-root select-none bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden"
         >
           <div className="w-full aspect-square bg-slate-50 border-b border-slate-100 flex items-center justify-center p-2 overflow-hidden">
             {hasValidPreviewImg ? (
