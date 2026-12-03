@@ -1,7 +1,13 @@
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { PackagePlus, PenLine } from 'lucide-react';
+import { ImageOff, PackagePlus, PenLine } from 'lucide-react';
+import { getRenderableImageUrl, handleImageError } from 'dh-shared';
 import { formatMoney } from '../../utils/billingV2Formatters';
 import { resolveStockNum } from '../../utils/productSearchRanker';
+
+const PREVIEW_MAX_W = 216;
+const PREVIEW_MIN_W = 176;
+const PREVIEW_GAP = 10;
 
 export default function ProductSearchPortal({
   openRowDropdown,
@@ -17,9 +23,57 @@ export default function ProductSearchPortal({
   onOpenQuickSku,
   onCloseDropdown
 }) {
+  const [failedImgKey, setFailedImgKey] = useState('');
+
   if (openRowDropdown === null || !dropdownRect) return null;
 
   const trimmedQuery = activeRowQuery.trim();
+  const previewProduct = activeMatches.length > 0 ? activeMatches[highlightIdx] || activeMatches[0] : null;
+  const rawPreviewImg =
+    previewProduct?.image ||
+    previewProduct?.imageUrl ||
+    (Array.isArray(previewProduct?.images) ? previewProduct.images[0] : '') ||
+    '';
+  const renderablePreviewImg = rawPreviewImg ? getRenderableImageUrl(rawPreviewImg) : '';
+  const previewImgKey = `${previewProduct?.sku || previewProduct?.id || ''}|${rawPreviewImg}`;
+  const hasValidPreviewImg = Boolean(renderablePreviewImg) && failedImgKey !== previewImgKey;
+
+  const previewPrice = previewProduct
+    ? priceMode === 'wholesale'
+      ? Number(previewProduct.Price ?? previewProduct.retailPrice ?? 0)
+      : Number(previewProduct.retailPrice ?? previewProduct.Price ?? 0)
+    : 0;
+  const previewStock = previewProduct ? resolveStockNum(previewProduct) : 0;
+
+  // Compute floating preview card position (prefers LEFT of dropdown per desktop layout, falls back to RIGHT)
+  let previewBoxStyle = null;
+  if (previewProduct && typeof window !== 'undefined') {
+    const availLeft = dropdownRect.left - PREVIEW_GAP - 8;
+    const availRight = window.innerWidth - (dropdownRect.left + dropdownRect.width) - PREVIEW_GAP - 8;
+    if (availLeft >= PREVIEW_MIN_W) {
+      const width = Math.min(PREVIEW_MAX_W, availLeft);
+      previewBoxStyle = {
+        position: 'fixed',
+        ...(dropdownRect.openUpward
+          ? { bottom: `${dropdownRect.bottom}px` }
+          : { top: `${dropdownRect.top}px` }),
+        left: `${Math.max(8, dropdownRect.left - width - PREVIEW_GAP)}px`,
+        width: `${width}px`,
+        zIndex: 96
+      };
+    } else if (availRight >= PREVIEW_MIN_W) {
+      const width = Math.min(PREVIEW_MAX_W, availRight);
+      previewBoxStyle = {
+        position: 'fixed',
+        ...(dropdownRect.openUpward
+          ? { bottom: `${dropdownRect.bottom}px` }
+          : { top: `${dropdownRect.top}px` }),
+        left: `${dropdownRect.left + dropdownRect.width + PREVIEW_GAP}px`,
+        width: `${width}px`,
+        zIndex: 96
+      };
+    }
+  }
 
   const triggerQuickSku = (e) => {
     e.preventDefault();
@@ -34,19 +88,75 @@ export default function ProductSearchPortal({
   };
 
   return createPortal(
-    <div
-      style={{
-        position: 'fixed',
-        ...(dropdownRect.openUpward
-          ? { bottom: `${dropdownRect.bottom}px` }
-          : { top: `${dropdownRect.top}px` }),
-        left: `${dropdownRect.left}px`,
-        width: `${dropdownRect.width}px`,
-        maxHeight: `${dropdownRect.maxHeight}px`,
-        zIndex: 95
-      }}
-      className="bv2-portal-root bg-white border border-slate-200 rounded-lg shadow-2xl overflow-y-auto"
-    >
+    <>
+      {previewProduct && previewBoxStyle && (
+        <div
+          style={previewBoxStyle}
+          className="bv2-portal-root pointer-events-none bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden"
+        >
+          <div className="w-full aspect-square bg-slate-50 border-b border-slate-100 flex items-center justify-center p-2 overflow-hidden">
+            {hasValidPreviewImg ? (
+              <img
+                key={previewImgKey}
+                src={renderablePreviewImg}
+                alt={previewProduct.name || previewProduct.sku || 'สินค้า'}
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  const beforeSrc = e.currentTarget.src;
+                  handleImageError(e, rawPreviewImg);
+                  if (e.currentTarget.src === beforeSrc) {
+                    setFailedImgKey(previewImgKey);
+                  }
+                }}
+                className="w-full h-full object-contain rounded-md"
+              />
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-1.5 text-slate-400">
+                <ImageOff size={28} strokeWidth={1.5} />
+                <span className="text-[11px] font-medium">ไม่มีรูปสินค้า</span>
+              </div>
+            )}
+          </div>
+          <div className="p-2.5 space-y-1">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="bv2-num px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10.5px] font-semibold border border-slate-200 truncate">
+                {previewProduct.sku}
+              </span>
+              <span className="bv2-num text-[12.5px] font-bold text-slate-900 whitespace-nowrap">
+                ฿{formatMoney(previewPrice)}
+              </span>
+            </div>
+            <p className="text-[11.5px] font-medium text-slate-700 line-clamp-2 leading-snug">
+              {previewProduct.name}
+            </p>
+            <div
+              className={`text-[10.5px] font-semibold ${
+                previewStock <= 0
+                  ? 'text-red-500'
+                  : previewStock <= 3
+                    ? 'text-amber-600'
+                    : 'text-emerald-600'
+              }`}
+            >
+              {previewStock <= 0 ? 'สินค้าหมด (0)' : `คงเหลือ ${previewStock} ชิ้น`}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div
+        style={{
+          position: 'fixed',
+          ...(dropdownRect.openUpward
+            ? { bottom: `${dropdownRect.bottom}px` }
+            : { top: `${dropdownRect.top}px` }),
+          left: `${dropdownRect.left}px`,
+          width: `${dropdownRect.width}px`,
+          maxHeight: `${dropdownRect.maxHeight}px`,
+          zIndex: 95
+        }}
+        className="bv2-portal-root bg-white border border-slate-200 rounded-lg shadow-2xl overflow-y-auto"
+      >
       <div className="sticky top-0 z-10 flex items-center justify-between px-3 py-1.5 bg-slate-50 border-b border-slate-200 text-[11px] text-slate-500">
         <span>
           {trimmedQuery
@@ -192,7 +302,8 @@ export default function ProductSearchPortal({
           </div>
         </>
       )}
-    </div>,
+      </div>
+    </>,
     document.body
   );
 }
