@@ -5,6 +5,8 @@ import { safeJsonParse } from 'dh-shared';
 import { auth } from '../../../firebase/config';
 import { useAuth } from '../../../contexts/AuthContext';
 import { billingService } from '../../../firebase/billingService';
+import { userService } from '../../../firebase/userService';
+import { settingsService, DEFAULT_ROLE_TIER_SETTINGS } from '../../../firebase/settingsService';
 import {
   calculateBillingV2Totals,
   isWholesaleCustomer,
@@ -35,7 +37,8 @@ export function useBillingV2Form({
   onSavedAndShowA5,
   onSavedDraft,
   onBackToList,
-  onCustomerAddedLocally
+  onCustomerAddedLocally,
+  onCustomerUpdatedLocally
 }) {
   const { user, profile, isManagerOrOwner } = useAuth();
   const hasManagerAccess = typeof isManagerOrOwner === 'function' ? isManagerOrOwner() : false;
@@ -49,6 +52,25 @@ export function useBillingV2Form({
   );
   const [isSaving, setIsSaving] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const [roleOptions, setRoleOptions] = useState(() => DEFAULT_ROLE_TIER_SETTINGS.roles);
+  const [isUpdatingCustomerRole, setIsUpdatingCustomerRole] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    settingsService
+      .getRoleTierConfig()
+      .then((cfg) => {
+        if (active && Array.isArray(cfg?.roles) && cfg.roles.length > 0) {
+          setRoleOptions(cfg.roles);
+        }
+      })
+      .catch(() => {
+        // Fallback to DEFAULT_ROLE_TIER_SETTINGS.roles
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const submitLockRef = useRef(false);
   const hydratedEditCustomerKeyRef = useRef(null);
@@ -611,6 +633,56 @@ export function useBillingV2Form({
     [onCustomerAddedLocally, selectCustomer]
   );
 
+  const handleCustomerRoleChange = useCallback(
+    async (newRole) => {
+      const targetRole = String(newRole || '').trim();
+      const currentCustomer = draft.customer;
+      const uid = currentCustomer?.uid || currentCustomer?.id;
+      if (!targetRole || !currentCustomer || !uid || uid === 'WALK-IN') return;
+      if ((currentCustomer.role || currentCustomer.rank) === targetRole) return;
+
+      const prevCustomer = currentCustomer;
+      const prevPriceMode = draft.priceMode;
+      const updatedCustomer = { ...currentCustomer, role: targetRole, rank: targetRole };
+      const targetPriceMode = isWholesaleCustomer(updatedCustomer) ? 'wholesale' : 'retail';
+
+      // Optimistically update bill customer, priceMode, and item unit prices
+      setDraft((prev) => ({
+        ...prev,
+        customer: updatedCustomer,
+        priceMode: targetPriceMode,
+        items: (prev.items || []).map((item) => {
+          if (item.isFreebie || !item.sku) return item;
+          const nextPrice =
+            targetPriceMode === 'wholesale'
+              ? item.baseWholesale || item.price
+              : item.baseRetail || item.price;
+          return { ...item, price: Number(nextPrice || item.price || 0) };
+        })
+      }));
+
+      setIsUpdatingCustomerRole(true);
+      try {
+        await userService.updateCustomerProfile(uid, { role: targetRole, rank: targetRole });
+        onCustomerUpdatedLocally?.(updatedCustomer);
+        toast.success(
+          `เปลี่ยนประเภทลูกค้าเป็น "${targetRole}" แล้ว (${targetPriceMode === 'wholesale' ? 'ราคาส่ง' : 'ราคาปลีก'})`
+        );
+      } catch (err) {
+        console.error('[BillingV2] Update customer role error:', err);
+        setDraft((prev) => ({
+          ...prev,
+          customer: prevCustomer,
+          priceMode: prevPriceMode
+        }));
+        toast.error(`เปลี่ยนประเภทลูกค้าไม่สำเร็จ: ${err.message || 'กรุณาลองใหม่'}`);
+      } finally {
+        setIsUpdatingCustomerRole(false);
+      }
+    },
+    [draft.customer, draft.priceMode, onCustomerUpdatedLocally]
+  );
+
   return {
     draft,
     calc,
@@ -630,6 +702,9 @@ export function useBillingV2Form({
     cashInputRef,
     updateDraft,
     selectCustomer,
+    roleOptions,
+    isUpdatingCustomerRole,
+    handleCustomerRoleChange,
     pickProductForRow,
     upsertLocalProduct,
     handleQuickSkuReady,

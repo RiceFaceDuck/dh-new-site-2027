@@ -13,7 +13,12 @@ export default function BillingV2FormContainer({
   onSavedDraft,
   onBackToList
 }) {
-  const { customers: cachedCustomers } = useCustomerData({
+  const {
+    customers: cachedCustomers,
+    setCustomers: setCachedCustomers,
+    fetchCustomers,
+    isRefreshing: isRefreshingCustomers
+  } = useCustomerData({
     enableActiveStats: false,
     enableFocusRefresh: false,
     deltaThrottleMs: 5 * 60 * 1000
@@ -29,14 +34,41 @@ export default function BillingV2FormContainer({
     setLocalAddedCustomers((prev) => [cust, ...prev]);
   }, []);
 
+  const handleCustomerUpdatedLocally = useCallback(
+    (updatedCust) => {
+      if (!updatedCust) return;
+      const targetId = updatedCust.uid || updatedCust.id;
+      if (!targetId) return;
+      const patchList = (list) =>
+        (Array.isArray(list) ? list : []).map((c) =>
+          c.uid === targetId || c.id === targetId ? { ...c, ...updatedCust } : c
+        );
+      setLocalAddedCustomers(patchList);
+      setCachedCustomers(patchList);
+    },
+    [setCachedCustomers]
+  );
+
+  const handleRefreshCustomers = useCallback(() => {
+    return fetchCustomers(false);
+  }, [fetchCustomers]);
+
   const form = useBillingV2Form({
     customers: mergedCustomers,
     editingOrder,
     onSavedAndShowA5,
     onSavedDraft,
     onBackToList,
-    onCustomerAddedLocally: handleCustomerAddedLocally
+    onCustomerAddedLocally: handleCustomerAddedLocally,
+    onCustomerUpdatedLocally: handleCustomerUpdatedLocally
   });
 
-  return <ReceiptFormView form={form} customers={mergedCustomers} />;
+  return (
+    <ReceiptFormView
+      form={form}
+      customers={mergedCustomers}
+      onRefreshCustomers={handleRefreshCustomers}
+      isRefreshingCustomers={isRefreshingCustomers}
+    />
+  );
 }

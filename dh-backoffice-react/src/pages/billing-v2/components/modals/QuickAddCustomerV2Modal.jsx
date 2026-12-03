@@ -5,6 +5,7 @@ import { useQuickAddCustomer } from '../../hooks/useQuickAddCustomer';
 
 export default function QuickAddCustomerV2Modal({
   isOpen,
+  initialQuery = '',
   existingCustomers = [],
   onClose,
   onCustomerSelected
@@ -28,6 +29,7 @@ export default function QuickAddCustomerV2Modal({
     handleSaveNewCustomer
   } = useQuickAddCustomer({
     isOpen,
+    initialQuery,
     existingCustomers,
     onCustomerSelected
   });

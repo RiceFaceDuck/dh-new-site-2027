@@ -5,7 +5,7 @@ import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { findBestCustomerMatches, normalizePhone } from '../../Customers/services/customerMatchingService';
 import { quickCustomerService } from '../../../components/billing/pos/settings/customer/services/quickCustomerService';
 
-export function useQuickAddCustomer({ isOpen, existingCustomers = [], onCustomerSelected }) {
+export function useQuickAddCustomer({ isOpen, initialQuery = '', existingCustomers = [], onCustomerSelected }) {
   const [rawText, setRawText] = useState('');
   const [formExpanded, setFormExpanded] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -15,17 +15,6 @@ export function useQuickAddCustomer({ isOpen, existingCustomers = [], onCustomer
   const [role, setRole] = useState('ร้านช่าง (Wholesale)');
   const [addressLine, setAddressLine] = useState('');
   const [parsedMeta, setParsedMeta] = useState({});
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setRawText('');
-    setFormExpanded(false);
-    setAccountName('');
-    setPhone('');
-    setRole('ร้านช่าง (Wholesale)');
-    setAddressLine('');
-    setParsedMeta({});
-  }, [isOpen]);
 
   const handlePasteChange = (val) => {
     setRawText(val);
@@ -38,7 +27,7 @@ export function useQuickAddCustomer({ isOpen, existingCustomers = [], onCustomer
     }
     const parsed = parseCustomerAddress(val) || {};
     setParsedMeta(parsed);
-    const resolvedName = parsed.accountName || parsed.storeName || parsed.contactName || '';
+    const resolvedName = parsed.accountName || parsed.storeName || parsed.contactName || val.trim();
     const resolvedPhone = parsed.phone || parsed.phoneNumber || '';
     const resolvedAddr = [
       parsed.addressLine,
@@ -53,6 +42,23 @@ export function useQuickAddCustomer({ isOpen, existingCustomers = [], onCustomer
     setPhone(resolvedPhone);
     setAddressLine(resolvedAddr);
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setFormExpanded(false);
+    setRole('ร้านช่าง (Wholesale)');
+    const seed = String(initialQuery || '').trim();
+    if (seed) {
+      handlePasteChange(seed);
+    } else {
+      setRawText('');
+      setAccountName('');
+      setPhone('');
+      setAddressLine('');
+      setParsedMeta({});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialQuery]);
 
   // R22: Pure In-Memory Duplicate Detection (0 Firestore Reads)
   const matchRows = useMemo(() => {

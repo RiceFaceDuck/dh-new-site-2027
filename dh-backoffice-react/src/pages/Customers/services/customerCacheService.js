@@ -590,10 +590,15 @@ export const syncCustomerToDirectoryChunk = async (customer, action = 'upsert') 
           status: customer.status || 'active'
         };
 
-        const existingIndex = items.findIndex(c =>
-          (targetId && (c.id === targetId || c.uid === targetId)) ||
-          (newEntry.phone && newEntry.phone !== '-' && c.phone === newEntry.phone)
-        );
+        const newPhoneDigits = normalizePhone(newEntry.phone);
+        const existingIndex = items.findIndex(c => {
+          if (targetId && (c.id === targetId || c.uid === targetId)) return true;
+          if (newPhoneDigits && newPhoneDigits.length >= 9) {
+            const candPhoneDigits = normalizePhone(c.phone || c.phoneNumber);
+            if (candPhoneDigits && candPhoneDigits === newPhoneDigits) return true;
+          }
+          return false;
+        });
 
         if (existingIndex >= 0) {
           const old = items[existingIndex] || {};

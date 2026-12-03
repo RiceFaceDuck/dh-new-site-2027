@@ -24,8 +24,54 @@ export function normalizePhone(phone) {
 }
 
 /**
+ * Extracts a leading legacy customer code (2-6 digits followed by store/customer name).
+ * e.g. "9868 ร้าน it support" -> "9868". Trailing numbers are ignored.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export function extractLeadingLegacyCode(text) {
+  if (!text) return '';
+  const m = String(text).trim().match(/^(\d{2,6})\s+(?=[^\d\s])/);
+  return m ? m[1] : '';
+}
+
+/**
+ * Strips leading legacy code and Thai commercial/honorific prefixes (even when stacked, e.g. "9868 ร้าน ..."),
+ * returning both a flat normalized string and clean word tokens for smart shop comparison.
+ *
+ * @param {string} text
+ * @returns {{ coreFlat: string, tokens: string[], legacyCode: string }}
+ */
+export function analyzeShopName(text) {
+  if (!text) return { coreFlat: '', tokens: [], legacyCode: '' };
+  let s = String(text).trim().toLowerCase();
+  const legacyCode = extractLeadingLegacyCode(s);
+
+  if (legacyCode) {
+    s = s.replace(/^\d{2,6}\s+/, '');
+  }
+
+  const prefixRegex = /^(?:ร้านค้า|ร้าน|ช่าง|คุณ|บจก\.|หจก\.|บริษัท|ห้างหุ้นส่วนจำกัด|นาย|นางสาว|นาง|บ\.|หจก)\s*/i;
+  let prev;
+  do {
+    prev = s;
+    s = s.replace(prefixRegex, '').trim();
+  } while (s !== prev);
+
+  const tokens = s
+    .replace(/[^\u0E00-\u0E7Fa-z0-9\s]/gi, ' ')
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  const coreFlat = tokens.join('');
+  return { coreFlat, tokens, legacyCode };
+}
+
+/**
  * Normalizes Thai store and customer names for fuzzy/clean comparison.
- * Strips formal prefixes ("ร้าน", "คุณ", "ช่าง", "บจก.", "หจก.", "บริษัท", "นาย", "นาง", "นางสาว"),
+ * Strips leading legacy customer code, formal prefixes ("ร้าน", "คุณ", "ช่าง", "บจก.", "หจก.", "บริษัท", "นาย", "นาง", "นางสาว"),
  * punctuation, and excessive spaces.
  * 
  * @param {string} text 
@@ -33,21 +79,7 @@ export function normalizePhone(phone) {
  */
 export function normalizeThaiText(text) {
   if (!text) return '';
-  let s = String(text).trim().toLowerCase();
-  
-  // Strip common Thai commercial and honorific prefixes
-  const prefixes = [
-    /^(ร้าน|ช่าง|คุณ|บจก\.|หจก\.|บริษัท|ห้างหุ้นส่วนจำกัด|นาย|นางสาว|นาง)\s*/i,
-    /^(ร้านค้า|บ\.|หจก)\s*/i
-  ];
-  
-  for (const prefix of prefixes) {
-    s = s.replace(prefix, '');
-  }
-  
-  // Remove non-word characters except Thai and standard alphanumeric
-  s = s.replace(/[^\u0E00-\u0E7Fa-z0-9]/gi, '');
-  return s.trim();
+  return analyzeShopName(text).coreFlat;
 }
 
 /**
@@ -103,9 +135,14 @@ export function calculateCustomerMatchScore(parsed = {}, candidate = {}) {
     matchReasons.push('อีเมลตรงกัน');
   }
 
-  // 3. Name & Store Name Comparison (Weight: up to 35 pts)
+  // 3. Name, Store Name & Leading Legacy Code Comparison (Weight: up to 40 pts)
+  // Generic repair-shop industry words that should NEVER trigger a false duplicate match on their own
   const GENERIC_SHOP_WORDS = new Set([
-    'คอม', 'ไอที', 'การช่าง', 'เซอร์วิส', 'เทรดดิ้ง', 'ช็อป', 'shop', 'service', 'computer', 'store', 'mobile', 'phone'
+    'คอม', 'คอมพิวเตอร์', 'ไอที', 'การช่าง', 'เซอร์วิส', 'เทรดดิ้ง', 'ช็อป', 'ซ่อม',
+    'โน้ตบุ๊ค', 'โน๊ตบุ๊ค', 'อิเล็กทรอนิกส์', 'เทคโนโลยี', 'โซลูชั่น', 'ร้าน', 'ช่าง',
+    'it', 'fix', 'com', 'computer', 'service', 'services', 'repair', 'notebook',
+    'laptop', 'tech', 'technology', 'shop', 'store', 'mobile', 'phone', 'center',
+    'solution', 'solutions', 'group', 'part', 'parts', 'support'
   ]);
   // Guard: Placeholder / default fallback names must NEVER trigger cross-customer matches
   const PLACEHOLDER_NAMES = new Set([
@@ -113,68 +150,118 @@ export function calculateCustomerMatchScore(parsed = {}, candidate = {}) {
   ]);
   const isRealName = (n) => Boolean(n && n.length >= 2 && !PLACEHOLDER_NAMES.has(n));
 
-  const parsedNames = [
-    normalizeThaiText(parsed.storeName),
-    normalizeThaiText(parsed.customerName),
-    normalizeThaiText(parsed.name),
-    normalizeThaiText(parsed.accountName)
-  ].filter(isRealName);
+  const parsedRawNames = [
+    parsed.storeName,
+    parsed.customerName,
+    parsed.name,
+    parsed.accountName
+  ].filter(Boolean);
 
-  const candStoreName = normalizeThaiText(candidate.storeName);
-  const candAdStoreTitle = normalizeThaiText(candidate.adStoreTitle);
-  const targetStoreTokens = [candStoreName, candAdStoreTitle].filter(s => isRealName(s) && s.length >= 3 && !GENERIC_SHOP_WORDS.has(s));
+  const candRawNames = [
+    candidate.storeName,
+    candidate.adStoreTitle,
+    candidate.displayName,
+    candidate.accountName,
+    candidate.contactName,
+    candidate.firstName
+  ].filter(Boolean);
 
-  const candNames = [
-    candStoreName,
-    candAdStoreTitle,
-    normalizeThaiText(candidate.displayName),
-    normalizeThaiText(candidate.accountName),
-    normalizeThaiText(candidate.contactName),
-    normalizeThaiText(candidate.firstName)
-  ].filter(isRealName);
+  const parsedAnalyses = parsedRawNames
+    .map((r) => analyzeShopName(r))
+    .filter((a) => isRealName(a.coreFlat) || Boolean(a.legacyCode));
+
+  const candAnalyses = candRawNames
+    .map((r) => analyzeShopName(r))
+    .filter((a) => isRealName(a.coreFlat) || Boolean(a.legacyCode));
+
+  const candStoreCoreSet = new Set(
+    [candidate.storeName, candidate.adStoreTitle, candidate.accountName, candidate.displayName]
+      .map((r) => analyzeShopName(r).coreFlat)
+      .filter((s) => isRealName(s) && s.length >= 3 && !GENERIC_SHOP_WORDS.has(s))
+  );
+
+  // 3A. Leading Legacy Code exact match (e.g. "9868" in "9868 ร้าน it support")
+  const parsedCodes = new Set(parsedAnalyses.map((a) => a.legacyCode).filter(Boolean));
+  const candCodes = new Set(candAnalyses.map((a) => a.legacyCode).filter(Boolean));
+  let matchedLegacyCode = '';
+  for (const code of parsedCodes) {
+    if (candCodes.has(code)) {
+      matchedLegacyCode = code;
+      break;
+    }
+  }
 
   let nameScore = 0;
   let nameMatchedStr = '';
 
-  for (const pName of parsedNames) {
-    if (pName.length < 2) continue;
-    for (const cName of candNames) {
-      if (cName.length < 2) continue;
-      if (pName === cName) {
-        if (targetStoreTokens.includes(cName)) {
-          nameScore = Math.max(nameScore, 35);
-          nameMatchedStr = `ชื่อร้านตรงกับในระบบ 100% (${candidate.adStoreTitle || candidate.storeName || ''})`;
+  if (matchedLegacyCode) {
+    nameScore = Math.max(nameScore, 35);
+    nameMatchedStr = `รหัสลูกค้าเก่าตรงกัน (${matchedLegacyCode})`;
+  }
+
+  // 3B. Core Name & Industry-Aware Token Comparison
+  const getSpecificTokens = (tokens) =>
+    tokens.filter((t) => t.length >= 2 && !GENERIC_SHOP_WORDS.has(t));
+
+  for (const p of parsedAnalyses) {
+    if (!isRealName(p.coreFlat)) continue;
+    for (const c of candAnalyses) {
+      if (!isRealName(c.coreFlat)) continue;
+
+      if (p.coreFlat === c.coreFlat) {
+        // Exact core name match (e.g. "it support" === "9868 ร้าน it support")
+        if (candStoreCoreSet.has(c.coreFlat) || p.tokens.length >= 2) {
+          nameScore = Math.max(nameScore, 40);
+          nameMatchedStr = `ชื่อร้านตรงกับในระบบ 100% (${candidate.adStoreTitle || candidate.storeName || candidate.accountName || ''})`;
         } else {
-          nameScore = Math.max(nameScore, 25);
+          nameScore = Math.max(nameScore, 35);
           nameMatchedStr = 'ชื่อผู้ติดต่อตรงกัน 100%';
         }
         break;
+      }
+
+      // Token-level smart comparison: never match solely on a single generic word like "it" or "fix"
+      const pSpec = getSpecificTokens(p.tokens);
+      const cSpec = getSpecificTokens(c.tokens);
+      const sharedSpec = pSpec.filter((t) => cSpec.includes(t));
+
+      if (sharedSpec.length > 0) {
+        const minSpecLen = Math.min(pSpec.length, cSpec.length);
+        if (sharedSpec.length === minSpecLen) {
+          nameScore = Math.max(nameScore, 35);
+          nameMatchedStr = `พบชื่อร้านใกล้เคียงมาก (${candidate.adStoreTitle || candidate.storeName || candidate.accountName || ''})`;
+        } else {
+          nameScore = Math.max(nameScore, 20);
+          if (!nameMatchedStr) nameMatchedStr = 'ชื่อร้านหรือชื่อผู้ติดต่อใกล้เคียง';
+        }
+      } else if (pSpec.length === 0 && cSpec.length === 0) {
+        // Both names consist solely of generic words (e.g. "it support" vs "it support center")
+        // Require >= 2 shared tokens AND full containment of the shorter token list
+        const sharedAll = p.tokens.filter((t) => c.tokens.includes(t));
+        const minLen = Math.min(p.tokens.length, c.tokens.length);
+        if (minLen >= 2 && sharedAll.length === minLen) {
+          nameScore = Math.max(nameScore, 35);
+          nameMatchedStr = `พบชื่อร้านตรงกับในระบบ (${candidate.adStoreTitle || candidate.storeName || candidate.accountName || ''})`;
+        }
       } else if (
-        targetStoreTokens.includes(cName) &&
-        pName.includes(cName)
+        candStoreCoreSet.has(c.coreFlat) &&
+        p.coreFlat.includes(c.coreFlat) &&
+        cSpec.length > 0
       ) {
-        // High confidence: Pasted address contains the exact store name token (e.g. Aor.ACC)
-        nameScore = Math.max(nameScore, 30);
+        nameScore = Math.max(nameScore, 35);
         nameMatchedStr = `พบชื่อร้านตรงกับในระบบ (${candidate.adStoreTitle || candidate.storeName || ''})`;
-        break;
-      } else if (
-        (pName.length >= 4 && cName.includes(pName)) ||
-        (cName.length >= 4 && pName.includes(cName))
-      ) {
-        nameScore = Math.max(nameScore, 15);
-        if (!nameMatchedStr) nameMatchedStr = 'ชื่อร้านหรือชื่อผู้ติดต่อใกล้เคียงมาก';
       }
     }
-    if (nameScore >= 35) break;
+    if (nameScore >= 40) break;
   }
 
-  // Fallback: Check raw address/text for exact storeName or adStoreTitle occurrence
-  if (nameScore < 30 && targetStoreTokens.length > 0) {
+  // Fallback: Check raw address/text for exact storeName or adStoreTitle occurrence (only if non-generic)
+  if (nameScore < 35 && candStoreCoreSet.size > 0) {
     const rawNormalized = normalizeThaiText(parsed.rawText || parsed.rawAddress || '');
     if (rawNormalized) {
-      for (const token of targetStoreTokens) {
-        if (rawNormalized.includes(token)) {
-          nameScore = Math.max(nameScore, 30);
+      for (const token of candStoreCoreSet) {
+        if (token.length >= 4 && rawNormalized.includes(token)) {
+          nameScore = Math.max(nameScore, 35);
           nameMatchedStr = `พบชื่อร้านตรงกับในระบบ (${candidate.adStoreTitle || candidate.storeName || ''})`;
           break;
         }

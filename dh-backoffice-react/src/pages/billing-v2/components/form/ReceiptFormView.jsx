@@ -16,9 +16,12 @@ const DefaultTermsV2Modal = lazy(() => import('../modals/DefaultTermsV2Modal'));
 
 export default function ReceiptFormView({
   form,
-  customers
+  customers,
+  onRefreshCustomers,
+  isRefreshingCustomers = false
 }) {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
+  const [quickAddInitialQuery, setQuickAddInitialQuery] = useState('');
   const [quickSkuTarget, setQuickSkuTarget] = useState(null);
   const [showPromoModal, setShowPromoModal] = useState(false);
   const [showFreebieModal, setShowFreebieModal] = useState(false);
@@ -87,7 +90,15 @@ export default function ReceiptFormView({
               customers={customers}
               customerInputRef={form.customerInputRef}
               onSelectCustomer={form.selectCustomer}
-              onOpenQuickAddCustomer={() => setShowQuickAdd(true)}
+              onOpenQuickAddCustomer={(seedText = '') => {
+                setQuickAddInitialQuery(typeof seedText === 'string' ? seedText : '');
+                setShowQuickAdd(true);
+              }}
+              onRefreshCustomers={onRefreshCustomers}
+              isRefreshingCustomers={isRefreshingCustomers}
+              roleOptions={form.roleOptions}
+              isUpdatingCustomerRole={form.isUpdatingCustomerRole}
+              onChangeCustomerRole={form.handleCustomerRoleChange}
               onUpdateDraft={form.updateDraft}
               onShippingChange={form.handleShippingChange}
             />
@@ -188,6 +199,7 @@ export default function ReceiptFormView({
         <Suspense fallback={null}>
           <QuickAddCustomerV2Modal
             isOpen={showQuickAdd}
+            initialQuery={quickAddInitialQuery}
             existingCustomers={customers}
             onClose={() => setShowQuickAdd(false)}
             onCustomerSelected={(cust, isNew) => {

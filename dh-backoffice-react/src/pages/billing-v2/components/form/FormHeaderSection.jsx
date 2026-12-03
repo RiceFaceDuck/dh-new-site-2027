@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, UserPlus, Wallet } from 'lucide-react';
+import { Lock, RefreshCw, UserPlus, Wallet } from 'lucide-react';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { formatMoney, SHIPPING_METHOD_OPTIONS } from '../../utils/billingV2Formatters';
 
@@ -9,6 +9,11 @@ export default function FormHeaderSection({
   customerInputRef,
   onSelectCustomer,
   onOpenQuickAddCustomer,
+  onRefreshCustomers,
+  isRefreshingCustomers = false,
+  roleOptions = [],
+  isUpdatingCustomerRole = false,
+  onChangeCustomerRole,
   onUpdateDraft,
   onShippingChange
 }) {
@@ -26,28 +31,45 @@ export default function FormHeaderSection({
     ? getCustomerDisplayName(draft.customer, '')
     : draft.walkInName || '';
 
-  // Pre-build customer search index once per directory load (avoids regex + lowercase per keystroke)
+  // Pre-build multi-field customer search index once per directory load
   const indexedCustomers = useMemo(() => {
-    return (customers || []).map((c) => ({
-      customer: c,
-      nameLower: getCustomerDisplayName(c, '').toLowerCase(),
-      phoneDigits: String(c.phone || c.phoneNumber || '').replace(/\D/g, ''),
-      codeLower: String(c.accountId || c.customerCode || '').toLowerCase()
-    }));
+    return (customers || []).map((c) => {
+      const searchBlob = [
+        getCustomerDisplayName(c, ''),
+        c.storeName,
+        c.accountName,
+        c.displayName,
+        c.contactName,
+        c.firstName,
+        c.accountId,
+        c.customerCode
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      const rawPhoneDigits = String(c.phone || c.phoneNumber || '').replace(/\D/g, '');
+      return {
+        customer: c,
+        searchBlob,
+        phoneDigits: rawPhoneDigits.length >= 9 ? rawPhoneDigits : ''
+      };
+    });
   }, [customers]);
 
   const filteredCustomers = useMemo(() => {
     const q = (custQuery || '').trim().toLowerCase();
-    const qDigits = q.replace(/\D/g, '');
     if (!q) return (customers || []).slice(0, 12);
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const qDigits = q.replace(/\D/g, '');
     const out = [];
     for (let i = 0; i < indexedCustomers.length; i += 1) {
       const item = indexedCustomers[i];
-      if (
-        item.nameLower.includes(q) ||
-        item.codeLower.includes(q) ||
-        (qDigits.length >= 3 && item.phoneDigits.includes(qDigits))
-      ) {
+      const matchesAllTokens = tokens.every((tok) => {
+        if (item.searchBlob.includes(tok)) return true;
+        const tokDigits = tok.replace(/\D/g, '');
+        return tokDigits.length >= 3 && item.phoneDigits.includes(tokDigits);
+      });
+      if (matchesAllTokens || (qDigits.length >= 3 && item.phoneDigits.includes(qDigits))) {
         out.push(item.customer);
         if (out.length >= 15) break;
       }
@@ -56,6 +78,13 @@ export default function FormHeaderSection({
   }, [custQuery, customers, indexedCustomers]);
 
   const walletBalance = Number(draft.customer?.walletBalance ?? draft.customer?.dhWallet ?? 0);
+  const currentCustomerRole = draft.customer?.role || draft.customer?.rank || '';
+  const hasCurrentRoleInOptions = useMemo(() => {
+    if (!currentCustomerRole) return true;
+    return (roleOptions || []).some(
+      (r) => r.name === currentCustomerRole || r.id === currentCustomerRole
+    );
+  }, [currentCustomerRole, roleOptions]);
 
   return (
     <div className="space-y-3.5 max-w-[940px]">
@@ -96,8 +125,22 @@ export default function FormHeaderSection({
           {dropdownOpen && (
             <div className="bv2-combo-dropdown">
               {filteredCustomers.length === 0 ? (
-                <div className="px-3 py-2.5 text-[12.5px] text-slate-500">
-                  ไม่พบลูกค้าในแคช — กด &quot;+ เพิ่มลูกค้าใหม่&quot; ด้านขวา
+                <div className="px-3 py-2.5 text-[12.5px] text-slate-500 flex items-center justify-between gap-2 flex-wrap">
+                  <span>ไม่พบลูกค้าในแคช — กด &quot;+ เพิ่มลูกค้าใหม่&quot; ด้านขวา</span>
+                  {onRefreshCustomers && (
+                    <button
+                      type="button"
+                      disabled={isRefreshingCustomers}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        onRefreshCustomers();
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11.5px] font-medium bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 disabled:opacity-50 cursor-pointer"
+                    >
+                      <RefreshCw size={11} className={isRefreshingCustomers ? 'animate-spin' : ''} />
+                      {isRefreshingCustomers ? 'กำลังดึง...' : 'รีเฟรชจากเซิร์ฟเวอร์'}
+                    </button>
+                  )}
                 </div>
               ) : (
                 filteredCustomers.map((c) => {
@@ -136,15 +179,29 @@ export default function FormHeaderSection({
           <button
             type="button"
             className="bv2-btn bv2-btn-soft-blue bv2-btn-sm"
-            onClick={onOpenQuickAddCustomer}
+            onClick={() => onOpenQuickAddCustomer?.(dropdownOpen ? custQuery : '')}
           >
             <UserPlus size={14} /> + เพิ่มลูกค้าใหม่
           </button>
 
-          {draft.customer?.role && (
-            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11.5px] font-medium border border-slate-200">
-              {draft.customer.role}
-            </span>
+          {draft.customer && (draft.customer.uid || draft.customer.id) && (draft.customer.uid || draft.customer.id) !== 'WALK-IN' && (
+            <select
+              aria-label="ประเภทลูกค้า"
+              title="กดเพื่อเปลี่ยนประเภทลูกค้า (บันทึกและปรับราคาในบิลทันที)"
+              disabled={isUpdatingCustomerRole}
+              value={currentCustomerRole || 'Member / General'}
+              onChange={(e) => onChangeCustomerRole?.(e.target.value)}
+              className="h-[30px] max-w-[210px] px-2 pr-6 rounded bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-[11.5px] font-medium border border-slate-300 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 cursor-pointer"
+            >
+              {!hasCurrentRoleInOptions && currentCustomerRole && (
+                <option value={currentCustomerRole}>{currentCustomerRole}</option>
+              )}
+              {(roleOptions || []).map((r) => (
+                <option key={r.id || r.name} value={r.name || r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
           )}
 
           {walletBalance > 0 && (

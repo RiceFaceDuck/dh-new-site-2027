@@ -207,6 +207,9 @@ export const parseCustomerAddress = (rawInput) => {
     const addressPrefixRegex = /(?:^|\s+)(บ้านเลขที่|เลขที่|\d+\/\d+|ม\.|หมู่|ถ\.|ถนน|ซ\.|ซอย|อาคาร|ตึก|ชั้น|โครงการ|ห้อง|\d+\s*(?:ม\.|หมู่))/i;
     const personHonorificRegex = /^(?:นาย|นาง|น\.ส\.|นางสาว|คุณ|ช่าง|อ\.|ดร\.|ทพ\.|พญ\.|นพ\.|พ\.ต\.|ด\.ต\.|ร\.ต\.|ร\.อ\.|ว่าที่ร้อยตรี|ม\.ล\.|ม\.ร\.ว\.|Mr\.|Mrs\.|Ms\.|Miss\b|Dr\.|Khun\b)/i;
     const storePrefixRegex = /^(?:ร้าน|บจก\.|บริษัท|หจก\.|ห้างหุ้นส่วนจำกัด|คลินิก|อู่|ฟาร์ม|ศูนย์|สำนักงาน|เพจ|กลุ่ม|สตูดิโอ|บมจ\.)/i;
+    // Leading legacy customer code before store/customer name (e.g. "9868 ร้าน it support", "9868 อีซี่เทค")
+    // Numbers BEFORE name = part of store name; numbers AFTER name remain normal (house no. / phone / zip)
+    const leadingCodeStoreRegex = /^\d{2,6}\s+(?:ร้าน|บจก\.|บริษัท|หจก\.|ห้างหุ้นส่วนจำกัด|คลินิก|อู่|ฟาร์ม|ศูนย์|สำนักงาน|เพจ|กลุ่ม|สตูดิโอ|บมจ\.|[a-zA-Z\u0E00-\u0E7F]{2,})/i;
     const personHonorificInTextRegex = /(?:^|\s+)(?:นาย|นาง|น\.ส\.|นางสาว|คุณ|ช่าง|อ\.|ดร\.|ทพ\.|พญ\.|นพ\.|พ\.ต\.|ด\.ต\.|ร\.ต\.|ร\.อ\.|ว่าที่ร้อยตรี|ม\.ล\.|ม\.ร\.ว\.|Mr\.|Mrs\.|Ms\.|Miss|Dr\.|Khun)(?:\s+|$)/i;
     const storePrefixInTextRegex = /(?:^|\s+)(?:ร้าน|บจก\.|บริษัท|หจก\.|ห้างหุ้นส่วนจำกัด|คลินิก|อู่|ฟาร์ม|ศูนย์|สำนักงาน|เพจ|กลุ่ม|สตูดิโอ|บมจ\.)(?:\s+|$)/i;
 
@@ -271,7 +274,7 @@ export const parseCustomerAddress = (rawInput) => {
                     if (!storeName) storeName = compound.store;
                     if (!contactName) contactName = compound.contact;
                     if (fromAddr) addressLines.push(fromAddr);
-                } else if (storePrefixRegex.test(beforeAddr) && !storeName) {
+                } else if ((storePrefixRegex.test(beforeAddr) || leadingCodeStoreRegex.test(beforeAddr)) && !storeName) {
                     storeName = beforeAddr;
                     if (fromAddr) addressLines.push(fromAddr);
                 } else if (personHonorificRegex.test(beforeAddr) && !contactName) {
@@ -293,7 +296,7 @@ export const parseCustomerAddress = (rawInput) => {
             if (compound) {
                 if (!storeName) storeName = compound.store;
                 if (!contactName) contactName = compound.contact;
-            } else if (storePrefixRegex.test(line) && !storeName) {
+            } else if ((storePrefixRegex.test(line) || leadingCodeStoreRegex.test(line)) && !storeName) {
                 storeName = line;
             } else if (personHonorificRegex.test(line) && !contactName) {
                 contactName = line;
