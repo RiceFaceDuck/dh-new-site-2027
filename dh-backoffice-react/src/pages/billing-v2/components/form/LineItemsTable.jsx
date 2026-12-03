@@ -97,15 +97,20 @@ export default function LineItemsTable({
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const spaceBelow = window.innerHeight - rect.bottom - 16;
-    const openUpward = spaceBelow < 220 && rect.top > 260;
+    const spaceAbove = rect.top - 16;
+    const openUpward = spaceBelow < 220 && spaceAbove > spaceBelow;
     const width = Math.min(Math.max(rect.width, 480), window.innerWidth - 24);
     const left = Math.min(rect.left, window.innerWidth - width - 12);
 
     setDropdownRect({
-      top: openUpward ? Math.max(12, rect.top - 324) : rect.bottom + 4,
+      openUpward,
+      top: openUpward ? undefined : rect.bottom + 4,
+      bottom: openUpward ? Math.max(12, window.innerHeight - rect.top + 4) : undefined,
       left: Math.max(12, left),
       width,
-      maxHeight: openUpward ? Math.min(320, rect.top - 18) : Math.min(340, Math.max(180, spaceBelow))
+      maxHeight: openUpward
+        ? Math.min(320, Math.max(140, rect.top - 64))
+        : Math.min(340, Math.max(180, spaceBelow))
     });
   }, []);
 

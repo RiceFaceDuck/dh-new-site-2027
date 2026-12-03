@@ -37,7 +37,9 @@ export default function ProductSearchPortal({
     <div
       style={{
         position: 'fixed',
-        top: `${dropdownRect.top}px`,
+        ...(dropdownRect.openUpward
+          ? { bottom: `${dropdownRect.bottom}px` }
+          : { top: `${dropdownRect.top}px` }),
         left: `${dropdownRect.left}px`,
         width: `${dropdownRect.width}px`,
         maxHeight: `${dropdownRect.maxHeight}px`,
