@@ -38,9 +38,20 @@ export default function BillingV2Main() {
     triggerServerSearch,
     dateRange,
     setDateRange,
+    currentPage,
+    hasNextPage,
+    isDatePaginated,
+    goToNextPage,
+    goToPrevPage,
     refreshOrders,
     upsertOrderLocally
-  } = useBillingOrders({ initialDateRange, enableServiceTodos: false, autoServerSearch: false });
+  } = useBillingOrders({
+    initialDateRange,
+    initialLimit: 100,
+    enableServiceTodos: false,
+    autoServerSearch: false,
+    enableDatePagination: true
+  });
 
   const [view, setView] = useState('list'); // 'list' | 'form'
   const [selectedOrderId, setSelectedOrderId] = useState(null);
@@ -201,6 +212,11 @@ export default function BillingV2Main() {
             setDateRange={setDateRange}
             periodPreset={periodPreset}
             setPeriodPreset={setPeriodPreset}
+            currentPage={currentPage}
+            hasNextPage={hasNextPage}
+            isDatePaginated={isDatePaginated}
+            onNextPage={goToNextPage}
+            onPrevPage={goToPrevPage}
             onRefresh={refreshOrders}
             onNewBill={openNewBill}
             onSelectOrder={(order) => {

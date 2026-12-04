@@ -226,29 +226,46 @@ const mergeOrderIntoList = (list, incomingOrder) => {
 
 export default function useBillingOrders({
     initialDateRange = null,
+    initialLimit = 50,
     enableServiceTodos = true,
-    autoServerSearch = true
+    autoServerSearch = true,
+    enableDatePagination = false
 } = {}) {
     const initialRange = {
         start: initialDateRange?.start || '',
         end: initialDateRange?.end || ''
     };
     const initialCanUseSingleton =
-        (!initialRange.start && !initialRange.end) ||
-        (isTodayRange(initialRange) && canSingletonCoverToday(singletonOrders || readCachedOrders().orders || []));
+        initialLimit === 50 &&
+        (
+            (!initialRange.start && !initialRange.end) ||
+            (isTodayRange(initialRange) && canSingletonCoverToday(singletonOrders || readCachedOrders().orders || []))
+        );
 
     const [orders, setOrders] = useState(() => (initialCanUseSingleton ? (singletonOrders || readCachedOrders().orders || []) : []));
     const [loading, setLoading] = useState(() => (initialCanUseSingleton ? !(singletonOrders && singletonOrders.length > 0) : true));
     const [filter, setFilter] = useState('All'); 
     const initialSearch = new URLSearchParams(window.location.search).get('search') || '';
     const [searchQuery, setSearchQuery] = useState(initialSearch);
-    const [limitAmount, setLimitAmount] = useState(50); 
+    const [limitAmount, setLimitAmount] = useState(initialLimit); 
     const [isSearching, setIsSearching] = useState(false);
     const [recentOrders, setRecentOrders] = useState(() => (initialCanUseSingleton ? (singletonOrders || readCachedOrders().orders || []) : []));
-    const [dateRange, setDateRange] = useState(() => initialRange);
+    const [dateRange, setDateRangeState] = useState(() => initialRange);
     const [refreshNonce, setRefreshNonce] = useState(0);
     const [serviceMap, setServiceMap] = useState(() => (enableServiceTodos ? singletonServiceMap : {}));
     const [staffMap, setStaffMap] = useState(() => singletonStaffMap || {});
+
+    // Cursor-based pagination state (used for date-scoped queries when enableDatePagination is true)
+    const [currentPage, setCurrentPage] = useState(1);
+    const [hasNextPage, setHasNextPage] = useState(false);
+    const pageCacheRef = useRef(new Map());
+
+    const setDateRange = useCallback((nextRange) => {
+        pageCacheRef.current.clear();
+        setCurrentPage(1);
+        setHasNextPage(false);
+        setDateRangeState(nextRange);
+    }, []);
 
     // Load staff map once per session (0 reads on subsequent mounts)
     useEffect(() => {
@@ -284,10 +301,17 @@ export default function useBillingOrders({
             (isTodayRange(dateRange) && canSingletonCoverToday(singletonOrders || recentOrders))
         );
 
+    const isDatePaginated =
+        enableDatePagination &&
+        !useSingletonFeed &&
+        Boolean(dateRange.start || dateRange.end) &&
+        !isTodayRange(dateRange);
+
     // ⚡ Tier 1 + Tier 2: Persistent Singleton Feed for default 50 orders & Today (0 extra reads on tab switch),
-    //    Scoped direct query only when custom dateRange ('month' / older dates) or limit > 50 is requested
+    //    Cursor-paginated query for 'month' / custom date ranges (100/page), or realtime subscription otherwise
     useEffect(() => {
         if (useSingletonFeed) {
+            setHasNextPage(false);
             if (singletonOrders && singletonOrders.length > 0) {
                 setRecentOrders(singletonOrders);
                 setLoading(false);
@@ -313,7 +337,43 @@ export default function useBillingOrders({
             };
         }
 
-        // Custom dateRange ('month' / custom dates) or expanded limit (> 50)
+        if (isDatePaginated) {
+            let cancelled = false;
+            const cachedPage = pageCacheRef.current.get(currentPage);
+            if (cachedPage) {
+                setRecentOrders(cachedPage.orders);
+                setHasNextPage(cachedPage.hasMore);
+                setLoading(false);
+                return () => { cancelled = true; };
+            }
+
+            const prevPageData = currentPage > 1 ? pageCacheRef.current.get(currentPage - 1) : null;
+            const cursorDoc = prevPageData?.lastDoc || null;
+
+            setLoading(true);
+            billingQueryService
+                .fetchOrdersPage({ pageSize: limitAmount, dateRange, cursorDoc })
+                .then((res) => {
+                    if (cancelled) return;
+                    pageCacheRef.current.set(currentPage, res);
+                    setRecentOrders(res.orders);
+                    setHasNextPage(res.hasMore);
+                    setLoading(false);
+                })
+                .catch(() => {
+                    if (cancelled) return;
+                    setRecentOrders([]);
+                    setHasNextPage(false);
+                    setLoading(false);
+                });
+
+            return () => {
+                cancelled = true;
+            };
+        }
+
+        // Custom dateRange (today / non-paginated) or expanded limit (e.g. recent 100)
+        setHasNextPage(false);
         setLoading(true);
         const unsubscribe = billingQueryService.subscribeRecentOrders(limitAmount, dateRange, (data) => {
             setRecentOrders(data);
@@ -323,7 +383,7 @@ export default function useBillingOrders({
         return () => {
             if (typeof unsubscribe === 'function') unsubscribe();
         };
-    }, [limitAmount, dateRange, useSingletonFeed, refreshNonce]);
+    }, [limitAmount, dateRange, useSingletonFeed, isDatePaginated, currentPage, refreshNonce]);
 
     const hasServerSearchResultsRef = useRef(false);
 
@@ -517,6 +577,8 @@ export default function useBillingOrders({
             if (useSingletonFeed) {
                 ensureSingletonOrdersFeed(true);
             } else {
+                pageCacheRef.current.clear();
+                setCurrentPage(1);
                 setRefreshNonce((n) => n + 1);
             }
         } catch (e) {
@@ -524,6 +586,16 @@ export default function useBillingOrders({
             setLoading(false);
         }
     }, [useSingletonFeed]);
+
+    const goToNextPage = useCallback(() => {
+        if (!isDatePaginated || !hasNextPage || loading) return;
+        setCurrentPage((p) => p + 1);
+    }, [isDatePaginated, hasNextPage, loading]);
+
+    const goToPrevPage = useCallback(() => {
+        if (!isDatePaginated || currentPage <= 1 || loading) return;
+        setCurrentPage((p) => Math.max(1, p - 1));
+    }, [isDatePaginated, currentPage, loading]);
 
     const upsertOrderLocally = useCallback((updatedOrder) => {
         if (!updatedOrder) return;
@@ -562,6 +634,11 @@ export default function useBillingOrders({
         setLimitAmount,
         dateRange,
         setDateRange,
+        currentPage,
+        hasNextPage,
+        isDatePaginated,
+        goToNextPage,
+        goToPrevPage,
         refreshOrders,
         upsertOrderLocally
     };

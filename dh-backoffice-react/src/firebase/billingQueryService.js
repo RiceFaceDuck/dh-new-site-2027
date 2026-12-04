@@ -1,4 +1,4 @@
-import { collection, onSnapshot, query, orderBy, limit, getDocs, where, Timestamp, doc, getDoc } from 'firebase/firestore';
+import { collection, onSnapshot, query, orderBy, limit, startAfter, getDocs, where, Timestamp, doc, getDoc } from 'firebase/firestore';
 import { db } from './config';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 import { readCachedOrders } from './orderCacheService';
@@ -38,6 +38,46 @@ export const billingQueryService = {
     });
 
     return unsubscribe;
+  },
+
+  /**
+   * Cursor-based paginated fetch (limit + 1 probe for exact hasMore)
+   * Keeps Firestore reads strictly bounded to pageSize (+1) per page.
+   */
+  fetchOrdersPage: async ({ pageSize = 100, dateRange = null, cursorDoc = null } = {}) => {
+    try {
+      const qArgs = [getOrdersColRef()];
+      if (dateRange?.start) {
+        const start = new Date(dateRange.start);
+        start.setHours(0, 0, 0, 0);
+        qArgs.push(where('createdAt', '>=', Timestamp.fromDate(start)));
+      }
+      if (dateRange?.end) {
+        const end = new Date(dateRange.end);
+        end.setHours(23, 59, 59, 999);
+        qArgs.push(where('createdAt', '<=', Timestamp.fromDate(end)));
+      }
+      qArgs.push(orderBy('createdAt', 'desc'));
+      if (cursorDoc) {
+        qArgs.push(startAfter(cursorDoc));
+      }
+      qArgs.push(limit(pageSize + 1));
+
+      const snapshot = await getDocs(query(...qArgs));
+      const docs = snapshot.docs;
+      const hasMore = docs.length > pageSize;
+      const pageDocs = hasMore ? docs.slice(0, pageSize) : docs;
+      const orders = pageDocs.map((d) => {
+        const data = d.data();
+        delete data.id;
+        return { ...data, id: d.id };
+      });
+      const lastDoc = pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null;
+      return { orders, lastDoc, hasMore };
+    } catch (error) {
+      console.error('fetchOrdersPage Error:', error);
+      return { orders: [], lastDoc: null, hasMore: false };
+    }
   },
 
   searchOrders: async (searchTerm, options = {}) => {

@@ -1,5 +1,16 @@
-import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Calendar, Globe, Plus, RefreshCw, Search } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Globe,
+  Plus,
+  RefreshCw,
+  Search,
+  X
+} from 'lucide-react';
 import {
   classifyOrderStatus,
   formatMoney,
@@ -27,20 +38,84 @@ export default function ReceiptListView({
   searchQuery,
   setSearchQuery,
   onTriggerServerSearch,
+  dateRange,
   setDateRange,
   periodPreset: controlledPeriodPreset,
   setPeriodPreset: setControlledPeriodPreset,
+  currentPage = 1,
+  hasNextPage = false,
+  isDatePaginated = false,
+  onNextPage,
+  onPrevPage,
   onRefresh,
   onNewBill,
   onSelectOrder,
   onEditOrder
 }) {
-  const [localPeriodPreset, setLocalPeriodPreset] = useState('today'); // 'recent' | 'today' | 'month'
+  const [localPeriodPreset, setLocalPeriodPreset] = useState('today'); // 'recent' | 'today' | 'month' | 'custom'
   const periodPreset = controlledPeriodPreset ?? localPeriodPreset;
   const setPeriodPreset = setControlledPeriodPreset ?? setLocalPeriodPreset;
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' | 'asc'
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [draftStart, setDraftStart] = useState(() => dateRange?.start || getTodayIsoDate());
+  const [draftEnd, setDraftEnd] = useState(() => dateRange?.end || getTodayIsoDate());
+  const datePickerRef = useRef(null);
+
+  useEffect(() => {
+    if (!datePickerOpen) return;
+    const handleClickOutside = (e) => {
+      if (datePickerRef.current && !datePickerRef.current.contains(e.target)) {
+        setDatePickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [datePickerOpen]);
+
+  const formatShortIso = (iso) => {
+    if (!iso || typeof iso !== 'string') return '';
+    const parts = iso.split('-');
+    if (parts.length !== 3) return iso;
+    return `${parts[2]}/${parts[1]}`;
+  };
+
+  const customDateLabel = useMemo(() => {
+    if (periodPreset !== 'custom') return '';
+    const s = dateRange?.start;
+    const e = dateRange?.end;
+    if (s && e && s === e) return formatShortIso(s);
+    if (s && e) return `${formatShortIso(s)}-${formatShortIso(e)}`;
+    if (s) return `ตั้งแต่ ${formatShortIso(s)}`;
+    if (e) return `ถึง ${formatShortIso(e)}`;
+    return '';
+  }, [periodPreset, dateRange]);
+
+  const handleOpenDatePicker = () => {
+    const todayStr = getTodayIsoDate();
+    setDraftStart(dateRange?.start || todayStr);
+    setDraftEnd(dateRange?.end || dateRange?.start || todayStr);
+    setDatePickerOpen((prev) => !prev);
+  };
+
+  const handleApplyCustomDate = () => {
+    if (typeof setDateRange !== 'function') return;
+    let start = draftStart || draftEnd || '';
+    let end = draftEnd || draftStart || '';
+    if (start && end && start > end) {
+      [start, end] = [end, start];
+    }
+    if (!start && !end) {
+      setPeriodPreset('recent');
+      setDateRange({ start: '', end: '' });
+    } else {
+      setPeriodPreset('custom');
+      setDateRange({ start, end });
+    }
+    setDatePickerOpen(false);
+  };
 
   const handleSelectPeriod = (preset) => {
+    setDatePickerOpen(false);
     setPeriodPreset(preset);
     if (typeof setDateRange !== 'function') return;
     const now = new Date();
@@ -165,13 +240,26 @@ export default function ReceiptListView({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
-          {/* Period Scope Selector: Recent 50 / Today / This Month (Prevents unbounded scans) */}
-          <div className="inline-flex items-center bg-white border border-slate-300 rounded-md p-0.5 text-[12px]">
-            <span className="px-2 text-slate-400 inline-flex items-center">
+          {/* Period Scope Selector: Custom Date / Recent 100 / Today / This Month (100/page) */}
+          <div
+            ref={datePickerRef}
+            className="relative inline-flex items-center bg-white border border-slate-300 rounded-md p-0.5 text-[12px]"
+          >
+            <button
+              type="button"
+              onClick={handleOpenDatePicker}
+              title="เลือกวันที่หรือช่วงวันที่"
+              className={`px-2 py-1 rounded inline-flex items-center gap-1 text-[12px] font-medium transition-colors cursor-pointer ${
+                periodPreset === 'custom' || datePickerOpen
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+              }`}
+            >
               <Calendar size={13} />
-            </span>
+              {customDateLabel && <span className="bv2-num">{customDateLabel}</span>}
+            </button>
             {[
-              { id: 'recent', label: 'ล่าสุด (50)' },
+              { id: 'recent', label: 'ล่าสุด (100)' },
               { id: 'today', label: 'วันนี้' },
               { id: 'month', label: 'เดือนนี้' }
             ].map((p) => (
@@ -188,6 +276,77 @@ export default function ReceiptListView({
                 {p.label}
               </button>
             ))}
+
+            {datePickerOpen && (
+              <div className="absolute left-0 top-full mt-1.5 z-40 w-[272px] bg-white border border-slate-200 rounded-lg shadow-lg p-3 text-left">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[12.5px] font-semibold text-slate-800">
+                    เลือกวันที่ใบเสร็จ
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDatePickerOpen(false)}
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
+                    aria-label="ปิดหน้าต่างเลือกวันที่"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  <div>
+                    <label className="block text-[11.5px] text-slate-500 mb-0.5">
+                      ตั้งแต่วันที่
+                    </label>
+                    <input
+                      type="date"
+                      value={draftStart}
+                      onChange={(e) => setDraftStart(e.target.value)}
+                      className="bv2-input w-full text-[12.5px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11.5px] text-slate-500 mb-0.5">
+                      ถึงวันที่
+                    </label>
+                    <input
+                      type="date"
+                      value={draftEnd}
+                      onChange={(e) => setDraftEnd(e.target.value)}
+                      className="bv2-input w-full text-[12.5px]"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 mt-3 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const todayStr = getTodayIsoDate();
+                      setDraftStart(todayStr);
+                      setDraftEnd(todayStr);
+                    }}
+                    className="text-[11.5px] text-slate-500 hover:text-blue-600 cursor-pointer"
+                  >
+                    วันนี้
+                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectPeriod('recent')}
+                      className="px-2.5 py-1 rounded text-[12px] text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    >
+                      ล้าง
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApplyCustomDate}
+                      className="px-3 py-1 rounded text-[12px] font-medium bg-blue-600 text-white hover:bg-blue-700 cursor-pointer"
+                    >
+                      กรองวันที่
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="relative flex-1 sm:w-72">
@@ -400,6 +559,34 @@ export default function ReceiptListView({
           </tbody>
         </table>
         </div>
+
+        {isDatePaginated && (currentPage > 1 || hasNextPage) && (
+          <div className="flex items-center justify-between gap-3 mt-3 px-1 text-[12.5px] text-slate-600">
+            <span className="bv2-num">
+              หน้า <strong>{currentPage}</strong> • แสดง {sortedRows.length} รายการ (จำกัดหน้าละ 100 รายการ)
+            </span>
+            <div className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onPrevPage}
+                disabled={currentPage <= 1 || loading}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-slate-300 bg-white text-slate-700 font-medium hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <ChevronLeft size={14} />
+                หน้าก่อนหน้า
+              </button>
+              <button
+                type="button"
+                onClick={onNextPage}
+                disabled={!hasNextPage || loading}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-slate-300 bg-white text-slate-700 font-medium hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+              >
+                หน้าถัดไป
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
