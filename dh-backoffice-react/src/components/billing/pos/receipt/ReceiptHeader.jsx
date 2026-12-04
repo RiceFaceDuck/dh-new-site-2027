@@ -1,4 +1,5 @@
-import { Calendar, Truck, Store, Phone } from 'lucide-react';
+import { useState } from 'react';
+import { Calendar, Truck, Store, Phone, Copy, Check } from 'lucide-react';
 
 export default function ReceiptHeader({ 
     orderId, 
@@ -12,6 +13,24 @@ export default function ReceiptHeader({
     pageIndex = 1,
     totalPages = 1
 }) {
+    const [copiedName, setCopiedName] = useState(false);
+
+    const handleCopyName = async () => {
+        if (!displayName) return;
+        try {
+            await navigator.clipboard.writeText(displayName);
+        } catch {
+            const ta = document.createElement('textarea');
+            ta.value = displayName;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+        }
+        setCopiedName(true);
+        setTimeout(() => setCopiedName(false), 1500);
+    };
+
     const rawVatType = String(data?.vatType || orderData?.vatType || '').trim().toLowerCase();
     const isExplicitExempt = rawVatType === 'exempt' || rawVatType === 'none' || rawVatType === 'ไม่มี vat';
     const isTaxInvoice =
@@ -103,9 +122,24 @@ export default function ReceiptHeader({
                             </p>
                         )}
                     </div>
-                    <p className="font-semibold text-[12.5px] text-slate-900 leading-snug truncate">{displayName}</p>
+                    <p
+                        onClick={handleCopyName}
+                        title="คลิกเพื่อคัดลอกชื่อลูกค้า"
+                        className="group font-semibold text-[12.5px] text-slate-900 leading-snug truncate inline-flex items-center gap-1.5 max-w-full cursor-pointer hover:text-blue-700 transition-colors"
+                    >
+                        <span className="truncate">{displayName}</span>
+                        {displayName && (
+                            copiedName ? (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-emerald-600 shrink-0 print:hidden">
+                                    <Check size={11} /> คัดลอกแล้ว
+                                </span>
+                            ) : (
+                                <Copy size={11} className="text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 print:hidden" />
+                            )
+                        )}
+                    </p>
                     {contactPerson && contactPerson !== displayName && (
-                        <p className="text-[10.5px] text-slate-800 font-normal truncate mt-0.5">ผู้ติดต่อ: {contactPerson}</p>
+                        <p className="text-[10px] text-slate-800 font-normal truncate mt-0.5">ผู้ติดต่อ: {contactPerson}</p>
                     )}
                     {fullAddressText && (
                         <p className="text-[10px] text-slate-800 font-normal leading-snug mt-0.5 break-words">{fullAddressText}</p>
