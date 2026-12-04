@@ -114,7 +114,9 @@ export const updateCustomerProfile = async (uid, data, options = {}) => {
     try {
         const userRef = getUserDocRef(uid);
         
-        let sanitizedData = { ...data };
+        let sanitizedData = Object.fromEntries(
+            Object.entries(data || {}).filter(([_, v]) => v !== undefined)
+        );
         if (options?.keepExistingFields) {
             sanitizedData = Object.fromEntries(
                 Object.entries(sanitizedData).filter(([_, v]) => v !== '' && v !== undefined && v !== null)
