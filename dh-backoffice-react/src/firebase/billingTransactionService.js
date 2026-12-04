@@ -11,6 +11,7 @@ import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 import { resolveEffectiveBuffer, calculateNetTotal } from 'dh-shared';
 import { calculateDetailedVat } from 'dh-shared/src/taxEngine';
 import { syncRecentOrdersCatalog } from './orderSyncService';
+import { upsertOrderInSearchIndex } from './orderSearchIndexService';
 import { patchCachedCustomerLocally } from '../pages/Customers/services/customerCacheService';
 import { applyOrderDeltaToActive30d } from '../pages/Customers/services/customerOrderStatsService';
 import { resolveBillingStockSyncEnabled } from './billing/statusStockHandler';
@@ -721,6 +722,7 @@ export const billingTransactionService = {
 
       // ⚡ Background Cache Sync: Refresh catalogs/recent_orders so new order appears on dashboard immediately
       syncRecentOrdersCatalog(finalOrderId).catch(e => console.warn("[OrderSync] Background catalog sync error:", e));
+      upsertOrderInSearchIndex({ ...orderData, id: finalOrderId, orderId: finalOrderId, createdAt: orderData.createdAt || Date.now() }, finalOrderId).catch(() => {});
 
       // ⚡ Zero-Write Local Customer Cache Patch (authoritative users/{uid} already updated in transaction)
       if (customerUid && customerUid !== 'WALK-IN') {

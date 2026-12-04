@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import useBillingOrders from '../../components/billing/hooks/useBillingOrders';
+import { fetchFullOrderById } from '../../firebase/orderSearchIndexService';
 import ReceiptListView from './components/ReceiptListView';
 import { getTodayIsoDate } from './utils/billingV2Formatters';
 import './styles/billing-v2.css';
@@ -50,7 +51,8 @@ export default function BillingV2Main() {
     initialLimit: 100,
     enableServiceTodos: false,
     autoServerSearch: false,
-    enableDatePagination: true
+    enableDatePagination: true,
+    enableFullSearchIndex: true
   });
 
   const [view, setView] = useState('list'); // 'list' | 'form'
@@ -161,6 +163,43 @@ export default function BillingV2Main() {
     setView('list');
   }, []);
 
+  const ensureFullOrder = useCallback(
+    async (order) => {
+      if (!order) return null;
+      if (!order._isSearchIndexStub) return order;
+      const full = await fetchFullOrderById(order.id || order.orderId);
+      if (full) {
+        upsertOrderLocally(full);
+        return full;
+      }
+      return order;
+    },
+    [upsertOrderLocally]
+  );
+
+  const handleSelectOrder = useCallback(
+    async (order) => {
+      if (!order) return;
+      const resolved = await ensureFullOrder(order);
+      if (!resolved) return;
+      setOptimisticOrder(resolved);
+      setSelectedOrderId(resolved.orderId || resolved.id);
+    },
+    [ensureFullOrder]
+  );
+
+  const handleEditOrder = useCallback(
+    async (order) => {
+      if (!order) return;
+      const resolved = await ensureFullOrder(order);
+      if (!resolved) return;
+      setEditingOrder(resolved);
+      setSelectedOrderId(null);
+      setView('form');
+    },
+    [ensureFullOrder]
+  );
+
   return (
     <ErrorBoundary>
       <div className="billing-v2-root">
@@ -178,20 +217,13 @@ export default function BillingV2Main() {
             <ReceiptSplitView
               filteredOrders={filteredOrders}
               selectedOrder={selectedOrder}
-              onSelectOrder={(order) => {
-                setOptimisticOrder(null);
-                setSelectedOrderId(order.orderId || order.id);
-              }}
+              onSelectOrder={handleSelectOrder}
               onClose={() => {
                 setSelectedOrderId(null);
                 setOptimisticOrder(null);
               }}
               onNewBill={openNewBill}
-              onEditOrder={(order) => {
-                setEditingOrder(order);
-                setSelectedOrderId(null);
-                setView('form');
-              }}
+              onEditOrder={handleEditOrder}
               onOrderMutated={() => {
                 // Realtime onSnapshot already delivers the delta update (1 read); no need to tear down & re-read 50 docs
               }}
@@ -219,15 +251,8 @@ export default function BillingV2Main() {
             onPrevPage={goToPrevPage}
             onRefresh={refreshOrders}
             onNewBill={openNewBill}
-            onSelectOrder={(order) => {
-              setOptimisticOrder(null);
-              setSelectedOrderId(order.orderId || order.id);
-            }}
-            onEditOrder={(order) => {
-              setEditingOrder(order);
-              setSelectedOrderId(null);
-              setView('form');
-            }}
+            onSelectOrder={handleSelectOrder}
+            onEditOrder={handleEditOrder}
           />
         )}
       </div>

@@ -4,6 +4,11 @@ import { auth } from '../../../firebase/config';
 import { billingQueryService } from '../../../firebase/billingQueryService';
 import { getStaffNickname } from 'dh-shared/src/utils/staffUtils';
 import { readCachedOrders, writeCachedOrders } from '../../../firebase/orderCacheService';
+import {
+    getOrderSearchIndexCount,
+    hydrateOrderSearchIndex,
+    searchOrdersInLocalIndex
+} from '../../../firebase/orderSearchIndexService';
 
 const getTodayIsoLocal = () => {
     const d = new Date();
@@ -229,7 +234,8 @@ export default function useBillingOrders({
     initialLimit = 50,
     enableServiceTodos = true,
     autoServerSearch = true,
-    enableDatePagination = false
+    enableDatePagination = false,
+    enableFullSearchIndex = false
 } = {}) {
     const initialRange = {
         start: initialDateRange?.start || '',
@@ -401,6 +407,28 @@ export default function useBillingOrders({
         recentOrdersRef.current = recentOrders;
     }, [recentOrders]);
 
+    // Hydrate full order search index in background (0 reads on Warm Cache, monthly chunks on Cold Start)
+    useEffect(() => {
+        if (!enableFullSearchIndex) return;
+        hydrateOrderSearchIndex().catch(() => {});
+    }, [enableFullSearchIndex]);
+
+    const mergeIndexMatchesWithRecent = useCallback((indexMatches) => {
+        const byId = new Map();
+        // Prefer full recent orders over lightweight index stubs
+        for (const o of recentOrdersRef.current || []) {
+            const key = o.id || o.orderId;
+            if (key) byId.set(key, o);
+        }
+        for (const stub of indexMatches || []) {
+            const key = stub.id || stub.orderId;
+            if (key && !byId.has(key)) {
+                byId.set(key, stub);
+            }
+        }
+        return Array.from(byId.values());
+    }, []);
+
     const runSearchQuery = useCallback(async (rawTerm, forceServer = false) => {
         const trimmedQuery = String(rawTerm || '').trim();
         if (!trimmedQuery || trimmedQuery.length < 2) {
@@ -411,6 +439,15 @@ export default function useBillingOrders({
         }
         setIsSearching(true);
         try {
+            if (enableFullSearchIndex) {
+                await hydrateOrderSearchIndex({ forceCheck: forceServer });
+                const indexMatches = searchOrdersInLocalIndex(trimmedQuery);
+                if (indexMatches.length > 0) {
+                    hasServerSearchResultsRef.current = true;
+                    setOrders(mergeIndexMatchesWithRecent(indexMatches));
+                    return;
+                }
+            }
             const searchResults = await billingQueryService.searchOrders(trimmedQuery, { forceServer });
             if (searchResults) {
                 hasServerSearchResultsRef.current = true;
@@ -422,9 +459,11 @@ export default function useBillingOrders({
         } finally {
             setIsSearching(false);
         }
-    }, []);
+    }, [enableFullSearchIndex, mergeIndexMatchesWithRecent]);
 
-    // Debounced search (450ms): when autoServerSearch is false (e.g. /billing-v2), strictly filter locally (0 reads) until Enter
+    // Debounced search:
+    // - If enableFullSearchIndex is true (e.g. /billing-v2), search ALL orders in local IndexedDB index immediately (0 Reads)
+    // - Otherwise, if autoServerSearch is false, filter recentOrders locally until Enter
     useEffect(() => {
         const trimmedQuery = (searchQuery || '').trim();
         if (!trimmedQuery || trimmedQuery.length < 2) {
@@ -432,6 +471,27 @@ export default function useBillingOrders({
             setIsSearching(false);
             setOrders(recentOrdersRef.current); 
             return;
+        }
+
+        if (enableFullSearchIndex) {
+            let isCancelled = false;
+            const runLocalIndexSearch = async () => {
+                if (getOrderSearchIndexCount() === 0) {
+                    setIsSearching(true);
+                    await hydrateOrderSearchIndex();
+                    if (isCancelled) return;
+                    setIsSearching(false);
+                }
+                const indexMatches = searchOrdersInLocalIndex(trimmedQuery);
+                if (isCancelled) return;
+                hasServerSearchResultsRef.current = indexMatches.length > 0;
+                setOrders(mergeIndexMatchesWithRecent(indexMatches));
+            };
+            const timer = setTimeout(runLocalIndexSearch, 180);
+            return () => {
+                isCancelled = true;
+                clearTimeout(timer);
+            };
         }
 
         if (!autoServerSearch) {
@@ -466,7 +526,7 @@ export default function useBillingOrders({
             isCancelled = true;
             clearTimeout(timer);
         };
-    }, [searchQuery, autoServerSearch]);
+    }, [searchQuery, autoServerSearch, enableFullSearchIndex, mergeIndexMatchesWithRecent]);
 
     const triggerServerSearch = useCallback(() => {
         return runSearchQuery(searchQuery, true);
@@ -561,6 +621,8 @@ export default function useBillingOrders({
                                   String(o.taxInvoiceInfo?.companyName || '').toLowerCase().includes(searchTarget) ||
                                   String(o.billNote || o.notes || o.remark || o.memo || '').toLowerCase().includes(searchTarget) ||
                                   String(o.paymentMethod || o.paymentType || '').toLowerCase().includes(searchTarget) ||
+                                  String(o.itemKeywords || '').toLowerCase().includes(searchTarget) ||
+                                  (Array.isArray(o.itemSkus) && o.itemSkus.some(s => String(s || '').toLowerCase().includes(searchTarget))) ||
                                   (Array.isArray(o.items) && o.items.some(item => 
                                       String(item.sku || item.productCode || item.code || '').toLowerCase().includes(searchTarget) ||
                                       String(item.name || item.productName || item.title || '').toLowerCase().includes(searchTarget) ||

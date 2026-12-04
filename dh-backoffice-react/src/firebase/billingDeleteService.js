@@ -4,6 +4,7 @@ import { gasHistoryService } from './gasHistoryService';
 import { withToastError } from '../utils/safeAsync';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 import { syncRecentOrdersCatalog } from './orderSyncService';
+import { removeOrderFromSearchIndex } from './orderSearchIndexService';
 import { slipStorageService } from './slipStorageService';
 
 const COLLECTION_NAME = getCollectionPath('orders');
@@ -141,6 +142,7 @@ export const billingDeleteService = {
 
       // ⚡ Refresh catalogs/recent_orders so deleted bill is removed from dashboard immediately
       syncRecentOrdersCatalog().catch(e => console.warn("[OrderSync] Delete sync error:", e));
+      removeOrderFromSearchIndex(orderId, orderData?.createdAt).catch(() => {});
 
       return true;
     })(), "เกิดข้อผิดพลาดในการลบบิล");

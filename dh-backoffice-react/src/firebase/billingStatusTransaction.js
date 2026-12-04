@@ -10,6 +10,7 @@ import { fetchAndCacheRoleTiers } from './credit/creditFormatService';
 import { withToastError } from '../utils/safeAsync';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 import { syncRecentOrdersCatalog } from './orderSyncService';
+import { fetchFullOrderById, removeOrderFromSearchIndex, upsertOrderInSearchIndex } from './orderSearchIndexService';
 import { patchCachedCustomerLocally } from '../pages/Customers/services/customerCacheService';
 import { applyOrderDeltaToActive30d } from '../pages/Customers/services/customerOrderStatsService';
 
@@ -426,6 +427,14 @@ export const billingStatusTransaction = {
 
       // ⚡ Background Cache Sync: Refresh catalogs/recent_orders without blocking UI
       syncRecentOrdersCatalog().catch(e => console.warn("[OrderSync] Background catalog sync error:", e));
+      if (finalOrderId !== orderId) {
+        removeOrderFromSearchIndex(orderId).catch(() => {});
+      }
+      fetchFullOrderById(finalOrderId)
+        .then((fresh) => {
+          if (fresh) return upsertOrderInSearchIndex(fresh, finalOrderId);
+        })
+        .catch(() => {});
 
       // ⚡ Zero-Write Local Customer Cache Patch (authoritative users/{uid} already updated in transaction)
       if (result?.updatedCreditPoints !== null && typeof result?.updatedCreditPoints === 'number' && result?.customerUid && result.customerUid !== 'Unknown' && result.customerUid !== 'WALK-IN') {

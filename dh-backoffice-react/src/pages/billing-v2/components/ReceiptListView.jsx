@@ -358,7 +358,7 @@ export default function ReceiptListView({
               type="text"
               className="bv2-input"
               style={{ paddingLeft: '34px' }}
-              placeholder="ค้นหาเลขบิล, ชื่อลูกค้า, SKU... (กด Enter ค้นบิลเก่า)"
+              placeholder="ค้นหาทุกบิล: เลขบิล, ชื่อลูกค้า, SKU, พัสดุ..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => {
