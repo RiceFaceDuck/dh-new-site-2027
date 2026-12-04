@@ -31,9 +31,9 @@ export function useQuickAddCustomer({ isOpen, initialQuery = '', existingCustome
     const resolvedPhone = parsed.phone || parsed.phoneNumber || '';
     const resolvedAddr = [
       parsed.addressLine,
-      parsed.subDistrict,
-      parsed.district,
-      parsed.province,
+      parsed.subDistrict ? (parsed.province?.includes('กรุงเทพ') ? `แขวง${parsed.subDistrict}` : `ต.${parsed.subDistrict}`) : '',
+      parsed.district ? (parsed.province?.includes('กรุงเทพ') ? `เขต${parsed.district}` : `อ.${parsed.district}`) : '',
+      parsed.province ? (parsed.province.startsWith('จ.') ? parsed.province : `จ.${parsed.province}`) : '',
       parsed.postalCode || parsed.zipCode
     ]
       .filter(Boolean)

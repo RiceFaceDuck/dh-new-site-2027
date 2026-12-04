@@ -87,7 +87,10 @@ export function useBillingV2Form({
     defaultShippingFee,
     defaultTermsConfig,
     saveDefaultTerms,
-    upsertLocalProduct
+    upsertLocalProduct,
+    staffDirectory,
+    isLoadingStaff,
+    loadStaffDirectory
   } = useBillingV2Catalogs();
 
   // Hydrate new bill's default terms from Firestore/session cache (without overwriting manual edits)
@@ -684,6 +687,65 @@ export function useBillingV2Form({
     [draft.customer, draft.priceMode, onCustomerUpdatedLocally]
   );
 
+  const canTransferSalesperson = useMemo(() => {
+    if (hasManagerAccess) return true;
+    if (!draft.isEditing) return true;
+    if (currentUserUid && (draft.sellerUid === currentUserUid || draft.openedBy === currentUserUid)) {
+      return true;
+    }
+    if (loggedInNickname && draft.staffNickname === loggedInNickname) return true;
+    return false;
+  }, [hasManagerAccess, draft.isEditing, draft.sellerUid, draft.openedBy, draft.staffNickname, currentUserUid, loggedInNickname]);
+
+  const handleTransferSalesperson = useCallback(
+    (targetStaff) => {
+      if (!canTransferSalesperson || !targetStaff) return;
+      const nextNickname = String(
+        targetStaff.nickname ||
+          targetStaff.displayName ||
+          targetStaff.firstName ||
+          targetStaff.email?.split('@')[0] ||
+          ''
+      ).trim();
+      const nextUid = targetStaff.uid || targetStaff.id || null;
+      if (!nextNickname) return;
+
+      setDraft((prev) => {
+        if (prev.staffNickname === nextNickname && prev.sellerUid === nextUid) return prev;
+        const originalName = prev.transferredFrom || prev.staffNickname || loggedInNickname;
+        const originalUid = prev.transferredFromUid || prev.sellerUid || prev.openedBy || currentUserUid;
+        return {
+          ...prev,
+          staffNickname: nextNickname,
+          sellerUid: nextUid,
+          transferredFrom: originalName !== nextNickname ? originalName : null,
+          transferredFromUid: originalName !== nextNickname ? originalUid : null,
+          transferredBy: originalName !== nextNickname ? loggedInNickname : null,
+          transferredByUid: originalName !== nextNickname ? currentUserUid : null,
+          transferredAt: originalName !== nextNickname ? new Date().toISOString() : null
+        };
+      });
+      toast.success(`โอนผู้รับผิดชอบบิลให้ "${nextNickname}" แล้ว (อย่าลืมกดบันทึก)`);
+    },
+    [canTransferSalesperson, loggedInNickname, currentUserUid]
+  );
+
+  const handleRevertTransferSalesperson = useCallback(() => {
+    setDraft((prev) => {
+      if (!prev.transferredFrom) return prev;
+      return {
+        ...prev,
+        staffNickname: prev.transferredFrom,
+        sellerUid: prev.transferredFromUid || prev.openedBy || currentUserUid,
+        transferredFrom: null,
+        transferredFromUid: null,
+        transferredBy: null,
+        transferredByUid: null,
+        transferredAt: null
+      };
+    });
+  }, [currentUserUid]);
+
   return {
     draft,
     calc,
@@ -691,6 +753,12 @@ export function useBillingV2Form({
     activePromotions,
     activeFreebies,
     hasManagerAccess,
+    canTransferSalesperson,
+    staffDirectory,
+    isLoadingStaff,
+    loadStaffDirectory,
+    handleTransferSalesperson,
+    handleRevertTransferSalesperson,
     defaultTermsConfig,
     handleSaveDefaultTerms,
     isSaving,

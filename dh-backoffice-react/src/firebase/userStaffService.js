@@ -26,7 +26,15 @@ export const VALID_STAFF_ROLES = [
 
 export const ACTIVE_STAFF_ROLES = [
     'admin', 'manager', 'staff', 'packer', 'developer', 'finance', 'owner',
+    'OWNER', 'ADMIN', 'MANAGER', 'VP 1 (รองประธาน)',
     'ผู้จัดการ', 'เจ้าของ', 'admin ฝ่ายขาย', 'จัดแพ็ค', 'การบัญชี'
+];
+
+const SUPER_ADMIN_EMAILS = [
+    'zhoulinjuan1@gmail.com',
+    'dh1notebook@gmail.com',
+    'dh2notebook@gmail.com',
+    'bentshan@gmail.com'
 ];
 
 /**
@@ -36,16 +44,16 @@ export const ACTIVE_STAFF_ROLES = [
 export const getActiveStaffDirectory = async () => {
     try {
         const usersRef = getUsersCollectionRef();
-        const chunk1 = ACTIVE_STAFF_ROLES.slice(0, 10);
-        const chunk2 = ACTIVE_STAFF_ROLES.slice(10);
+        const roleChunks = [];
+        for (let i = 0; i < ACTIVE_STAFF_ROLES.length; i += 10) {
+            roleChunks.push(ACTIVE_STAFF_ROLES.slice(i, i + 10));
+        }
 
         const promises = [
             getDocs(query(usersRef, where('isStaff', '==', true), limit(100))),
-            getDocs(query(usersRef, where('role', 'in', chunk1), limit(100)))
+            getDocs(query(usersRef, where('email', 'in', SUPER_ADMIN_EMAILS), limit(10))),
+            ...roleChunks.map((chunk) => getDocs(query(usersRef, where('role', 'in', chunk), limit(100))))
         ];
-        if (chunk2.length > 0) {
-            promises.push(getDocs(query(usersRef, where('role', 'in', chunk2), limit(100))));
-        }
 
         const snaps = await Promise.all(promises);
         const staffMap = new Map();

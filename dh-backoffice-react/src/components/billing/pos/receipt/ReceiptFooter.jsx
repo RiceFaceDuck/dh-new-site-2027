@@ -7,6 +7,8 @@ export default function ReceiptFooter({
     _itemSubTotal = 0,
     _promoDiscount = 0,
     _manualDiscount = 0,
+    _manualDiscountType = '',
+    _manualDiscountValue = 0,
     _otherFeeAmount = 0,
     _otherFeeName = '',
     _otherFeeItems = null,
@@ -89,6 +91,17 @@ export default function ReceiptFooter({
         }
     }
 
+    let manualDiscountLabel = 'ส่วนลด ท้ายบิล';
+    if (displayManualDiscount > 0) {
+        const fmtDiscountVal = (val) => Number(val || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+        if (_manualDiscountType === 'PERCENT' && _manualDiscountValue > 0) {
+            manualDiscountLabel = `ส่วนลด ท้ายบิล (ลด ${fmtDiscountVal(_manualDiscountValue)}%)`;
+        } else {
+            const bahtVal = _manualDiscountValue > 0 ? _manualDiscountValue : displayManualDiscount;
+            manualDiscountLabel = `ส่วนลด ท้ายบิล (ลด ${fmtDiscountVal(bahtVal)} บาท)`;
+        }
+    }
+
     const DEFAULT_UNBOXING_NOTE = '⚠️กรุณาทดสอบสินค้าให้เรียบร้อย ก่อนลอกฟิลม์ และ อย่าทำลายแพ็คเกจจิ้ง จะทำให้ไม่สามารถคืนสินค้าได้⚠️';
     const customBillNoteLines = typeof billNote === 'string'
         ? billNote
@@ -159,7 +172,7 @@ export default function ReceiptFooter({
                                 </tr>
                                 <tr>
                                     <td className={`py-[2.5px] px-0.5 font-normal ${displayManualDiscount > 0 ? 'text-red-600' : 'text-slate-600'}`}>
-                                        ส่วนลด ท้ายบิล
+                                        {manualDiscountLabel}
                                     </td>
                                     <td className={`py-[2.5px] px-0.5 text-right whitespace-nowrap ${displayManualDiscount > 0 ? 'font-medium text-red-600' : 'font-normal text-slate-600'}`}>
                                         {displayManualDiscount > 0 ? `- ${displayManualDiscount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}` : '0.00'}

@@ -107,13 +107,13 @@ export default function ReceiptHeader({
                     {contactPerson && contactPerson !== displayName && (
                         <p className="text-[10.5px] text-slate-800 font-normal truncate mt-0.5">ผู้ติดต่อ: {contactPerson}</p>
                     )}
+                    {fullAddressText && (
+                        <p className="text-[10px] text-slate-800 font-normal leading-snug mt-0.5 break-words">{fullAddressText}</p>
+                    )}
                     {customerTaxId && (
                         <p className="text-[10px] text-slate-800 font-medium mt-0.5">
                             TAX ID: <span className="font-mono">{customerTaxId}</span> {customerBranch ? `(${customerBranch})` : ''}
                         </p>
-                    )}
-                    {fullAddressText && (
-                        <p className="text-[10px] text-slate-800 font-normal leading-snug mt-1 break-words">{fullAddressText}</p>
                     )}
                 </div>
                 <div className="text-right border-l pl-2.5 border-slate-200 shrink-0">

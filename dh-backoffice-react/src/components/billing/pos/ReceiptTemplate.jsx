@@ -77,6 +77,10 @@ function processReceiptData(props) {
     const canonical = orderData ? calculateCanonicalTotals(orderData) : null;
     const _itemSubTotal = canonical ? canonical.itemsSubTotal : itemSubTotal;
     const _manualDiscount = canonical ? canonical.manualDiscount : manualDiscount;
+    const _manualDiscountType = String(data.overallDiscountType || '').trim().toUpperCase();
+    const _manualDiscountValue = Number(
+        data.overallDiscountValue ?? (!orderData ? data.overallDiscount : 0) ?? 0
+    );
     const _promoDiscount = canonical ? canonical.promoDiscount : promoDiscount;
     const _otherFeeAmount = canonical ? canonical.otherFees : otherFeeAmount;
     const _otherFeeName = data.otherFeeName || orderData?.otherFeeName || activeTab?.otherFeeName || '';
@@ -246,6 +250,8 @@ function processReceiptData(props) {
         appliedPromoDetails,
         _itemSubTotal,
         _manualDiscount,
+        _manualDiscountType,
+        _manualDiscountValue,
         _promoDiscount,
         _otherFeeAmount,
         _otherFeeName,
@@ -511,6 +517,8 @@ export function ReceiptA5Sheets({
         appliedPromoDetails,
         _itemSubTotal,
         _manualDiscount,
+        _manualDiscountType,
+        _manualDiscountValue,
         _promoDiscount,
         _otherFeeAmount,
         _otherFeeName,
@@ -594,6 +602,8 @@ export function ReceiptA5Sheets({
                             _itemSubTotal={_itemSubTotal}
                             _promoDiscount={_promoDiscount}
                             _manualDiscount={_manualDiscount}
+                            _manualDiscountType={_manualDiscountType}
+                            _manualDiscountValue={_manualDiscountValue}
                             _otherFeeAmount={_otherFeeAmount}
                             _otherFeeName={_otherFeeName}
                             _otherFeeItems={_otherFeeItems}
@@ -637,6 +647,8 @@ export default function ReceiptTemplate(props) {
         appliedPromoDetails,
         _itemSubTotal,
         _manualDiscount,
+        _manualDiscountType,
+        _manualDiscountValue,
         _promoDiscount,
         _otherFeeAmount,
         _otherFeeName,
@@ -776,6 +788,8 @@ export default function ReceiptTemplate(props) {
                                     _itemSubTotal={_itemSubTotal}
                                     _promoDiscount={_promoDiscount}
                                     _manualDiscount={_manualDiscount}
+                                    _manualDiscountType={_manualDiscountType}
+                                    _manualDiscountValue={_manualDiscountValue}
                                     _otherFeeAmount={_otherFeeAmount}
                                     _otherFeeName={_otherFeeName}
                                     _otherFeeItems={_otherFeeItems}

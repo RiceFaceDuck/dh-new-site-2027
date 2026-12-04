@@ -9,6 +9,7 @@ import { catalogHydrationService } from '../../../firebase/catalogHydrationServi
 import { promotionService } from '../../../firebase/promotionService';
 import { freebieService } from '../../../firebase/freebieService';
 import { shippingService } from '../../../firebase/shippingService';
+import { getActiveStaffDirectory } from '../../../firebase/userStaffService';
 import { fetchAndCacheRoleTiers, setCachedTiers } from '../../../firebase/credit/creditFormatService';
 import { DEFAULT_WARRANTY_TERMS } from '../utils/billingV2Formatters';
 
@@ -23,6 +24,8 @@ const SHIPPING_CONFIG_CACHE_KEY = 'dh_pos_shipping_config_cache_v1';
 const SHIPPING_CACHE_TIME_KEY = 'dh_pos_shipping_cache_time_v1';
 const BILLING_TERMS_CACHE_KEY = 'dh_pos_billing_terms_cache_v1';
 const BILLING_TERMS_CACHE_TIME_KEY = 'dh_pos_billing_terms_cache_time_v1';
+const STAFF_DIR_CACHE_KEY = 'dh_pos_staff_directory_cache_v2';
+const STAFF_DIR_CACHE_TIME_KEY = 'dh_pos_staff_directory_cache_time_v2';
 const CACHE_TTL = 10 * 60 * 1000;
 
 function readSessionCache(timeKey, keys) {
@@ -59,6 +62,11 @@ export function useBillingV2Catalogs() {
   const [creditConfig, setCreditConfig] = useState(null);
   const [shippingRules, setShippingRules] = useState([]);
   const [defaultShippingFee, setDefaultShippingFee] = useState(60);
+  const [staffDirectory, setStaffDirectory] = useState(() => {
+    const cached = readSessionCache(STAFF_DIR_CACHE_TIME_KEY, [STAFF_DIR_CACHE_KEY]);
+    return Array.isArray(cached?.[STAFF_DIR_CACHE_KEY]) ? cached[STAFF_DIR_CACHE_KEY] : [];
+  });
+  const [isLoadingStaff, setIsLoadingStaff] = useState(false);
   const [defaultTermsConfig, setDefaultTermsConfig] = useState(() => {
     const cached = readSessionCache(BILLING_TERMS_CACHE_TIME_KEY, [BILLING_TERMS_CACHE_KEY]);
     if (cached && cached[BILLING_TERMS_CACHE_KEY]?.defaultTerms) {
@@ -291,6 +299,31 @@ export function useBillingV2Catalogs() {
     });
   }, []);
 
+  const loadStaffDirectory = useCallback(async (forceRefresh = false) => {
+    if (!forceRefresh) {
+      const cached = readSessionCache(STAFF_DIR_CACHE_TIME_KEY, [STAFF_DIR_CACHE_KEY]);
+      if (Array.isArray(cached?.[STAFF_DIR_CACHE_KEY]) && cached[STAFF_DIR_CACHE_KEY].length > 0) {
+        setStaffDirectory(cached[STAFF_DIR_CACHE_KEY]);
+        return cached[STAFF_DIR_CACHE_KEY];
+      }
+    }
+    setIsLoadingStaff(true);
+    try {
+      const list = await getActiveStaffDirectory();
+      const safeList = Array.isArray(list) ? list : [];
+      writeSessionCache(STAFF_DIR_CACHE_TIME_KEY, {
+        [STAFF_DIR_CACHE_KEY]: safeList
+      });
+      setStaffDirectory(safeList);
+      return safeList;
+    } catch (err) {
+      console.warn('[BillingV2] Staff directory fetch warning:', err);
+      return [];
+    } finally {
+      setIsLoadingStaff(false);
+    }
+  }, []);
+
   return {
     products,
     activePromotions,
@@ -300,6 +333,9 @@ export function useBillingV2Catalogs() {
     defaultShippingFee,
     defaultTermsConfig,
     saveDefaultTerms,
-    upsertLocalProduct
+    upsertLocalProduct,
+    staffDirectory,
+    isLoadingStaff,
+    loadStaffDirectory
   };
 }

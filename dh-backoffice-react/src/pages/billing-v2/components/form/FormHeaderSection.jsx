@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, RefreshCw, UserPlus, Wallet } from 'lucide-react';
+import { ArrowLeftRight, Check, Lock, RefreshCw, RotateCcw, Search, UserPlus, Wallet } from 'lucide-react';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { formatMoney, SHIPPING_METHOD_OPTIONS } from '../../utils/billingV2Formatters';
 
@@ -15,17 +15,62 @@ export default function FormHeaderSection({
   isUpdatingCustomerRole = false,
   onChangeCustomerRole,
   onUpdateDraft,
-  onShippingChange
+  onShippingChange,
+  canTransferSalesperson = false,
+  staffDirectory = [],
+  isLoadingStaff = false,
+  onLoadStaffDirectory,
+  onTransferSalesperson,
+  onRevertTransferSalesperson
 }) {
   const [custQuery, setCustQuery] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [staffPickerOpen, setStaffPickerOpen] = useState(false);
+  const [staffQuery, setStaffQuery] = useState('');
   const blurTimerRef = useRef(null);
+  const staffPickerRef = useRef(null);
 
   useEffect(() => {
     return () => {
       if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!staffPickerOpen) return;
+    const handleOutsideClick = (e) => {
+      if (staffPickerRef.current && !staffPickerRef.current.contains(e.target)) {
+        setStaffPickerOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setStaffPickerOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [staffPickerOpen]);
+
+  const filteredStaff = useMemo(() => {
+    const q = (staffQuery || '').trim().toLowerCase();
+    const list = Array.isArray(staffDirectory) ? staffDirectory : [];
+    const sorted = [...list].sort((a, b) => {
+      const nameA = a.nickname || a.displayName || a.firstName || a.email || '';
+      const nameB = b.nickname || b.displayName || b.firstName || b.email || '';
+      return nameA.localeCompare(nameB, 'th');
+    });
+    if (!q) return sorted;
+    return sorted.filter((s) => {
+      const blob = [s.nickname, s.displayName, s.firstName, s.lastName, s.role, s.email]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return blob.includes(q);
+    });
+  }, [staffDirectory, staffQuery]);
 
   const selectedCustomerName = draft.customer
     ? getCustomerDisplayName(draft.customer, '')
@@ -244,7 +289,7 @@ export default function FormHeaderSection({
         </span>
       </div>
 
-      {/* R7: Locked Salesperson (Read-Only) */}
+      {/* R7: Salesperson + Delegation / Transfer */}
       <div className="grid grid-cols-1 md:grid-cols-[190px_minmax(260px,400px)_1fr] items-center gap-3">
         <label className="text-[13.5px] font-medium text-slate-700">
           พนักงานขาย <span className="text-red-500">*</span>
@@ -261,9 +306,136 @@ export default function FormHeaderSection({
             className="absolute right-3 top-1/2 -translate-y-1/2 text-amber-600 pointer-events-none"
           />
         </div>
-        <span className="text-[12px] text-slate-500">
-          ล็อกอัตโนมัติตามผู้ล็อกอิน / ผู้เปิดบิลเดิม (ไม่สามารถแก้ไขได้)
-        </span>
+        <div className="flex items-center gap-2 flex-wrap relative" ref={staffPickerRef}>
+          {canTransferSalesperson ? (
+            <>
+              <button
+                type="button"
+                className="bv2-btn bv2-btn-soft-blue bv2-btn-sm"
+                onClick={() => {
+                  const nextOpen = !staffPickerOpen;
+                  setStaffPickerOpen(nextOpen);
+                  if (nextOpen) {
+                    setStaffQuery('');
+                    onLoadStaffDirectory?.();
+                  }
+                }}
+              >
+                <ArrowLeftRight size={13} /> โอนผู้รับผิดชอบ
+              </button>
+
+              {draft.transferredFrom && draft.transferredFrom !== draft.staffNickname && (
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[11.5px] font-medium border border-amber-200">
+                  <span>โอนจาก {draft.transferredFrom}</span>
+                  {onRevertTransferSalesperson && (
+                    <button
+                      type="button"
+                      title="คืนค่ากลับเป็นผู้รับผิดชอบเดิม"
+                      onClick={onRevertTransferSalesperson}
+                      className="text-amber-700 hover:text-amber-900 cursor-pointer inline-flex items-center"
+                    >
+                      <RotateCcw size={11} />
+                    </button>
+                  )}
+                </span>
+              )}
+
+              {staffPickerOpen && (
+                <div className="absolute left-0 top-[calc(100%+6px)] z-50 w-[310px] bg-white rounded-lg border border-slate-200 shadow-xl overflow-hidden">
+                  <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-semibold text-slate-800">
+                      เลือกผู้รับผิดชอบบิลใหม่
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isLoadingStaff}
+                      onClick={() => onLoadStaffDirectory?.(true)}
+                      title="รีเฟรชรายชื่อพนักงาน"
+                      className="text-slate-500 hover:text-blue-600 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw size={12} className={isLoadingStaff ? 'animate-spin' : ''} />
+                    </button>
+                  </div>
+
+                  <div className="p-2 border-b border-slate-100">
+                    <div className="relative">
+                      <Search
+                        size={13}
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                      />
+                      <input
+                        type="text"
+                        autoFocus
+                        className="w-full h-[30px] pl-8 pr-2.5 text-[12.5px] border border-slate-200 rounded bg-white focus:outline-none focus:border-blue-500"
+                        placeholder="ค้นหาชื่อเล่น / ชื่อ / ตำแหน่ง..."
+                        value={staffQuery}
+                        onChange={(e) => setStaffQuery(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="max-h-[220px] overflow-y-auto divide-y divide-slate-100">
+                    {isLoadingStaff && filteredStaff.length === 0 ? (
+                      <div className="px-3 py-4 text-center text-[12px] text-slate-500">
+                        กำลังโหลดรายชื่อพนักงาน...
+                      </div>
+                    ) : filteredStaff.length === 0 ? (
+                      <div className="px-3 py-4 text-center text-[12px] text-slate-500">
+                        ไม่พบรายชื่อพนักงาน
+                      </div>
+                    ) : (
+                      filteredStaff.map((s) => {
+                        const displayNick =
+                          s.nickname || s.displayName || s.firstName || s.email?.split('@')[0] || 'พนักงาน';
+                        const isCurrent =
+                          (draft.sellerUid && (s.uid === draft.sellerUid || s.id === draft.sellerUid)) ||
+                          displayNick === draft.staffNickname;
+                        return (
+                          <button
+                            key={s.uid || s.id}
+                            type="button"
+                            onClick={() => {
+                              onTransferSalesperson?.(s);
+                              setStaffPickerOpen(false);
+                            }}
+                            className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              isCurrent
+                                ? 'bg-blue-50/80 text-blue-800'
+                                : 'hover:bg-slate-50 text-slate-800'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-[13px] font-medium truncate flex items-center gap-1.5">
+                                <span>{displayNick}</span>
+                                {s.role && (
+                                  <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-normal">
+                                    {s.role}
+                                  </span>
+                                )}
+                              </div>
+                              {(s.displayName && s.displayName !== displayNick) || s.email ? (
+                                <div className="text-[11px] text-slate-500 truncate">
+                                  {s.displayName && s.displayName !== displayNick
+                                    ? s.displayName
+                                    : s.email}
+                                </div>
+                              ) : null}
+                            </div>
+                            {isCurrent && <Check size={14} className="text-blue-600 shrink-0" />}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <span className="text-[12px] text-slate-500">
+              ล็อกอัตโนมัติตามผู้ล็อกอิน / ผู้เปิดบิลเดิม (ไม่สามารถแก้ไขได้)
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Shipping Method */}

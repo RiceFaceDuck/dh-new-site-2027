@@ -28,6 +28,8 @@ export const parseCustomerAddress = (rawInput) => {
             province: '',
             postalCode: '',
             zipCode: '',
+            taxId: '',
+            branch: '',
             preferredCourier: '',
             logisticProvider: '',
             shippingNotes: '',
@@ -50,6 +52,24 @@ export const parseCustomerAddress = (rawInput) => {
     let province = '';
     let storeName = '';
     let contactName = '';
+    let taxId = '';
+    let branch = '';
+
+    // 0. Tax ID (13 digits) & Branch extraction BEFORE phone extraction (prevents 13-digit Tax ID from matching 10-digit phone)
+    const taxIdMatch = workingText.match(/(?:เลขประจำตัวผู้เสียภาษี(?:อากร)?|เลขที่ผู้เสียภาษี|เลขผู้เสียภาษี|tax\s*id|tin)\s*[:.#-]?\s*([0-9][0-9\-\s]{11,16}[0-9])/i);
+    if (taxIdMatch) {
+        const digits = taxIdMatch[1].replace(/\D/g, '');
+        if (digits.length === 13) {
+            taxId = digits;
+            workingText = workingText.replace(taxIdMatch[0], ' ');
+        }
+    }
+
+    const branchParenMatch = workingText.match(/\(\s*(สำนักงานใหญ่|สาขา[^)]*|head\s*office|branch[^)]*)\s*\)/i);
+    if (branchParenMatch) {
+        branch = branchParenMatch[1].trim();
+        workingText = workingText.replace(branchParenMatch[0], ' ');
+    }
 
     // 1. Phone extraction (+66 or 0 prefix, 9-10 digits) - Multi-phone preservation
     const phoneMatches = workingText.match(/(?:\+?66|0)[- ]?\d{1,2}[- ]?\d{3,4}[- ]?\d{3,4}/g);
@@ -392,6 +412,8 @@ export const parseCustomerAddress = (rawInput) => {
         province,
         postalCode,
         zipCode: postalCode,
+        taxId,
+        branch,
         preferredCourier,
         logisticProvider: preferredCourier,
         shippingNotes,

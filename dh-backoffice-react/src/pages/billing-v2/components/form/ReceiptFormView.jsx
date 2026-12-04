@@ -101,6 +101,12 @@ export default function ReceiptFormView({
               onChangeCustomerRole={form.handleCustomerRoleChange}
               onUpdateDraft={form.updateDraft}
               onShippingChange={form.handleShippingChange}
+              canTransferSalesperson={form.canTransferSalesperson}
+              staffDirectory={form.staffDirectory}
+              isLoadingStaff={form.isLoadingStaff}
+              onLoadStaffDirectory={form.loadStaffDirectory}
+              onTransferSalesperson={form.handleTransferSalesperson}
+              onRevertTransferSalesperson={form.handleRevertTransferSalesperson}
             />
           </div>
         </section>

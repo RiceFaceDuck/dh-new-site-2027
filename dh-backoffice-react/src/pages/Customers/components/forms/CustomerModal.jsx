@@ -77,6 +77,8 @@ export default function CustomerModal({
       phone: parsed.phone || prev.phone,
       phoneNumber: parsed.phone || prev.phoneNumber,
       email: parsed.email || prev.email,
+      taxId: parsed.taxId || prev.taxId || '',
+      branch: parsed.branch || prev.branch || '',
       lineId: parsed.lineId || prev.lineId,
       facebookUrl: parsed.facebookUrl || prev.facebookUrl,
       facebook: parsed.facebook || prev.facebook,

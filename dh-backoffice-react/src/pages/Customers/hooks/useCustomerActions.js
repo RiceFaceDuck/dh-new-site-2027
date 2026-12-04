@@ -199,7 +199,8 @@ export const useCustomerActions = (customers, setCustomers, fetchCustomers, CACH
       youtubeUrl: fullProfile.youtubeUrl || '',
       storeWebsite: fullProfile.storeWebsite || '',
       otherSocial: fullProfile.otherSocial || '',
-      taxId: fullProfile.taxId || '',
+      taxId: fullProfile.taxId || fullProfile.taxInvoice?.taxId || '',
+      branch: fullProfile.branch || fullProfile.taxInvoice?.branch || '',
       rank: fullProfile.rank || fullProfile.role || 'Customer',
       accountRank: fullProfile.accountRank || '' 
     });
@@ -219,6 +220,43 @@ export const useCustomerActions = (customers, setCustomers, fetchCustomers, CACH
     try {
       const targetId = selectedCustomer.uid || selectedCustomer.id;
       const payloadToUpdate = { ...editFormData };
+      const cleanTaxId = String(payloadToUpdate.taxId || '').replace(/\D/g, '').slice(0, 13);
+      const cleanBranch = String(payloadToUpdate.branch || '').trim();
+      payloadToUpdate.taxId = cleanTaxId;
+      payloadToUpdate.branch = cleanBranch;
+      if (cleanTaxId || cleanBranch) {
+        payloadToUpdate.taxInvoice = {
+          ...(selectedCustomer?.taxInvoice || {}),
+          taxId: cleanTaxId,
+          branch: cleanBranch
+        };
+      }
+      if (payloadToUpdate.address && typeof payloadToUpdate.address === 'object') {
+        const a = payloadToUpdate.address;
+        const zip = String(a.postalCode || a.zipCode || '').trim();
+        const rawLine = String(a.addressLine || a.address || '').trim();
+        const rebuiltFull = [
+          rawLine,
+          a.subDistrict && !rawLine.includes(a.subDistrict)
+            ? (a.province?.includes('กรุงเทพ') ? `แขวง${a.subDistrict}` : `ต.${a.subDistrict}`)
+            : '',
+          a.district && !rawLine.includes(a.district)
+            ? (a.province?.includes('กรุงเทพ') ? `เขต${a.district}` : `อ.${a.district}`)
+            : '',
+          a.province && !rawLine.includes(a.province)
+            ? (a.province.startsWith('จ.') ? a.province : `จ.${a.province}`)
+            : '',
+          zip && !rawLine.includes(zip) ? zip : ''
+        ].filter(Boolean).join(' ');
+        payloadToUpdate.address = {
+          ...a,
+          postalCode: zip,
+          zipCode: zip,
+          fullAddress: rebuiltFull
+        };
+        payloadToUpdate.shippingAddress = { ...payloadToUpdate.address };
+        payloadToUpdate.legacyAddress = rebuiltFull;
+      }
       
       if (payloadToUpdate.rank) {
         payloadToUpdate.role = payloadToUpdate.rank;

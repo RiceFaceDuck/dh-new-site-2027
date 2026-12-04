@@ -122,6 +122,34 @@ export default function MainInfoSection({
                     />
                 </div>
 
+                <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-dh-muted flex items-center gap-1">
+                        เลขประจำตัวผู้เสียภาษี (TAX ID)
+                    </label>
+                    <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={13}
+                        placeholder="เช่น 0215555001566 (13 หลัก)"
+                        className="w-full px-3 py-2.5 border border-dh-border rounded-lg focus:ring-1 focus:ring-dh-accent focus:border-dh-accent outline-hidden text-sm bg-dh-base focus:bg-dh-surface transition-all text-dh-main font-mono"
+                        value={formData.taxId || ''}
+                        onChange={e => handleChange('taxId', e.target.value.replace(/\D/g, '').slice(0, 13))}
+                    />
+                </div>
+
+                <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-dh-muted flex items-center gap-1">
+                        สาขา (สำหรับใบกำกับภาษี)
+                    </label>
+                    <input
+                        type="text"
+                        placeholder="เช่น สำนักงานใหญ่ หรือ สาขา 00001"
+                        className="w-full px-3 py-2.5 border border-dh-border rounded-lg focus:ring-1 focus:ring-dh-accent focus:border-dh-accent outline-hidden text-sm bg-dh-base focus:bg-dh-surface transition-all text-dh-main"
+                        value={formData.branch || ''}
+                        onChange={e => handleChange('branch', e.target.value)}
+                    />
+                </div>
+
                 <div className="space-y-1.5 md:col-span-2">
                     <label className="text-xs font-semibold text-dh-muted flex items-center gap-1">
                         <Crown size={12} className="text-indigo-600" /> ระดับสิทธิ์บัญชี (Role / Rank)

@@ -24,13 +24,21 @@ export const quickCustomerService = {
      */
     buildCustomerPayload: (parsedData = {}, selectedRole = 'Member / General') => {
         const zip = (parsedData.postalCode || parsedData.zipCode || '').trim();
+        const rawAddrLine = String(parsedData.addressLine || '').trim();
+        const hasSubDist = parsedData.subDistrict && rawAddrLine.includes(parsedData.subDistrict);
+        const hasDist = parsedData.district && rawAddrLine.includes(parsedData.district);
+        const hasProv = parsedData.province && rawAddrLine.includes(parsedData.province);
+        const hasZip = zip && rawAddrLine.includes(zip);
         const fullAddress = [
-            parsedData.addressLine,
-            parsedData.subDistrict ? (parsedData.province?.includes('กรุงเทพ') ? `แขวง${parsedData.subDistrict}` : `ต.${parsedData.subDistrict}`) : '',
-            parsedData.district ? (parsedData.province?.includes('กรุงเทพ') ? `เขต${parsedData.district}` : `อ.${parsedData.district}`) : '',
-            parsedData.province ? (parsedData.province.startsWith('จ.') ? parsedData.province : `จ.${parsedData.province}`) : '',
-            zip
+            rawAddrLine,
+            parsedData.subDistrict && !hasSubDist ? (parsedData.province?.includes('กรุงเทพ') ? `แขวง${parsedData.subDistrict}` : `ต.${parsedData.subDistrict}`) : '',
+            parsedData.district && !hasDist ? (parsedData.province?.includes('กรุงเทพ') ? `เขต${parsedData.district}` : `อ.${parsedData.district}`) : '',
+            parsedData.province && !hasProv ? (parsedData.province.startsWith('จ.') ? parsedData.province : `จ.${parsedData.province}`) : '',
+            zip && !hasZip ? zip : ''
         ].filter(Boolean).join(' ');
+
+        const taxId = String(parsedData.taxId || '').replace(/\D/g, '');
+        const branch = String(parsedData.branch || '').trim();
 
         const name = (parsedData.accountName || '').trim();
         const contact = (parsedData.contactName || '').trim();
@@ -58,6 +66,9 @@ export const quickCustomerService = {
             facebookUrl: fb,
             role: selectedRole,
             rank: selectedRole,
+            taxId: taxId || '',
+            branch: branch || '',
+            ...(taxId || branch ? { taxInvoice: { taxId: taxId || '', branch: branch || '' } } : {}),
             address: {
                 addressLine: parsedData.addressLine || '',
                 subDistrict: parsedData.subDistrict || '',
