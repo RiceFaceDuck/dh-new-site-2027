@@ -506,6 +506,7 @@ export function ReceiptA5Sheets({
     format = 'short',
     convertToThaiBahtText,
     containerId = 'printable-receipt',
+    onItemNameClick = null,
     ...restProps
 }) {
     const {
@@ -594,6 +595,7 @@ export function ReceiptA5Sheets({
                             format={format}
                             vatType={vatBreakdown?.vatType}
                             vatRate={vatBreakdown?.vatRate}
+                            onItemNameClick={onItemNameClick}
                         />
 
                         <ReceiptFooter

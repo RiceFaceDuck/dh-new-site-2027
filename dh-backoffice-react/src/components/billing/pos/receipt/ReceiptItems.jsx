@@ -9,7 +9,7 @@ const noteColorStyles = {
     rose: { text: '#e11d48' }
 };
 
-export default function ReceiptItems({ items, startIndex = 0, format = 'short', vatType = 'exempt', vatRate = 7 }) {
+export default function ReceiptItems({ items, startIndex = 0, format = 'short', vatType = 'exempt', vatRate = 7, onItemNameClick = null }) {
     const isVatIncluded = vatType === 'included' || vatType === 'รวม VAT';
     const vatMultiplier = 1 + (Number(vatRate) || 7) / 100;
     const round2 = (val) => Math.round(Number(val || 0) * 100) / 100;
@@ -82,7 +82,11 @@ export default function ReceiptItems({ items, startIndex = 0, format = 'short', 
                                 </span>
                             </td>
                             <td className="pt-1.5 pb-1 pl-1 pr-3 max-w-0 overflow-hidden align-top">
-                                <p className={`font-normal text-[11.5px] text-slate-900 leading-snug line-clamp-2 break-words ${isFreebie ? 'italic text-slate-600' : ''}`} title={itemName}>
+                                <p
+                                    onClick={onItemNameClick ? (e) => { e.stopPropagation(); onItemNameClick(item, e); } : undefined}
+                                    className={`font-normal text-[11.5px] text-slate-900 leading-snug line-clamp-2 break-words ${isFreebie ? 'italic text-slate-600' : ''} ${onItemNameClick ? 'cursor-pointer hover:text-blue-700 hover:underline transition-colors print:no-underline print:text-slate-900' : ''}`}
+                                    title={itemName}
+                                >
                                     {itemName}
                                 </p>
                                 {(item.note || item.conditions?.length > 0) && (

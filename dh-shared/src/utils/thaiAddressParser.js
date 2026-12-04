@@ -56,12 +56,24 @@ export const parseCustomerAddress = (rawInput) => {
     let branch = '';
 
     // 0. Tax ID (13 digits) & Branch extraction BEFORE phone extraction (prevents 13-digit Tax ID from matching 10-digit phone)
-    const taxIdMatch = workingText.match(/(?:เลขประจำตัวผู้เสียภาษี(?:อากร)?|เลขที่ผู้เสียภาษี|เลขผู้เสียภาษี|tax(?:\s*id|\s*no\.?)?|tin)\s*[:.#-]?\s*([0-9][0-9\-\s]{11,16}[0-9])/i);
+    const taxIdLabelRegex = /(?:เลขประจำตัวผู้เสียภาษี(?:อากร)?|ประจำตัวผู้เสียภาษี(?:อากร)?|เลขที่ผู้เสียภาษี(?:อากร)?|เลขผู้เสียภาษี(?:อากร)?|ผู้เสียภาษี(?:อากร)?|เลขภาษี|เลขทะเบียนนิติบุคคล|ทะเบียนนิติบุคคล|เลขที่นิติบุคคล|เลขนิติบุคคล|เลขทะเบียนการค้า|ทะเบียนการค้า|เลขประจำตัวประชาชน|เลขบัตร(?:ประจำตัว)?ประชาชน|tax(?:\s*id|\s*no\.?)?|vat(?:\s*id|\s*no\.?)?|juristic(?:\s*id|\s*no\.?)?|tin)\s*[:.#-]?\s*([0-9][0-9\-\s]{11,16}[0-9])/i;
+    const taxIdMatch = workingText.match(taxIdLabelRegex);
     if (taxIdMatch) {
         const digits = taxIdMatch[1].replace(/\D/g, '');
         if (digits.length === 13) {
             taxId = digits;
             workingText = workingText.replace(taxIdMatch[0], ' ');
+        }
+    }
+    // Fallback: standalone 13-digit Tax ID / National ID without label (e.g. "0105559046972" or "0-1055-59046-97-2")
+    if (!taxId) {
+        const standalone13Match = workingText.match(/(?<!\d)(\d{13}|\d-\d{4}-\d{5}-\d{2}-\d)(?!\d)/);
+        if (standalone13Match) {
+            const digits = standalone13Match[1].replace(/\D/g, '');
+            if (digits.length === 13) {
+                taxId = digits;
+                workingText = workingText.replace(standalone13Match[0], ' ');
+            }
         }
     }
 

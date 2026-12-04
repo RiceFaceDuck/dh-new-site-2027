@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Camera,
   Check,
+  Copy,
   Edit3,
   FileDown,
   Globe,
@@ -50,10 +52,14 @@ export default function ReceiptSplitView({
   const [isSlipFullscreen, setIsSlipFullscreen] = useState(false);
   const [activeSlipIndex, setActiveSlipIndex] = useState(0);
   const [isPrintPopupOpen, setIsPrintPopupOpen] = useState(false);
+  const [itemPopover, setItemPopover] = useState(null);
+  const [copiedItem, setCopiedItem] = useState(false);
 
   const canvasRef = useRef(null);
   const paperHostRef = useRef(null);
   const moreMenuRef = useRef(null);
+  const itemPopoverRef = useRef(null);
+  const copyTimerRef = useRef(null);
 
   const orderId = selectedOrder?.orderId || selectedOrder?.id || '';
   const docId = selectedOrder?.id || selectedOrder?.orderId || '';
@@ -110,7 +116,38 @@ export default function ReceiptSplitView({
     setIsFullscreen(false);
     setIsSlipFullscreen(false);
     setIsPrintPopupOpen(false);
+    setItemPopover(null);
+    setCopiedItem(false);
   }, [orderId, resetSnipState, selectedOrder?.receiptFormat]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  // Close item action popover on outside click or Escape key
+  useEffect(() => {
+    if (!itemPopover) return;
+    const handleClickOutside = (e) => {
+      if (itemPopoverRef.current && !itemPopoverRef.current.contains(e.target)) {
+        setItemPopover(null);
+        setCopiedItem(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setItemPopover(null);
+        setCopiedItem(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [itemPopover]);
 
   // Close Fullscreen / Slip Lightbox viewer on Escape key (only when print popup is closed)
   useEffect(() => {
@@ -174,6 +211,44 @@ export default function ReceiptSplitView({
     setIsPrintPopupOpen(false);
     handleSelectPrintMode(mode);
   };
+
+  const handleItemNameClick = useCallback((item, e) => {
+    const itemName = String(item?.name || item?.itemName || '').trim();
+    if (!itemName) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const x = Math.max(140, Math.min(centerX, window.innerWidth - 140));
+    const y = Math.max(52, rect.top - 6);
+    if (copyTimerRef.current) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    setCopiedItem(false);
+    setItemPopover({ itemName, x, y });
+  }, []);
+
+  const handleCopyItemName = useCallback(async () => {
+    if (!itemPopover?.itemName) return;
+    const text = itemPopover.itemName;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedItem(true);
+    if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      setItemPopover(null);
+      setCopiedItem(false);
+    }, 900);
+  }, [itemPopover]);
 
   return (
     <div className="bv2-split-shell">
@@ -404,6 +479,7 @@ export default function ReceiptSplitView({
                   format={a5Format}
                   convertToThaiBahtText={convertToThaiBahtText}
                   containerId="bv2-split-printable-receipt"
+                  onItemNameClick={handleItemNameClick}
                 />
               </div>
             </div>
@@ -569,6 +645,61 @@ export default function ReceiptSplitView({
         onSelectMode={onConfirmPrintMode}
         onClose={() => setIsPrintPopupOpen(false)}
       />
+
+      {itemPopover && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={itemPopoverRef}
+          style={{
+            left: `${itemPopover.x}px`,
+            top: `${itemPopover.y}px`,
+            transform: 'translate(-50%, -100%)'
+          }}
+          className="fixed z-[70] bg-white border border-slate-200 rounded-lg shadow-lg p-1.5 flex items-center gap-1"
+        >
+          <button
+            type="button"
+            onClick={handleCopyItemName}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[12px] font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors cursor-pointer"
+          >
+            {copiedItem ? (
+              <>
+                <Check size={13} className="text-emerald-600" />
+                <span className="text-emerald-700">คัดลอกแล้ว</span>
+              </>
+            ) : (
+              <>
+                <Copy size={13} />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            disabled
+            title="ยังไม่เปิดใช้งาน"
+            className="px-2.5 py-1.5 rounded-md text-[12px] font-medium bg-slate-100 text-slate-400 cursor-not-allowed"
+          >
+            เคลม
+          </button>
+          <button
+            type="button"
+            disabled
+            title="ยังไม่เปิดใช้งาน"
+            className="px-2.5 py-1.5 rounded-md text-[12px] font-medium bg-slate-100 text-slate-400 cursor-not-allowed"
+          >
+            เปลี่ยน
+          </button>
+          <button
+            type="button"
+            disabled
+            title="ยังไม่เปิดใช้งาน"
+            className="px-2.5 py-1.5 rounded-md text-[12px] font-medium bg-slate-100 text-slate-400 cursor-not-allowed"
+          >
+            คืน
+          </button>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }
