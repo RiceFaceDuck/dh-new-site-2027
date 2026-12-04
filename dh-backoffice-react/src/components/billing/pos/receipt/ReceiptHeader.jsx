@@ -110,7 +110,7 @@ export default function ReceiptHeader({
                     {fullAddressText && (
                         <p className="text-[10px] text-slate-800 font-normal leading-snug mt-0.5 break-words">{fullAddressText}</p>
                     )}
-                    {customerTaxId && (
+                    {format === 'full' && customerTaxId && (
                         <p className="text-[10px] text-slate-800 font-medium mt-0.5">
                             TAX ID: <span className="font-mono">{customerTaxId}</span> {customerBranch ? `(${customerBranch})` : ''}
                         </p>
