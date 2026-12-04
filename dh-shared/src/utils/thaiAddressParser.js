@@ -56,7 +56,7 @@ export const parseCustomerAddress = (rawInput) => {
     let branch = '';
 
     // 0. Tax ID (13 digits) & Branch extraction BEFORE phone extraction (prevents 13-digit Tax ID from matching 10-digit phone)
-    const taxIdMatch = workingText.match(/(?:เลขประจำตัวผู้เสียภาษี(?:อากร)?|เลขที่ผู้เสียภาษี|เลขผู้เสียภาษี|tax\s*id|tin)\s*[:.#-]?\s*([0-9][0-9\-\s]{11,16}[0-9])/i);
+    const taxIdMatch = workingText.match(/(?:เลขประจำตัวผู้เสียภาษี(?:อากร)?|เลขที่ผู้เสียภาษี|เลขผู้เสียภาษี|tax(?:\s*id|\s*no\.?)?|tin)\s*[:.#-]?\s*([0-9][0-9\-\s]{11,16}[0-9])/i);
     if (taxIdMatch) {
         const digits = taxIdMatch[1].replace(/\D/g, '');
         if (digits.length === 13) {
