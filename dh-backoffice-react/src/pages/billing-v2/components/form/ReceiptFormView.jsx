@@ -121,6 +121,7 @@ export default function ReceiptFormView({
           onUpdateRow={form.updateRow}
           onAddRow={form.addRow}
           onRemoveRow={form.removeRow}
+          onReorderRows={form.reorderRows}
           onBarcodeMatch={form.handleBarcodeMatch}
           onToggleFreebieItem={form.toggleFreebieItem}
           onOpenFreebieModal={() => setShowFreebieModal(true)}

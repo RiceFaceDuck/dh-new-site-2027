@@ -6,6 +6,7 @@ import { getStaffNickname } from 'dh-shared/src/utils/staffUtils';
 import { readCachedOrders, writeCachedOrders } from '../../../firebase/orderCacheService';
 import {
     getOrderSearchIndexCount,
+    getRecentOrdersFromLocalIndex,
     hydrateOrderSearchIndex,
     searchOrdersInLocalIndex
 } from '../../../firebase/orderSearchIndexService';
@@ -307,6 +308,12 @@ export default function useBillingOrders({
             (isTodayRange(dateRange) && canSingletonCoverToday(singletonOrders || recentOrders))
         );
 
+    const useIndexRecentFeed =
+        enableFullSearchIndex &&
+        !useSingletonFeed &&
+        !dateRange.start &&
+        !dateRange.end;
+
     const isDatePaginated =
         enableDatePagination &&
         !useSingletonFeed &&
@@ -314,6 +321,7 @@ export default function useBillingOrders({
         !isTodayRange(dateRange);
 
     // ⚡ Tier 1 + Tier 2: Persistent Singleton Feed for default 50 orders & Today (0 extra reads on tab switch),
+    //    Local Search Index Feed for expanded recent list (e.g. 200 orders, 0 reads on Warm Cache),
     //    Cursor-paginated query for 'month' / custom date ranges (100/page), or realtime subscription otherwise
     useEffect(() => {
         if (useSingletonFeed) {
@@ -340,6 +348,49 @@ export default function useBillingOrders({
 
             return () => {
                 singletonOrderListeners.delete(listener);
+            };
+        }
+
+        if (useIndexRecentFeed) {
+            let cancelled = false;
+            let fallbackUnsub = null;
+            setHasNextPage(false);
+
+            if (getOrderSearchIndexCount() > 0) {
+                setRecentOrders(getRecentOrdersFromLocalIndex(limitAmount));
+                setLoading(false);
+            } else {
+                setLoading(true);
+            }
+
+            hydrateOrderSearchIndex({ forceCheck: refreshNonce > 0 })
+                .then(() => {
+                    if (cancelled) return;
+                    const indexRows = getRecentOrdersFromLocalIndex(limitAmount);
+                    if (indexRows.length > 0) {
+                        setRecentOrders(indexRows);
+                        setLoading(false);
+                    } else {
+                        // Safety fallback if search index has never been built yet
+                        fallbackUnsub = billingQueryService.subscribeRecentOrders(limitAmount, dateRange, (data) => {
+                            if (cancelled) return;
+                            setRecentOrders(data);
+                            setLoading(false);
+                        });
+                    }
+                })
+                .catch(() => {
+                    if (cancelled) return;
+                    fallbackUnsub = billingQueryService.subscribeRecentOrders(limitAmount, dateRange, (data) => {
+                        if (cancelled) return;
+                        setRecentOrders(data);
+                        setLoading(false);
+                    });
+                });
+
+            return () => {
+                cancelled = true;
+                if (typeof fallbackUnsub === 'function') fallbackUnsub();
             };
         }
 
@@ -389,7 +440,7 @@ export default function useBillingOrders({
         return () => {
             if (typeof unsubscribe === 'function') unsubscribe();
         };
-    }, [limitAmount, dateRange, useSingletonFeed, isDatePaginated, currentPage, refreshNonce]);
+    }, [limitAmount, dateRange, useSingletonFeed, useIndexRecentFeed, isDatePaginated, currentPage, refreshNonce]);
 
     const hasServerSearchResultsRef = useRef(false);
 

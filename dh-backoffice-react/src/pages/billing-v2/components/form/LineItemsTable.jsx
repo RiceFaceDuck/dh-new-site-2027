@@ -1,5 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Barcode, Gift, PackagePlus, Plus, X } from 'lucide-react';
+import { Barcode, Gift, GripVertical, PackagePlus, Plus, X } from 'lucide-react';
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { formatMoney, NOTE_COLORS } from '../../utils/billingV2Formatters';
 import { buildProductSearchIndex, getRankedProductMatches } from '../../utils/productSearchRanker';
 import LineItemNoteEditor from './LineItemNoteEditor';
@@ -18,6 +33,51 @@ const renderStockBadge = (row) => {
   return <span className="text-emerald-600 font-medium text-[12px]">{stk} ชิ้น</span>;
 };
 
+function SortableLineItemRow({ id, disabled, className, children }) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging
+  } = useSortable({ id, disabled });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition
+  };
+
+  return (
+    <tr
+      ref={setNodeRef}
+      style={style}
+      className={`${className} ${
+        isDragging ? 'relative z-20 shadow-md ring-1 ring-blue-300 !bg-blue-50/90' : ''
+      }`}
+    >
+      <td className="py-2.5 pl-2 pr-0.5 pt-3.5 text-center align-top w-[32px]">
+        <button
+          type="button"
+          {...attributes}
+          {...listeners}
+          disabled={disabled}
+          aria-label="ลากเพื่อสลับตำแหน่งรายการ"
+          title={disabled ? 'มีรายการเดียว' : 'กดค้างลากขึ้น-ลงเพื่อสลับตำแหน่ง'}
+          className={`p-1 rounded inline-flex items-center justify-center touch-none select-none ${
+            disabled
+              ? 'text-slate-300 cursor-default'
+              : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 cursor-grab active:cursor-grabbing'
+          }`}
+        >
+          <GripVertical size={15} />
+        </button>
+      </td>
+      {children}
+    </tr>
+  );
+}
+
 export default function LineItemsTable({
   draft,
   calc,
@@ -28,6 +88,7 @@ export default function LineItemsTable({
   onUpdateRow,
   onAddRow,
   onRemoveRow,
+  onReorderRows,
   onBarcodeMatch,
   onToggleFreebieItem,
   onOpenFreebieModal,
@@ -131,6 +192,34 @@ export default function LineItemsTable({
     };
   }, [openRowDropdown, updateDropdownPosition]);
 
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  const items = draft.items || [];
+  const itemIds = useMemo(
+    () => items.map((row, idx) => String(row.rowKey ?? idx)),
+    [items]
+  );
+
+  const handleDragStart = useCallback(() => {
+    setOpenRowDropdown(null);
+  }, []);
+
+  const handleDragEnd = useCallback(
+    (event) => {
+      const { active, over } = event;
+      if (!over || active.id === over.id) return;
+      const oldIndex = itemIds.indexOf(String(active.id));
+      const newIndex = itemIds.indexOf(String(over.id));
+      if (oldIndex >= 0 && newIndex >= 0) {
+        onReorderRows?.(oldIndex, newIndex);
+      }
+    },
+    [itemIds, onReorderRows]
+  );
+
   return (
     <section className="bv2-sheet">
       {/* Sheet Header: Title + Tax Mode + Quick Barcode Bar */}
@@ -194,41 +283,52 @@ export default function LineItemsTable({
 
       {/* Deep Slate Header Line Items Table */}
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-[13px]">
-          <thead>
-            <tr className="bg-[var(--bv2-table-head)] text-slate-50 text-[12px]">
-              <th className="py-2.5 px-3 text-left font-semibold">รายละเอียดรายการ</th>
-              <th className="py-2.5 px-2 text-center font-semibold w-[86px]">คงเหลือ</th>
-              <th className="py-2.5 px-2 text-right font-semibold w-[84px]">ปริมาณ</th>
-              <th className="py-2.5 px-2 text-right font-semibold w-[112px]">อัตรา (฿)</th>
-              <th className="py-2.5 px-2 text-right font-semibold w-[98px]">ส่วนลด/ชิ้น</th>
-              {draft.vatType !== 'exempt' && (
-                <th className="py-2.5 px-2 text-center font-semibold w-[112px]">ภาษี</th>
-              )}
-              <th className="py-2.5 px-3 text-right font-semibold w-[116px]">จำนวนเงิน</th>
-              <th className="py-2.5 px-2 w-[38px]" />
-            </tr>
-          </thead>
-          <tbody>
-            {(draft.items || []).map((row, idx) => {
-              const lineTotal = row.isFreebie
-                ? 0
-                : Math.max(
-                    0,
-                    (Number(row.qty) || 0) * (Number(row.price) || 0) -
-                      (Number(row.discount) || 0) * (Number(row.qty) || 0)
-                  );
-              const activeColorObj =
-                NOTE_COLORS.find((c) => c.key === row.noteColor) || NOTE_COLORS[0];
-              const hasSavedNote = Boolean(row.note && row.note.trim());
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+        >
+          <table className="w-full border-collapse text-[13px]">
+            <thead>
+              <tr className="bg-[var(--bv2-table-head)] text-slate-50 text-[12px]">
+                <th className="py-2.5 px-1 w-[32px]" aria-label="เรียงลำดับ" />
+                <th className="py-2.5 px-3 text-left font-semibold">รายละเอียดรายการ</th>
+                <th className="py-2.5 px-2 text-center font-semibold w-[86px]">คงเหลือ</th>
+                <th className="py-2.5 px-2 text-right font-semibold w-[84px]">ปริมาณ</th>
+                <th className="py-2.5 px-2 text-right font-semibold w-[112px]">อัตรา (฿)</th>
+                <th className="py-2.5 px-2 text-right font-semibold w-[98px]">ส่วนลด/ชิ้น</th>
+                {draft.vatType !== 'exempt' && (
+                  <th className="py-2.5 px-2 text-center font-semibold w-[112px]">ภาษี</th>
+                )}
+                <th className="py-2.5 px-3 text-right font-semibold w-[116px]">จำนวนเงิน</th>
+                <th className="py-2.5 px-2 w-[38px]" />
+              </tr>
+            </thead>
+            <tbody>
+              <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
+                {items.map((row, idx) => {
+                  const lineTotal = row.isFreebie
+                    ? 0
+                    : Math.max(
+                        0,
+                        (Number(row.qty) || 0) * (Number(row.price) || 0) -
+                          (Number(row.discount) || 0) * (Number(row.qty) || 0)
+                      );
+                  const activeColorObj =
+                    NOTE_COLORS.find((c) => c.key === row.noteColor) || NOTE_COLORS[0];
+                  const hasSavedNote = Boolean(row.note && row.note.trim());
+                  const rowId = itemIds[idx];
 
-              return (
-                <tr
-                  key={row.rowKey || idx}
-                  className={`border-b border-slate-200 align-top ${
-                    idx % 2 === 0 ? 'bg-[#f8fafc]' : 'bg-[#f1f5f9]'
-                  }`}
-                >
+                  return (
+                    <SortableLineItemRow
+                      key={rowId}
+                      id={rowId}
+                      disabled={items.length <= 1}
+                      className={`border-b border-slate-200 align-top ${
+                        idx % 2 === 0 ? 'bg-[#f8fafc]' : 'bg-[#f1f5f9]'
+                      }`}
+                    >
                     <td className="p-2.5">
                       <input
                         ref={(el) => {
@@ -452,13 +552,15 @@ export default function LineItemsTable({
                         <X size={15} />
                       </button>
                     </td>
-                  </tr>
+                  </SortableLineItemRow>
                 );
               })}
+              </SortableContext>
 
               {/* Auto-Freebie Rows */}
               {(calc.activeAutoFreebies || []).map((fb) => (
                 <tr key={fb.id} className="bg-emerald-50/60 border-b border-emerald-100">
+                  <td className="p-2.5 w-[32px]" />
                   <td className="p-2.5">
                     <div className="font-medium text-slate-800">
                       {fb.productName || fb.title || fb.itemName}
@@ -496,6 +598,7 @@ export default function LineItemsTable({
               ))}
           </tbody>
         </table>
+        </DndContext>
       </div>
 
       <ProductSearchPortal

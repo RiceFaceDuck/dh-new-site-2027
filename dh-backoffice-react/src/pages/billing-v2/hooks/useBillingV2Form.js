@@ -343,6 +343,17 @@ export function useBillingV2Form({
     });
   }, []);
 
+  const reorderRows = useCallback((fromIdx, toIdx) => {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
+    setDraft((prev) => {
+      if (fromIdx >= prev.items.length || toIdx >= prev.items.length) return prev;
+      const nextItems = [...prev.items];
+      const [moved] = nextItems.splice(fromIdx, 1);
+      nextItems.splice(toIdx, 0, moved);
+      return { ...prev, items: nextItems };
+    });
+  }, []);
+
   // Other Fee Items CRUD (keeps SummarySlab pure UI)
   const syncOtherFeeState = (nextList) => ({
     otherFeeItems: nextList,
@@ -780,6 +791,7 @@ export function useBillingV2Form({
     updateRow,
     addRow,
     removeRow,
+    reorderRows,
     updateOtherFeeRow,
     removeOtherFeeRow,
     addOtherFeeRow,

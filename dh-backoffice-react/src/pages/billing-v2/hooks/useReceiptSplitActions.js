@@ -13,6 +13,7 @@ export function useReceiptSplitActions({
   paperHostRef,
   onClose,
   onOrderMutated,
+  onTrackingUpdated,
   onCloseMoreMenu
 }) {
   const { user, profile, isManagerOrOwner } = useAuth();
@@ -23,6 +24,7 @@ export function useReceiptSplitActions({
   const [isSnipping, setIsSnipping] = useState(false);
   const [snippedDone, setSnippedDone] = useState(false);
   const [isActionBusy, setIsActionBusy] = useState(false);
+  const [isSavingTracking, setIsSavingTracking] = useState(false);
   const snipTimerRef = useRef(null);
 
   useEffect(() => {
@@ -155,17 +157,53 @@ export function useReceiptSplitActions({
     }
   }, [docId, hasManagerAccess, onClose, onCloseMoreMenu, onOrderMutated, orderId, userUid]);
 
+  const handleSaveTracking = useCallback(
+    async (rawTracking) => {
+      if (!docId || isSavingTracking) return false;
+      const cleanTracking = String(rawTracking || '').trim();
+      setIsSavingTracking(true);
+      try {
+        await billingStatusTransaction.updateOrderTrackingNumber(
+          docId,
+          cleanTracking,
+          selectedOrder,
+          userUid || 'system',
+          currentStaffNickname
+        );
+        onTrackingUpdated?.({
+          ...selectedOrder,
+          id: docId,
+          trackingNumber: cleanTracking
+        });
+        toast.success(
+          cleanTracking
+            ? `บันทึกเลขพัสดุ ${cleanTracking} เรียบร้อย`
+            : 'ล้างเลขพัสดุเรียบร้อย'
+        );
+        return true;
+      } catch (err) {
+        console.error('[BillingV2] Save tracking error:', err);
+        return false;
+      } finally {
+        setIsSavingTracking(false);
+      }
+    },
+    [currentStaffNickname, docId, isSavingTracking, onTrackingUpdated, selectedOrder, userUid]
+  );
+
   return {
     hasManagerAccess,
     currentStaffNickname,
     isSnipping,
     snippedDone,
     isActionBusy,
+    isSavingTracking,
     resetSnipState,
     handleSelectPrintMode,
     handleSnipA5,
     handleClaimWebOrder,
     handleVoidOrder,
-    handleDeleteDraft
+    handleDeleteDraft,
+    handleSaveTracking
   };
 }

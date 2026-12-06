@@ -1,5 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Wrench, ArrowLeftRight, Package, FileText, AlertCircle } from 'lucide-react';
+import { Wrench, ArrowLeftRight, Package, FileText, AlertCircle, Check, Copy, ExternalLink, Truck } from 'lucide-react';
+import {
+  copyTextSafely,
+  extractTrackingNumber,
+  getCourierVisualInfo
+} from 'dh-shared/src/utils/shippingTrackingUtils';
 import { getStatusDisplay } from './HistoryStatusUtil';
 import { getProductImageBySku } from '../../../../services/storefrontCatalogService';
 
@@ -42,18 +47,18 @@ const HistoryItemCard = ({
     return () => { isMounted = false; };
   }, [order.items]);
 
-  const handleCopyTracking = (e, trackingNum) => {
+  const handleCopyTracking = async (e, trackingNum) => {
     e.stopPropagation();
-    const el = document.createElement('textarea');
-    el.value = trackingNum;
-    document.body.appendChild(el);
-    el.select();
-    document.execCommand('copy');
-    document.body.removeChild(el);
-    
-    setCopyStatus(true);
-    setTimeout(() => setCopyStatus(false), 2000);
+    const ok = await copyTextSafely(trackingNum);
+    if (ok) {
+      setCopyStatus(true);
+      setTimeout(() => setCopyStatus(false), 2000);
+    }
   };
+
+  const trackingNumber = extractTrackingNumber(order);
+  const courierInfo = getCourierVisualInfo(order);
+  const trackingUrl = trackingNumber ? courierInfo.getTrackingUrl(trackingNumber) : '';
 
   const statusObj = getStatusDisplay(order.status, order);
   const itemsList = order.items?.map(i => i.name).join(', ') || 'ไม่มีรายการสินค้า';
@@ -125,6 +130,42 @@ const HistoryItemCard = ({
               </span>
             )}
           </div>
+
+          {trackingNumber && (
+            <div className="inline-flex flex-wrap items-center gap-2 mt-2.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border ${courierInfo.badgeClass}`}>
+                <Truck className="w-3 h-3" />
+                {courierInfo.label}
+              </span>
+              <span className="font-mono font-bold text-slate-800 tracking-wide select-all">
+                {trackingNumber}
+              </span>
+              <button
+                type="button"
+                onClick={(e) => handleCopyTracking(e, trackingNumber)}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-semibold transition-colors cursor-pointer ${
+                  copyStatus
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {copyStatus ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                {copyStatus ? 'คัดลอกแล้ว' : 'คัดลอก'}
+              </button>
+              {trackingUrl && (
+                <a
+                  href={trackingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold transition-colors"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  ติดตามพัสดุ
+                </a>
+              )}
+            </div>
+          )}
         </div>
         
         {/* ปุ่ม Action */}
@@ -162,34 +203,52 @@ const HistoryItemCard = ({
       {isExpanded && (
         <div className="mt-4 pt-4 border-t border-slate-200 animate-in fade-in slide-in-from-top-2">
           
-          {/* 🚚 ระบบแสดงเลขพัสดุ (อัปเดตใหม่) */}
-          {order.trackingNumber && (
-            <div className="mb-5 bg-linear-to-r from-green-50 to-emerald-50 border border-green-200 rounded-md p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-green-100 rounded-lg text-green-600 shadow-inner">
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
+          {/* 🚚 ระบบแสดงเลขพัสดุ (Clean Premium Card) */}
+          {trackingNumber && (
+            <div className="mb-5 bg-white border border-slate-200 border-l-4 border-l-emerald-500 rounded-lg p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
+              <div className="flex items-start gap-3">
+                <div className="p-2 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-600 shrink-0">
+                  <Truck className="w-5 h-5" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-green-700 uppercase tracking-wider mb-0.5">จัดส่งแล้ว! หมายเลขพัสดุของคุณ</p>
-                  <p className="text-xl font-black text-green-900 tracking-tight">{order.trackingNumber}</p>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-xs font-semibold text-slate-500">หมายเลขพัสดุของคุณ</span>
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border ${courierInfo.badgeClass}`}>
+                      {courierInfo.label}
+                    </span>
+                  </div>
+                  <p className="text-lg sm:text-xl font-bold font-mono text-slate-900 tracking-wide select-all">
+                    {trackingNumber}
+                  </p>
                 </div>
               </div>
-              <button 
-                onClick={(e) => handleCopyTracking(e, order.trackingNumber)}
-                className={`w-full sm:w-auto px-4 py-2 border text-sm font-bold rounded-lg shadow-xs transition-all active:scale-95 flex items-center justify-center gap-2 ${copyStatus ? 'bg-green-600 text-white border-green-600' : 'bg-white border-green-300 text-green-700 hover:bg-green-100'}`}
-              >
-                {copyStatus ? (
-                  <>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
-                    คัดลอกสำเร็จ!
-                  </>
-                ) : (
-                  <>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                    คัดลอกเลขพัสดุ
-                  </>
+
+              <div className="w-full sm:w-auto flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={(e) => handleCopyTracking(e, trackingNumber)}
+                  className={`flex-1 sm:flex-initial px-3.5 py-2 border text-xs sm:text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                    copyStatus
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {copyStatus ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  {copyStatus ? 'คัดลอกสำเร็จ' : 'คัดลอกเลขพัสดุ'}
+                </button>
+                {trackingUrl && (
+                  <a
+                    href={trackingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="flex-1 sm:flex-initial px-3.5 py-2 border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs sm:text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    ติดตามพัสดุ
+                  </a>
                 )}
-              </button>
+              </div>
             </div>
           )}
 

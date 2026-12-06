@@ -195,11 +195,13 @@ function processReceiptData(props) {
     );
     const _payableTotal = Math.max(0, Math.round((_netTotal - _walletUsed) * 100) / 100);
 
-    // Bank account / payment status label (Transfer/QR/Unpaid/Credit; hidden for Cash)
+    // Bank account / payment status label (Transfer/QR/Cash/Unpaid/Credit)
     const paymentMethod = data.paymentMethod || data.paymentType || 'Transfer';
-    const isTransferPayment = ['transfer', 'โอนเงิน', 'qr', 'promptpay'].includes(String(paymentMethod).trim().toLowerCase());
+    const paymentMethodLower = String(paymentMethod).trim().toLowerCase();
+    const isTransferPayment = ['transfer', 'โอนเงิน', 'qr', 'promptpay'].includes(paymentMethodLower);
     const rawBankVal = String(data.bankAccount || data.paymentDetails?.bankAccount || '').trim();
     const rawBankUpper = rawBankVal.toUpperCase();
+    const isCashPayment = ['cash', 'เงินสด'].includes(paymentMethodLower) || rawBankUpper === 'CASH';
     const customBankAccount = String(data.customBankAccount || data.paymentDetails?.customBankAccount || '').trim();
     const paymentStatusLower = String(data.paymentStatus || '').trim().toLowerCase();
     const orderStatusLower = String(data.orderStatus || data.status || '').trim().toLowerCase();
@@ -231,6 +233,9 @@ function processReceiptData(props) {
                 bankAccountDisplay = bankAccountDisplay.replace('เข้าบัญชี: ', '').replace(' (default)', '');
             }
         }
+    } else if (isCashPayment) {
+        bankAccountLabel = 'ช่องทางการชำระเงิน';
+        bankAccountDisplay = 'ชำระเงินสด';
     }
 
     const rawSlipUrl =

@@ -4,7 +4,6 @@ import { ErrorBoundary } from '../../components/ErrorBoundary';
 import useBillingOrders from '../../components/billing/hooks/useBillingOrders';
 import { fetchFullOrderById } from '../../firebase/orderSearchIndexService';
 import ReceiptListView from './components/ReceiptListView';
-import { getTodayIsoDate } from './utils/billingV2Formatters';
 import './styles/billing-v2.css';
 
 const BillingV2FormContainer = lazy(() => import('./components/form/BillingV2FormContainer'));
@@ -20,11 +19,8 @@ export default function BillingV2Main() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [initialDateRange] = useState(() => {
-    const todayStr = getTodayIsoDate();
-    return { start: todayStr, end: todayStr };
-  });
-  const [periodPreset, setPeriodPreset] = useState('today'); // 'recent' | 'today' | 'month'
+  const [initialDateRange] = useState(() => ({ start: '', end: '' }));
+  const [periodPreset, setPeriodPreset] = useState('recent'); // 'recent' | 'today' | 'month'
 
   const {
     orders,
@@ -48,7 +44,7 @@ export default function BillingV2Main() {
     upsertOrderLocally
   } = useBillingOrders({
     initialDateRange,
-    initialLimit: 100,
+    initialLimit: 200,
     enableServiceTodos: false,
     autoServerSearch: false,
     enableDatePagination: true,
@@ -226,6 +222,10 @@ export default function BillingV2Main() {
               onEditOrder={handleEditOrder}
               onOrderMutated={() => {
                 // Realtime onSnapshot already delivers the delta update (1 read); no need to tear down & re-read 50 docs
+              }}
+              onTrackingUpdated={(updatedOrder) => {
+                upsertOrderLocally(updatedOrder);
+                setOptimisticOrder(updatedOrder);
               }}
             />
           </Suspense>

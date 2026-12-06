@@ -21,6 +21,7 @@ import { convertToThaiBahtText, getRenderableImageUrl, handleImageError } from '
 import { ReceiptA5Sheets } from '../../../components/billing/pos/ReceiptTemplate';
 import PrintReceiptModePopup from '../../../components/billing/pos/receipt/PrintReceiptModePopup';
 import { useReceiptSplitActions } from '../hooks/useReceiptSplitActions';
+import TrackingInspectorCard from './TrackingInspectorCard';
 import { FullscreenA5Modal, SlipLightboxModal } from './modals/ReceiptSplitLightboxes';
 import {
   classifyOrderStatus,
@@ -43,7 +44,8 @@ export default function ReceiptSplitView({
   onClose,
   onNewBill,
   onEditOrder,
-  onOrderMutated
+  onOrderMutated,
+  onTrackingUpdated
 }) {
   const [a5Format, setA5Format] = useState(selectedOrder?.receiptFormat || 'short');
   const [moreOpen, setMoreOpen] = useState(false);
@@ -92,12 +94,14 @@ export default function ReceiptSplitView({
     isSnipping,
     snippedDone,
     isActionBusy,
+    isSavingTracking,
     resetSnipState,
     handleSelectPrintMode,
     handleSnipA5,
     handleClaimWebOrder,
     handleVoidOrder,
-    handleDeleteDraft
+    handleDeleteDraft,
+    handleSaveTracking
   } = useReceiptSplitActions({
     selectedOrder,
     orderId,
@@ -105,6 +109,7 @@ export default function ReceiptSplitView({
     paperHostRef,
     onClose,
     onOrderMutated,
+    onTrackingUpdated,
     onCloseMoreMenu: closeMoreMenu
   });
 
@@ -169,8 +174,8 @@ export default function ReceiptSplitView({
       const el = canvasRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const slipReserveW = renderableSlipUrl && rect.width >= 760 ? 236 : 48;
-      const availW = Math.max(240, rect.width - 40 - slipReserveW);
+      const railReserveW = rect.width >= 760 ? 256 : 48;
+      const availW = Math.max(240, rect.width - 40 - railReserveW);
       const availH = Math.max(280, rect.height - 40);
       const nextScale = Math.min(1, availW / A5_BASE_W, availH / A5_BASE_H);
       setScale(Math.max(0.45, Number(nextScale.toFixed(3))));
@@ -607,6 +612,12 @@ export default function ReceiptSplitView({
                   </div>
                 </div>
               )}
+
+              <TrackingInspectorCard
+                order={selectedOrder}
+                isSaving={isSavingTracking}
+                onSaveTracking={handleSaveTracking}
+              />
             </div>
           </div>
         </div>

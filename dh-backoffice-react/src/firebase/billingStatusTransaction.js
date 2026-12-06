@@ -1,4 +1,4 @@
-import { doc, serverTimestamp, runTransaction, increment, deleteDoc } from 'firebase/firestore';
+import { doc, serverTimestamp, runTransaction, increment, deleteDoc, updateDoc } from 'firebase/firestore';
 import { db } from './config';
 import { historyService } from './historyService';
 import { resolveBillingStockSyncEnabled, handleStockDeduction, handleStockReturn } from './billing/statusStockHandler';
@@ -496,6 +496,44 @@ export const billingStatusTransaction = {
 
       return orderId;
     })(), "เกิดข้อผิดพลาดในการบันทึกข้อมูลจัดส่ง");
+  },
+
+  /**
+   * Update only the trackingNumber field on an order (0 Reads, 1 Write),
+   * sync Search Index, and record an audit log without touching stock/totals/status.
+   */
+  updateOrderTrackingNumber: async (docId, trackingNumber, currentOrder = null, actorUid = 'system', actorName = '') => {
+    return withToastError((async () => {
+      if (!docId) throw new Error('ไม่พบรหัสเอกสารของบิล');
+      const actualActorUid = actorUid || 'system';
+      const cleanTracking = String(trackingNumber || '').trim();
+      const docRef = doc(db, COLLECTION_NAME, docId);
+
+      await updateDoc(docRef, {
+        trackingNumber: cleanTracking,
+        updatedAt: serverTimestamp(),
+        trackingUpdatedAt: serverTimestamp(),
+        trackingUpdatedBy: actorName || actualActorUid
+      });
+
+      if (currentOrder && typeof currentOrder === 'object') {
+        upsertOrderInSearchIndex(
+          { ...currentOrder, id: docId, trackingNumber: cleanTracking },
+          docId
+        ).catch((e) => console.warn('[OrderSync] Search index tracking sync error:', e));
+      }
+
+      const displayId = currentOrder?.orderId || docId;
+      await historyService.addLog(
+        'Billing',
+        'Update',
+        displayId,
+        cleanTracking ? `อัปเดตเลขพัสดุ: ${cleanTracking}` : 'ล้างเลขพัสดุ',
+        actualActorUid
+      );
+
+      return cleanTracking;
+    })(), 'เกิดข้อผิดพลาดในการบันทึกเลขพัสดุ');
   },
 
   markOrderAsCompleted: async (orderId, actorUid) => {

@@ -3,14 +3,22 @@ import {
   ArrowDown,
   ArrowUp,
   Calendar,
+  Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Globe,
+  Package,
   Plus,
   RefreshCw,
   Search,
   X
 } from 'lucide-react';
+import {
+  copyTextSafely,
+  extractTrackingNumber,
+  getCourierVisualInfo
+} from 'dh-shared/src/utils/shippingTrackingUtils';
 import {
   classifyOrderStatus,
   formatMoney,
@@ -52,14 +60,35 @@ export default function ReceiptListView({
   onSelectOrder,
   onEditOrder
 }) {
-  const [localPeriodPreset, setLocalPeriodPreset] = useState('today'); // 'recent' | 'today' | 'month' | 'custom'
+  const [localPeriodPreset, setLocalPeriodPreset] = useState('recent'); // 'recent' | 'today' | 'month' | 'custom'
   const periodPreset = controlledPeriodPreset ?? localPeriodPreset;
   const setPeriodPreset = setControlledPeriodPreset ?? setLocalPeriodPreset;
   const [sortOrder, setSortOrder] = useState('desc'); // 'desc' | 'asc'
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [draftStart, setDraftStart] = useState(() => dateRange?.start || getTodayIsoDate());
   const [draftEnd, setDraftEnd] = useState(() => dateRange?.end || getTodayIsoDate());
+  const [copiedTrackingOrderId, setCopiedTrackingOrderId] = useState(null);
   const datePickerRef = useRef(null);
+  const copyTrackingTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTrackingTimerRef.current) clearTimeout(copyTrackingTimerRef.current);
+    };
+  }, []);
+
+  const handleCopyRowTracking = async (e, rowKey, trackingNum) => {
+    e.stopPropagation();
+    const ok = await copyTextSafely(trackingNum);
+    if (ok) {
+      setCopiedTrackingOrderId(rowKey);
+      if (copyTrackingTimerRef.current) clearTimeout(copyTrackingTimerRef.current);
+      copyTrackingTimerRef.current = setTimeout(() => {
+        copyTrackingTimerRef.current = null;
+        setCopiedTrackingOrderId(null);
+      }, 1600);
+    }
+  };
 
   useEffect(() => {
     if (!datePickerOpen) return;
@@ -151,8 +180,9 @@ export default function ReceiptListView({
         netTotal: resolveOrderNetTotal(order),
         customerName: resolveOrderCustomerName(order),
         customerPhone: resolveOrderCustomerPhone(order),
-        shippingLabel: resolveShippingLabel(order),
-        refText: order.trackingNumber || order.transactionRef || '',
+        courierInfo: getCourierVisualInfo(order),
+        trackingNum: extractTrackingNumber(order),
+        paymentRef: order.transactionRef || '',
         bankLabel: resolvePaymentChannelLabel(order),
         dateLabel: formatOrderDateTH(order),
         staffNick
@@ -259,7 +289,7 @@ export default function ReceiptListView({
               {customDateLabel && <span className="bv2-num">{customDateLabel}</span>}
             </button>
             {[
-              { id: 'recent', label: 'ล่าสุด (100)' },
+              { id: 'recent', label: 'ล่าสุด (200)' },
               { id: 'today', label: 'วันนี้' },
               { id: 'month', label: 'เดือนนี้' }
             ].map((p) => (
@@ -401,25 +431,22 @@ export default function ReceiptListView({
               <th>สถานะ</th>
               <th className="text-right">จำนวนเงินสุทธิ</th>
               <th>วันที่ใบเสร็จ</th>
-              <th>การจัดส่ง / อ้างอิง</th>
+              <th>การจัดส่ง / พัสดุ</th>
               <th>ชื่อลูกค้า</th>
               <th>โหมดการชำระเงิน</th>
               <th>สร้างโดย</th>
-              <th className="text-right" style={{ width: '124px' }}>
-                จัดการ
-              </th>
             </tr>
           </thead>
           <tbody>
             {loading && sortedRows.length === 0 ? (
               <tr>
-                <td colSpan={9} className="text-center py-14 text-slate-400">
+                <td colSpan={8} className="text-center py-14 text-slate-400">
                   กำลังโหลดรายการใบเสร็จการขาย...
                 </td>
               </tr>
             ) : sortedRows.length === 0 ? (
               <tr>
-                <td colSpan={9} className="text-center py-14">
+                <td colSpan={8} className="text-center py-14">
                   <div className="flex flex-col items-center gap-2 text-slate-500">
                     <strong className="text-slate-800 text-[15px]">
                       ไม่พบใบเสร็จการขายตามเงื่อนไขที่ค้นหา
@@ -454,15 +481,18 @@ export default function ReceiptListView({
                 netTotal,
                 customerName,
                 customerPhone,
-                shippingLabel,
-                refText,
+                courierInfo,
+                trackingNum,
+                paymentRef,
                 bankLabel,
                 dateLabel,
                 staffNick
               }) => {
+                const rowKey = order.id || orderId;
+                const isCopiedRow = copiedTrackingOrderId === rowKey;
                 return (
                   <tr
-                    key={order.id || orderId}
+                    key={rowKey}
                     onClick={() => onSelectOrder(order)}
                     className={`${fromWeb ? 'bv2-web-row' : ''} ${
                       unassignedWeb ? 'bv2-web-unassigned' : ''
@@ -506,10 +536,33 @@ export default function ReceiptListView({
                     </td>
 
                     <td>
-                      <div className="text-slate-800">{shippingLabel}</div>
-                      {refText && (
-                        <div className="text-[11.5px] text-slate-400 bv2-num">{refText}</div>
-                      )}
+                      <div className="flex flex-col items-start gap-1">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-[11.5px] font-semibold border leading-tight ${courierInfo.badgeClass}`}
+                        >
+                          {courierInfo.label}
+                        </span>
+                        {trackingNum ? (
+                          <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-mono font-medium max-w-[180px]">
+                            <Package size={11} className="text-teal-600 shrink-0" />
+                            <span className="truncate">{trackingNum}</span>
+                            <button
+                              type="button"
+                              onClick={(e) => handleCopyRowTracking(e, rowKey, trackingNum)}
+                              title="คัดลอกเลขพัสดุ"
+                              aria-label="คัดลอกเลขพัสดุ"
+                              className="p-0.5 rounded hover:bg-teal-100 text-teal-700 cursor-pointer shrink-0"
+                            >
+                              {isCopiedRow ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                            </button>
+                          </div>
+                        ) : courierInfo.isDelivery ? (
+                          <span className="text-[11px] text-slate-400">รอเลขพัสดุ</span>
+                        ) : null}
+                        {paymentRef && paymentRef !== trackingNum && (
+                          <div className="text-[11px] text-slate-400 bv2-num">{paymentRef}</div>
+                        )}
+                      </div>
                     </td>
 
                     <td>
@@ -529,28 +582,6 @@ export default function ReceiptListView({
                           ยังไม่ตรวจสอบ
                         </span>
                       )}
-                    </td>
-
-                    <td
-                      className="text-right whitespace-nowrap"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        className="bv2-btn bv2-btn-ghost bv2-btn-sm"
-                        onClick={() => onSelectOrder(order)}
-                        title="ดูตัวอย่างใบเสร็จ A5"
-                      >
-                        A5
-                      </button>
-                      <button
-                        type="button"
-                        className="bv2-btn bv2-btn-ghost-muted bv2-btn-sm"
-                        onClick={() => onEditOrder(order)}
-                        title="เปิดแก้ไขบิล"
-                      >
-                        แก้ไข
-                      </button>
                     </td>
                   </tr>
                 );

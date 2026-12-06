@@ -399,6 +399,22 @@ export function searchOrdersInLocalIndex(rawQuery, maxResults = 200) {
 }
 
 /**
+ * Return the newest `maxResults` orders from the in-memory Search Index (0 Firestore Reads).
+ * Each returned item is hydrated via `hydrateStubForUi` (`_isSearchIndexStub: true`).
+ */
+export function getRecentOrdersFromLocalIndex(maxResults = 200) {
+  if (inMemoryOrdersMap.size === 0) return [];
+  const rows = [];
+  for (const rec of inMemoryOrdersMap.values()) {
+    const stat = String(rec.orderStatus || rec.status || '').toLowerCase();
+    if (stat === 'superseded') continue;
+    rows.push(hydrateStubForUi(rec));
+  }
+  rows.sort((a, b) => (b._createdAtMs || 0) - (a._createdAtMs || 0));
+  return rows.slice(0, maxResults);
+}
+
+/**
  * Upsert a single order into its monthly chunk + manifest (2 Writes, 0 Reads)
  * and update local Memory + IndexedDB immediately.
  */
