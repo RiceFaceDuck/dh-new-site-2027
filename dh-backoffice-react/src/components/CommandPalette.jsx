@@ -4,7 +4,7 @@ import { Search, ShoppingCart, CheckSquare, Layers, Users, CreditCard, Settings,
 
 const MENU_ITEMS = [
   { id: 'search', label: 'ค้นหาสินค้า (Search)', icon: <Search size={16} />, path: '/search' },
-  { id: 'billing', label: 'ระบบบิล (Billing)', icon: <ShoppingCart size={16} />, path: '/billing' },
+  { id: 'billing', label: 'ใบเสร็จการขาย v.2 (Billing)', icon: <ShoppingCart size={16} />, path: '/billing-v2' },
   { id: 'todo', label: 'งานที่ต้องทำ (To-do)', icon: <CheckSquare size={16} />, path: '/todo' },
   { id: 'inventory', label: 'คลังสินค้า (Inventory)', icon: <Layers size={16} />, path: '/inventory' },
   { id: 'customers', label: 'ลูกค้า (Customers)', icon: <Users size={16} />, path: '/customers' },

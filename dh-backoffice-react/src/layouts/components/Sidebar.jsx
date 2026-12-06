@@ -72,8 +72,7 @@ export default function Sidebar({
       icon: Lock, 
       badge: hasManagerAccess && managerApprovalCount > 0 ? managerApprovalCount : null,
       requiresManager: true
-    },
-    { path: '/billing', label: 'Billing (v.1)', labelThai: 'ระบบบิล', icon: Receipt }
+    }
   ];
 
   const handleManagerClick = (e, requiresManager) => {
