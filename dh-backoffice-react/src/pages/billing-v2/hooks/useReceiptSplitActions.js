@@ -11,6 +11,7 @@ export function useReceiptSplitActions({
   orderId,
   docId,
   paperHostRef,
+  compactReceiptRef,
   onClose,
   onOrderMutated,
   onTrackingUpdated,
@@ -57,19 +58,23 @@ export function useReceiptSplitActions({
   );
 
   const handleSnipA5 = useCallback(async () => {
-    const firstSheet = paperHostRef.current?.querySelector('.receipt-page-container');
-    if (!firstSheet) {
+    const targetEl =
+      compactReceiptRef?.current || paperHostRef.current?.querySelector('.receipt-page-container');
+    if (!targetEl) {
       toast.error('ไม่พบแผ่นบิลสำหรับสนิปภาพ');
       return;
     }
     setIsSnipping(true);
     try {
-      const result = await snipA5ElementToClipboard(firstSheet, `${orderId || 'receipt'}.png`);
+      const result = await snipA5ElementToClipboard(
+        targetEl,
+        `${orderId || 'receipt'}-compact.png`
+      );
       setSnippedDone(true);
       if (result.mode === 'clipboard') {
-        toast.success(`สนิปภาพบิล ${orderId} ลง Clipboard แล้ว — กด Ctrl+V ส่งในแชตได้เลย`);
+        toast.success(`สนิปภาพบิลแบบย่อ ${orderId} ลง Clipboard แล้ว — กด Ctrl+V ส่งในแชตได้เลย`);
       } else {
-        toast.success(`บันทึกภาพบิล ${orderId}.png ลงเครื่องเรียบร้อย`);
+        toast.success(`บันทึกภาพบิลแบบย่อ ${orderId}-compact.png ลงเครื่องเรียบร้อย`);
       }
       if (snipTimerRef.current) clearTimeout(snipTimerRef.current);
       snipTimerRef.current = setTimeout(() => {
@@ -82,7 +87,7 @@ export function useReceiptSplitActions({
     } finally {
       setIsSnipping(false);
     }
-  }, [orderId, paperHostRef]);
+  }, [compactReceiptRef, orderId, paperHostRef]);
 
   const handleClaimWebOrder = useCallback(async () => {
     if (!docId || !userUid) return;

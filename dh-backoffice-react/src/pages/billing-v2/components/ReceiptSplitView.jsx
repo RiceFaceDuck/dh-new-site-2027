@@ -21,6 +21,7 @@ import { convertToThaiBahtText, getRenderableImageUrl, handleImageError } from '
 import { ReceiptA5Sheets } from '../../../components/billing/pos/ReceiptTemplate';
 import PrintReceiptModePopup from '../../../components/billing/pos/receipt/PrintReceiptModePopup';
 import { useReceiptSplitActions } from '../hooks/useReceiptSplitActions';
+import CompactChatReceipt from './CompactChatReceipt';
 import TrackingInspectorCard from './TrackingInspectorCard';
 import { FullscreenA5Modal, SlipLightboxModal } from './modals/ReceiptSplitLightboxes';
 import {
@@ -59,6 +60,7 @@ export default function ReceiptSplitView({
 
   const canvasRef = useRef(null);
   const paperHostRef = useRef(null);
+  const compactReceiptRef = useRef(null);
   const moreMenuRef = useRef(null);
   const itemPopoverRef = useRef(null);
   const copyTimerRef = useRef(null);
@@ -107,6 +109,7 @@ export default function ReceiptSplitView({
     orderId,
     docId,
     paperHostRef,
+    compactReceiptRef,
     onClose,
     onOrderMutated,
     onTrackingUpdated,
@@ -395,13 +398,13 @@ export default function ReceiptSplitView({
               <FileDown size={14} /> ดาวน์โหลด PDF
             </button>
 
-            {/* R11: Snip Receipt PNG to Clipboard */}
+            {/* R11: Snip Compact Chat Receipt PNG to Clipboard */}
             <button
               type="button"
               className="bv2-btn bv2-btn-secondary bv2-btn-sm"
               onClick={handleSnipA5}
               disabled={isSnipping}
-              title="คัดลอกภาพบิล A5 เป็น PNG ลง Clipboard ไปวางส่งในแชตได้เลย"
+              title="สนิปภาพบิลแบบย่อ (ส่งแช็ต LINE) ลง Clipboard"
             >
               {snippedDone ? (
                 <>
@@ -464,6 +467,13 @@ export default function ReceiptSplitView({
           className="flex-1 overflow-auto min-h-0 flex justify-center items-start p-5"
         >
           <div className="flex flex-wrap lg:flex-nowrap items-start justify-center gap-3">
+            {/* Off-screen Compact Chat Receipt for instant PNG snip */}
+            <div
+              style={{ position: 'fixed', left: '-9999px', top: 0, pointerEvents: 'none', zIndex: -1 }}
+              aria-hidden="true"
+            >
+              <CompactChatReceipt order={selectedOrder} receiptRef={compactReceiptRef} />
+            </div>
             <div
               style={{
                 width: `${Math.round(A5_BASE_W * scale)}px`,
