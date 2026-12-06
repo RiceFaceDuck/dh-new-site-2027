@@ -42,8 +42,11 @@ export const managerActionService = {
       
       await userService.updateUserRole(currentAdminId, targetUid, newRole);
       await userService.updateUserProfile(targetUid, { 
+          status: 'active',
+          isDeleted: false,
           isStaff: true, 
           isActive: true, 
+          isApproved: true,
           roles: [newRole.charAt(0).toUpperCase() + newRole.slice(1)] 
       });
 

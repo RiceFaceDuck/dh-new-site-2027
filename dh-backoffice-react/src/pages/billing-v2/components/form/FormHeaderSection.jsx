@@ -64,12 +64,13 @@ export default function FormHeaderSection({
       return nameA.localeCompare(nameB, 'th');
     });
     if (!q) return sorted;
+    const tokens = q.split(/\s+/).filter(Boolean);
     return sorted.filter((s) => {
       const blob = [s.nickname, s.displayName, s.firstName, s.lastName, s.role, s.email]
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
-      return blob.includes(q);
+      return tokens.every((t) => blob.includes(t));
     });
   }, [staffDirectory, staffQuery]);
 
@@ -339,7 +340,7 @@ export default function FormHeaderSection({
                 <div className="absolute left-0 top-[calc(100%+6px)] z-50 w-[310px] bg-white rounded-lg border border-slate-200 shadow-xl overflow-hidden">
                   <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
                     <span className="text-[12px] font-semibold text-slate-800">
-                      เลือกผู้รับผิดชอบบิลใหม่
+                      เลือกผู้รับผิดชอบบิลใหม่ ({filteredStaff.length})
                     </span>
                     <button
                       type="button"
@@ -369,7 +370,7 @@ export default function FormHeaderSection({
                     </div>
                   </div>
 
-                  <div className="max-h-[220px] overflow-y-auto divide-y divide-slate-100">
+                  <div className="max-h-[280px] overflow-y-auto divide-y divide-slate-100">
                     {isLoadingStaff && filteredStaff.length === 0 ? (
                       <div className="px-3 py-4 text-center text-[12px] text-slate-500">
                         กำลังโหลดรายชื่อพนักงาน...

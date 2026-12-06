@@ -24,8 +24,8 @@ const SHIPPING_CONFIG_CACHE_KEY = 'dh_pos_shipping_config_cache_v1';
 const SHIPPING_CACHE_TIME_KEY = 'dh_pos_shipping_cache_time_v1';
 const BILLING_TERMS_CACHE_KEY = 'dh_pos_billing_terms_cache_v1';
 const BILLING_TERMS_CACHE_TIME_KEY = 'dh_pos_billing_terms_cache_time_v1';
-const STAFF_DIR_CACHE_KEY = 'dh_pos_staff_directory_cache_v2';
-const STAFF_DIR_CACHE_TIME_KEY = 'dh_pos_staff_directory_cache_time_v2';
+const STAFF_DIR_CACHE_KEY = 'dh_pos_staff_directory_cache_v5';
+const STAFF_DIR_CACHE_TIME_KEY = 'dh_pos_staff_directory_cache_time_v5';
 const CACHE_TTL = 10 * 60 * 1000;
 
 function readSessionCache(timeKey, keys) {

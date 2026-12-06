@@ -206,7 +206,7 @@ export const AuthProvider = ({ children }) => {
           const isPending = currentRoleStr === 'pending_approval' || currentRoleStr === 'pending' || currentRoleStr === 'pending-staff' || roleData?.status === 'pending';
           // Check Approved Staff role (exclude pending states from active staff check)
           const isStaffMember = Boolean(roleData?.isStaff) || (VALID_STAFF_ROLES.includes(currentRoleStr) && !isPending);
-          const isSuspended = roleData?.isActive === false || roleData?.status === 'suspended';
+          const isSuspended = roleData?.isActive === false || roleData?.status === 'suspended' || (roleData?.status === 'deleted' && roleData?.isActive !== true);
           const isUnassignedAccount = !roleData || ['', 'user', 'customer', 'retail'].includes(currentRoleStr);
           const needsSetup = !isExecutive && !isPending && !isStaffMember && !isSuspended && isUnassignedAccount;
 

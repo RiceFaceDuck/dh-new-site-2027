@@ -173,7 +173,9 @@ export const restoreUser = async (adminId, targetUid) => {
 
         await updateDoc(userRef, { 
             status: 'active',
-            isActive: isStaffUser
+            isDeleted: false,
+            isActive: isStaffUser,
+            ...(isStaffUser ? { isApproved: true } : {})
         });
         
         await historyService.addLog('UserManagement', 'RestoreUser', targetUid, `ยกเลิกระงับบัญชีผู้ใช้ UID: ${targetUid}`, adminId || auth.currentUser?.uid);

@@ -18,6 +18,8 @@ const syncStaffCustomClaims = (targetUid) => {
 const getUsersCollectionRef = () => collection(db, getCollectionPath('users'));
 const getUserDocRef = (uid) => doc(db, getCollectionPath('users'), uid);
 
+export const STAFF_ROLE_OPTIONS = ['Admin', 'Manager', 'Staff', 'Packer', 'Developer', 'Finance'];
+
 export const VALID_STAFF_ROLES = [
     'admin', 'manager', 'staff', 'packer', 'developer', 'finance', 
     'pending', 'pending_approval', 'pending-staff', 'owner',
@@ -25,9 +27,17 @@ export const VALID_STAFF_ROLES = [
 ];
 
 export const ACTIVE_STAFF_ROLES = [
-    'admin', 'manager', 'staff', 'packer', 'developer', 'finance', 'owner',
-    'OWNER', 'ADMIN', 'MANAGER', 'VP 1 (รองประธาน)',
-    'ผู้จัดการ', 'เจ้าของ', 'admin ฝ่ายขาย', 'จัดแพ็ค', 'การบัญชี'
+    'admin', 'Admin', 'ADMIN',
+    'manager', 'Manager', 'MANAGER',
+    'staff', 'Staff', 'STAFF',
+    'packer', 'Packer', 'PACKER',
+    'developer', 'Developer',
+    'finance', 'Finance',
+    'owner', 'Owner', 'OWNER',
+    'sales', 'Sales',
+    'VP 1 (รองประธาน)', 'ผู้จัดการ', 'เจ้าของ',
+    'admin ฝ่ายขาย', 'Admin ฝ่ายขาย', 'พนักงานขาย', 'พนักงาน',
+    'จัดแพ็ค', 'การบัญชี', 'อื่นๆ'
 ];
 
 const SUPER_ADMIN_EMAILS = [
@@ -37,9 +47,25 @@ const SUPER_ADMIN_EMAILS = [
     'bentshan@gmail.com'
 ];
 
+const PENDING_STAFF_ROLES = new Set(['pending', 'pending_approval', 'pending-staff']);
+const NON_STAFF_ROLES = new Set(['', 'user', 'customer', 'retail']);
+const STAFF_ROLES_ARRAY_VALUES = [
+    'Admin', 'Manager', 'Staff', 'Owner', 'Packer', 'Finance', 'Developer',
+    'admin', 'manager', 'staff'
+];
+
+export const resolveStaffStatus = (staff) => {
+    if (!staff) return 'active';
+    if (staff.status === 'deleted' || staff.isDeleted === true) return 'deleted';
+    const roleLower = String(staff.role || '').trim().toLowerCase();
+    if (PENDING_STAFF_ROLES.has(roleLower)) return 'pending';
+    if (staff.isActive === false || staff.status === 'suspended') return 'suspended';
+    return 'active';
+};
+
 /**
  * Lightweight staff lookup for billing/dashboard nickname resolution.
- * Excludes unapproved/pending accounts (saves unnecessary `isApproved == false` query).
+ * Excludes deleted, suspended, pending, and non-staff customer accounts.
  */
 export const getActiveStaffDirectory = async () => {
     try {
@@ -51,6 +77,8 @@ export const getActiveStaffDirectory = async () => {
 
         const promises = [
             getDocs(query(usersRef, where('isStaff', '==', true), limit(100))),
+            getDocs(query(usersRef, where('isApproved', '==', true), limit(100))),
+            getDocs(query(usersRef, where('roles', 'array-contains-any', STAFF_ROLES_ARRAY_VALUES), limit(100))),
             getDocs(query(usersRef, where('email', 'in', SUPER_ADMIN_EMAILS), limit(10))),
             ...roleChunks.map((chunk) => getDocs(query(usersRef, where('role', 'in', chunk), limit(100))))
         ];
@@ -59,21 +87,39 @@ export const getActiveStaffDirectory = async () => {
         const staffMap = new Map();
         snaps.forEach(snap => {
             snap.docs.forEach(docSnap => {
-                if (!staffMap.has(docSnap.id)) {
-                    const data = docSnap.data();
-                    if (data.status !== 'deleted') {
-                        staffMap.set(docSnap.id, {
-                            id: docSnap.id,
-                            uid: docSnap.id,
-                            nickname: data.nickname || '',
-                            displayName: data.displayName || '',
-                            firstName: data.firstName || '',
-                            lastName: data.lastName || '',
-                            email: data.email || '',
-                            role: data.role || ''
-                        });
-                    }
+                if (staffMap.has(docSnap.id)) return;
+                const data = docSnap.data();
+                if (data.status === 'deleted' || data.isDeleted === true) return;
+
+                const emailLower = String(data.email || '').trim().toLowerCase();
+                const isSuperAdmin = SUPER_ADMIN_EMAILS.includes(emailLower);
+
+                if (!isSuperAdmin && (data.status === 'suspended' || data.isActive === false)) {
+                    return;
                 }
+
+                const roleLower = String(data.role || '').trim().toLowerCase();
+                if (!isSuperAdmin && PENDING_STAFF_ROLES.has(roleLower)) return;
+
+                const hasStaffArrayRole = Array.isArray(data.roles) && data.roles.some((r) => {
+                    const rl = String(r || '').trim().toLowerCase();
+                    return rl && !NON_STAFF_ROLES.has(rl) && !PENDING_STAFF_ROLES.has(rl);
+                });
+
+                if (data.isStaff !== true && !isSuperAdmin && !hasStaffArrayRole && NON_STAFF_ROLES.has(roleLower)) {
+                    return;
+                }
+
+                staffMap.set(docSnap.id, {
+                    id: docSnap.id,
+                    uid: docSnap.id,
+                    nickname: data.nickname || '',
+                    displayName: data.displayName || '',
+                    firstName: data.firstName || '',
+                    lastName: data.lastName || '',
+                    email: data.email || '',
+                    role: data.role || (Array.isArray(data.roles) ? data.roles[0] : '') || ''
+                });
             });
         });
 
@@ -96,11 +142,13 @@ export const getAllStaff = async (includeInactive = false) => {
         const q1 = query(usersRef, where('role', 'in', chunk1), limit(300));
         const q2 = chunk2.length > 0 ? query(usersRef, where('role', 'in', chunk2), limit(300)) : null;
         
-        // Query by isStaff == true and isApproved == false
+        // Query by isStaff == true, isApproved == false, roles array, and SUPER_ADMIN_EMAILS
         const q3 = query(usersRef, where('isStaff', '==', true), limit(300));
         const q4 = query(usersRef, where('isApproved', '==', false), limit(300));
+        const q5 = query(usersRef, where('roles', 'array-contains-any', STAFF_ROLES_ARRAY_VALUES), limit(300));
+        const q6 = query(usersRef, where('email', 'in', SUPER_ADMIN_EMAILS), limit(10));
         
-        const promises = [getDocs(q1), getDocs(q3), getDocs(q4)];
+        const promises = [getDocs(q1), getDocs(q3), getDocs(q4), getDocs(q5), getDocs(q6)];
         if (q2) promises.push(getDocs(q2));
         
         const snaps = await Promise.all(promises);
@@ -270,8 +318,11 @@ export const promoteUserToStaff = async (adminId, targetUid, newRole) => {
         // Also call the main userManagementService to track history, but here we update the document directly first
         const userRef = getUserDocRef(targetUid);
         await updateDoc(userRef, { 
+            status: 'active',
+            isDeleted: false,
             isStaff: true, 
             isActive: true, 
+            isApproved: true,
             role: newRole,
             roles: [newRole.charAt(0).toUpperCase() + newRole.slice(1)],
             'metadata.roleUpdatedAt': serverTimestamp(),

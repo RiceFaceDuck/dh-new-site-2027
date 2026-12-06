@@ -58,8 +58,8 @@ let singletonStaffMap = null;
 let singletonStaffPromise = null;
 let singletonAuthCleanupAttached = false;
 
-const STAFF_MAP_CACHE_KEY = 'dh_staff_map_cache_v1';
-const STAFF_MAP_CACHE_TIME_KEY = 'dh_staff_map_cache_time_v1';
+const STAFF_MAP_CACHE_KEY = 'dh_staff_map_cache_v2';
+const STAFF_MAP_CACHE_TIME_KEY = 'dh_staff_map_cache_time_v2';
 const STAFF_MAP_CACHE_TTL = 60 * 60 * 1000; // 60 minutes
 
 export function resetBillingOrdersSingleton() {

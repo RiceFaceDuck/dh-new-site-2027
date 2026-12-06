@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { doc, updateDoc } from 'firebase/firestore'; 
 import { db } from '../../../firebase/config';
 import { userService, SUPER_ADMINS } from '../../../firebase/userService';
+import { resolveStaffStatus } from '../../../firebase/userStaffService';
 import { historyService } from '../../../firebase/historyService';
 import { auth } from '../../../firebase/config';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
@@ -12,6 +13,7 @@ export function useStaffManagement() {
   
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
+  const [statusTab, setStatusTab] = useState('all'); // 'all' | 'active' | 'pending' | 'suspended'
   const [showSuspended, setShowSuspended] = useState(false);
   
   const [toast, setToast] = useState(null);
@@ -66,7 +68,8 @@ export function useStaffManagement() {
             await updateDoc(userRef, { 
               isStaff: isStaffNew, 
               isActive: isStaffNew,
-              isApproved: isStaffNew
+              isApproved: isStaffNew,
+              ...(isStaffNew ? { status: 'active', isDeleted: false } : {})
             });
           } catch(e) { console.error("Force update isStaff failed", e); }
           
@@ -76,7 +79,16 @@ export function useStaffManagement() {
           // Update React Query Cache directly for instant UI update
           queryClient.setQueryData(['staffList', 'all'], (old) => 
             old ? old.map(staff => 
-              staff.id === uid ? { ...staff, role: newRole, computedRole: newRole.toLowerCase(), roles: [newRole], isStaff: isStaffNew, isActive: isStaffNew, isApproved: isStaffNew } : staff
+              staff.id === uid ? {
+                ...staff,
+                role: newRole,
+                computedRole: newRole.toLowerCase(),
+                roles: [newRole],
+                isStaff: isStaffNew,
+                isActive: isStaffNew,
+                isApproved: isStaffNew,
+                ...(isStaffNew ? { status: 'active', isDeleted: false } : {})
+              } : staff
             ) : []
           );
           showToast('success', 'อัปเดตตำแหน่งสำเร็จ');
@@ -155,13 +167,37 @@ export function useStaffManagement() {
     );
   };
 
+  const emailCounts = useMemo(() => {
+    const counts = {};
+    staffList.forEach((s) => {
+      const em = String(s.email || '').trim().toLowerCase();
+      if (em) counts[em] = (counts[em] || 0) + 1;
+    });
+    return counts;
+  }, [staffList]);
+
+  const statusCounts = useMemo(() => {
+    const out = { all: 0, active: 0, pending: 0, suspended: 0 };
+    staffList.forEach((s) => {
+      const st = resolveStaffStatus(s);
+      if (st === 'deleted') return;
+      out.all += 1;
+      if (st === 'pending' || st === 'suspended' || st === 'active') {
+        out[st] += 1;
+      }
+    });
+    return out;
+  }, [staffList]);
+
   const filteredStaff = staffList.filter(staff => {
-    const isPending = staff.role === 'pending_approval' || staff.role === 'pending';
-    if (!showSuspended && !staff.isActive && !isPending) return false;
+    const st = resolveStaffStatus(staff);
+    if (st === 'deleted') return false;
+    if (statusTab !== 'all' && st !== statusTab) return false;
     
-    const matchesSearch = 
-      (staff.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (staff.displayName || staff.firstName || '').toLowerCase().includes(searchTerm.toLowerCase());
+    const q = searchTerm.trim().toLowerCase();
+    const matchesSearch = !q || [staff.email, staff.displayName, staff.firstName, staff.lastName, staff.nickname, staff.role]
+      .filter(Boolean)
+      .some((val) => String(val).toLowerCase().includes(q));
     
     const staffRole = staff.computedRole || staff.role || (staff.roles ? staff.roles[0] : '');
     const matchesRole = roleFilter === 'all' || 
@@ -176,6 +212,10 @@ export function useStaffManagement() {
     setSearchTerm,
     roleFilter,
     setRoleFilter,
+    statusTab,
+    setStatusTab,
+    statusCounts,
+    emailCounts,
     showSuspended,
     setShowSuspended,
     toast,
