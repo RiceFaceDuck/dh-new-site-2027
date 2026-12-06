@@ -35,6 +35,7 @@ export default function ClaimMain() {
     loading,
     searchTerm, setSearchTerm,
     activeTab, setActiveTab,
+    divisionFilter, setDivisionFilter,
     startDate, setStartDate,
     endDate, setEndDate,
     filteredRequests,
@@ -113,7 +114,7 @@ export default function ClaimMain() {
   };
 
   return (
-    <div className="flex flex-col h-full bg-dh-base overflow-hidden">
+    <div className="w-full max-w-[1780px] mx-auto p-3 sm:p-4 lg:p-5 h-[calc(100vh-16px)] flex flex-col overflow-hidden gap-4 bg-[radial-gradient(ellipse_at_top_left,#e5ebf3_0%,#d6dfec_55%,#cbd6e6_100%)] dark:bg-slate-950/90 text-slate-900 dark:text-slate-100">
       <ClaimHeader 
         startDate={startDate} setStartDate={setStartDate}
         endDate={endDate} setEndDate={setEndDate}
@@ -122,29 +123,29 @@ export default function ClaimMain() {
         onOpenGuide={() => setIsGuideOpen(true)}
       />
 
-      <div className="flex-1 min-h-0 p-3 md:p-4 pb-2 relative animate-in fade-in duration-300 flex flex-col overflow-hidden">
-        <div className="max-w-[1600px] mx-auto w-full flex-1 min-h-0 flex flex-col gap-3">
-          <div>
-            <ClaimStatsRow stats={stats} activeTab={activeTab} setActiveTab={setActiveTab} />
-          </div>
-          
-          <div className="flex-1 min-h-0 overflow-hidden bg-dh-surface rounded-xl border border-dh-border shadow-xs flex flex-col">
-            <ClaimTable 
-              filteredRequests={paginatedRequests}
-              loading={loading}
-              setSelectedRequest={setSelectedRequest}
-              warrantyConfig={warrantyConfig}
-              customerProfiles={customerProfiles}
-              currentPage={currentPage}
-              totalPages={totalPages}
-              totalItems={filteredRequests.length}
-              pageSize={pageSize}
-              setPageSize={setPageSize}
-              onPageChange={setCurrentPage}
-            />
-          </div>
-        </div>
-      </div>
+      <section className="flex-1 min-h-0 bg-white dark:bg-slate-900 rounded-[18px] shadow-[0_10px_30px_-10px_rgba(15,23,42,0.12)] flex flex-col overflow-hidden">
+        <ClaimStatsRow
+          stats={stats}
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          divisionFilter={divisionFilter}
+          setDivisionFilter={setDivisionFilter}
+        />
+
+        <ClaimTable 
+          filteredRequests={paginatedRequests}
+          loading={loading}
+          setSelectedRequest={setSelectedRequest}
+          warrantyConfig={warrantyConfig}
+          customerProfiles={customerProfiles}
+          currentPage={currentPage}
+          totalPages={totalPages}
+          totalItems={filteredRequests.length}
+          pageSize={pageSize}
+          setPageSize={setPageSize}
+          onPageChange={setCurrentPage}
+        />
+      </section>
 
       <Suspense fallback={null}>
         {selectedRequest && (

@@ -134,6 +134,12 @@
   flex-shrink: 0;
 }
 
+.billing-v2-root .bv2-sheet.bv2-sheet-scroll {
+  overflow: auto;
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
 .billing-v2-root .bv2-sheet-head {
   background: var(--bv2-subtle);
   border-bottom: 1px solid var(--bv2-border);

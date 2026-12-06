@@ -26,6 +26,7 @@ export function useClaimData() {
   const initialSearch = new URLSearchParams(window.location.search).get('search') || '';
   const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [activeTab, setActiveTab] = useState('all'); 
+  const [divisionFilter, setDivisionFilter] = useState('ALL');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   
@@ -164,7 +165,7 @@ export function useClaimData() {
   // Reset to page 1 whenever filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, activeTab, startDate, endDate]);
+  }, [searchTerm, activeTab, divisionFilter, startDate, endDate]);
 
   const filteredRequests = useMemo(() => {
     // ผสานข้อมูลจาก Server (ถ้ามี)
@@ -184,10 +185,13 @@ export function useClaimData() {
           r.title,
           r.description,
           p.claimId,
+          p.exchangeId,
           p.returnId,
           p.orderId,
           p.sku,
+          p.swapSku,
           p.productName,
+          p.swapProductName,
           p.customerName,
           p.customerPhone,
           p.customerEmail,
@@ -226,15 +230,32 @@ export function useClaimData() {
         activeTab === 'rejected' ? r.status === 'rejected' : 
         activeTab === 'cancelled' ? r.status === 'cancelled' : true;
 
-      let matchesDate = true;
-      if (startDate && endDate) {
-        const itemDate = r.createdAt?.toDate ? r.createdAt.toDate() : new Date();
-        const start = new Date(startDate); start.setHours(0,0,0,0);
-        const end = new Date(endDate); end.setHours(23,59,59,999);
-        matchesDate = itemDate >= start && itemDate <= end;
+      let matchesDivision = true;
+      if (divisionFilter !== 'ALL') {
+        const p = r.payload || {};
+        const rawRef = String(p.claimId || p.exchangeId || p.returnId || '').toUpperCase();
+        const isClaim = rawRef.startsWith('CLM') || r.type === 'CLAIM_APPROVAL' || r.originalType === 'CLAIM_APPROVAL';
+        const isExchange = !isClaim && (rawRef.startsWith('EXC') || r.type === 'EXCHANGE_APPROVAL' || r.originalType === 'EXCHANGE_APPROVAL' || r.type === 'SWAP_SKU' || !!p.isSwapSku);
+        const divKey = isExchange ? 'EXC' : isClaim ? 'CLM' : 'RTN';
+        matchesDivision = divKey === divisionFilter;
       }
 
-      return matchesSearch && matchesTab && matchesDate;
+      let matchesDate = true;
+      if (startDate || endDate) {
+        const itemDate = r.createdAt?.toDate ? r.createdAt.toDate() : new Date(r.createdAt || 0);
+        if (startDate) {
+          const start = new Date(startDate);
+          start.setHours(0, 0, 0, 0);
+          if (itemDate < start) matchesDate = false;
+        }
+        if (endDate) {
+          const end = new Date(endDate);
+          end.setHours(23, 59, 59, 999);
+          if (itemDate > end) matchesDate = false;
+        }
+      }
+
+      return matchesSearch && matchesTab && matchesDivision && matchesDate;
     });
 
     // Default Sort: Status Priority > Creation Time
@@ -258,7 +279,7 @@ export function useClaimData() {
     });
 
     return list;
-  }, [requests, serverRequests, searchTerm, activeTab, startDate, endDate, customerProfiles]);
+  }, [requests, serverRequests, searchTerm, activeTab, divisionFilter, startDate, endDate, customerProfiles]);
 
   const totalPages = useMemo(() => {
     return Math.max(1, Math.ceil(filteredRequests.length / pageSize));
@@ -287,6 +308,7 @@ export function useClaimData() {
     loading,
     searchTerm, setSearchTerm,
     activeTab, setActiveTab,
+    divisionFilter, setDivisionFilter,
     startDate, setStartDate,
     endDate, setEndDate,
     selectedRequest, setSelectedRequest,

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Wrench, ArrowLeftRight, Undo2, Printer, X } from 'lucide-react';
+import { getStatusDisplay } from '../../utils/claimFormatters';
 import { useClaimDetailController } from '../../hooks/useClaimDetailController';
 
 import CustomerInfo from './CustomerInfo';
@@ -56,16 +57,16 @@ export default function ClaimDetailModal({
   const isReturn = selectedRequest.type === 'RETURN_APPROVAL' || selectedRequest.originalType === 'RETURN_APPROVAL' || selectedRequest.payload?.actionType === 'คืนสินค้า';
 
   const headerIconBg = isExchange
-    ? 'bg-linear-to-br from-sky-100 to-sky-50 text-sky-600 border border-sky-200 dark:from-sky-900/40 dark:to-sky-900/10 dark:border-sky-800'
+    ? 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
     : isReturn
-      ? 'bg-linear-to-br from-purple-100 to-purple-50 text-purple-600 border border-purple-200 dark:from-purple-900/40 dark:to-purple-900/10 dark:border-purple-800'
-      : 'bg-linear-to-br from-orange-100 to-orange-50 text-orange-600 border border-orange-200 dark:from-orange-900/40 dark:to-orange-900/10 dark:border-orange-800';
+      ? 'bg-purple-500/20 text-purple-300 border border-purple-400/30'
+      : 'bg-orange-500/20 text-orange-300 border border-orange-400/30';
 
   const modalTitle = isExchange
-    ? 'รายละเอียดการเปลี่ยนสินค้า'
+    ? 'รายละเอียดการเปลี่ยนสินค้า (EXC)'
     : isReturn
-      ? 'รายละเอียดการคืนสินค้า'
-      : 'รายละเอียดการแจ้งเคลม/ซ่อม';
+      ? 'รายละเอียดการคืนสินค้า (RTN)'
+      : 'รายละเอียดการเคลมสินค้า (CLM)';
 
   const refId = selectedRequest.payload?.exchangeId || selectedRequest.payload?.claimId || selectedRequest.payload?.returnId || '-';
 
@@ -118,44 +119,49 @@ export default function ClaimDetailModal({
   }
 
   return (
-    <div className={`fixed inset-0 z-100 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 transition-opacity duration-200 ${isClosing ? 'opacity-0' : 'opacity-100'}`}>
-      <div className={`bg-dh-base w-full max-w-4xl rounded-2xl shadow-dh-elevated overflow-hidden flex flex-col max-h-[90vh] transition-transform duration-200 ${isClosing ? 'scale-95 translate-y-4' : 'scale-100 translate-y-0'}`}>
+    <div className={`fixed inset-0 z-100 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4 transition-opacity duration-200 ${isClosing ? 'opacity-0' : 'opacity-100'}`}>
+      <div className={`bg-[#f1f5f9] dark:bg-slate-900 w-full max-w-4xl rounded-[18px] shadow-[0_24px_60px_-15px_rgba(15,23,42,0.45)] overflow-hidden flex flex-col max-h-[90vh] transition-transform duration-200 ${isClosing ? 'scale-95 translate-y-4' : 'scale-100 translate-y-0'}`}>
         
-        {/* Modal Header */}
-        <div className="px-6 py-4 bg-dh-surface border-b border-dh-border flex justify-between items-center shrink-0 shadow-xs z-10 relative">
-          <div className="flex items-center gap-3">
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-xs ${headerIconBg}`}>
-              {isExchange ? <ArrowLeftRight className="w-4.5 h-4.5"/> : isReturn ? <Undo2 className="w-4.5 h-4.5"/> : <Wrench className="w-4.5 h-4.5"/>}
+        {/* Obsidian Modal Header */}
+        <div className="px-6 py-4 bg-gradient-to-r from-[#0f172a] via-[#16213a] to-[#1d2b4f] text-white flex justify-between items-center shrink-0 relative">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className={`w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0 ${headerIconBg}`}>
+              {isExchange ? <ArrowLeftRight className="w-5 h-5"/> : isReturn ? <Undo2 className="w-5 h-5"/> : <Wrench className="w-5 h-5"/>}
             </div>
-            <div>
-              <h2 className="text-[16px] font-black text-dh-main tracking-wide">
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-white tracking-tight truncate">
                 {modalTitle}
               </h2>
-              <div className="flex items-center gap-2 mt-0.5">
-                <span className="text-[10px] font-mono font-bold text-dh-muted bg-dh-base px-2 py-0.5 rounded-sm border border-dh-border shadow-inner">
+              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                <span className="text-[11px] font-mono font-semibold text-slate-200 bg-white/10 px-2 py-0.5 rounded-full">
                   Ref: {refId}
                 </span>
+                {getStatusDisplay(selectedRequest)}
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button 
+              type="button"
               onClick={handlePrint} 
-              className="p-2.5 bg-dh-surface hover:bg-dh-base border border-dh-border text-dh-main rounded-xl shadow-xs hover:shadow-sm transition-all active:scale-95 group cursor-pointer"
+              className="p-2.5 bg-white/10 hover:bg-white/20 text-slate-100 rounded-[10px] transition-colors cursor-pointer"
+              title="พิมพ์เอกสาร"
             >
-              <Printer className="w-4 h-4 group-hover:text-dh-accent transition-colors" />
+              <Printer className="w-4 h-4" />
             </button>
             <button 
+              type="button"
               onClick={handleClose} 
-              className="p-2.5 text-dh-muted hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-all active:scale-95 group border border-transparent hover:border-red-100 dark:hover:border-red-900/30 cursor-pointer"
+              className="p-2.5 bg-white/10 hover:bg-rose-500/80 text-slate-100 rounded-[10px] transition-colors cursor-pointer"
+              title="ปิดหน้าต่าง"
             >
-              <X className="w-5 h-5 group-hover:rotate-90 transition-transform" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 overflow-y-auto custom-scrollbar flex-1 relative bg-linear-to-b from-transparent to-dh-surface/30">
+        <div className="p-5 overflow-y-auto custom-scrollbar flex-1 relative space-y-4">
           <ClaimStepper 
             status={selectedRequest.status} 
             isCancel={selectedRequest.type?.startsWith('CANCEL_')} 
@@ -163,7 +169,7 @@ export default function ClaimDetailModal({
             isSwapSku={!!selectedRequest.payload?.isSwapSku}
           />
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 relative z-10 mt-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 relative z-10">
             <CustomerInfo 
               selectedRequest={selectedRequest}
               copiedText={copiedText}

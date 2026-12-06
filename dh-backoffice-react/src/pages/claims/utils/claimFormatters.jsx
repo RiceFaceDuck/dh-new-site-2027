@@ -53,71 +53,83 @@ export const getWarrantyInfo = (purchaseDateStr, createdAt, warrantyPeriodDays =
   return { label, color, textColor, percentUsed, usedDays, remainingDays, warrantyPeriod };
 };
 
-// ✨ อัปเกรดลูกเล่นที่ 2: ระบบตรวจจับความล่าช้า (SLA Tracker Gimmick)
+// ✨ อัปเกรดลูกเล่นที่ 2: ระบบตรวจจับความล่าช้า (SLA Tracker — Calm UI)
 export const getSLAIndicator = (createdAt, status) => {
   if (status !== 'pending_manager') return null;
   const cDate = createdAt?.toDate ? new Date(createdAt.toDate()) : new Date();
   const hoursDiff = (new Date() - cDate) / (1000 * 60 * 60);
 
-  if (hoursDiff > 48) return <div className="flex items-center gap-1 mt-1.5 text-[9px] font-black text-rose-500 bg-rose-50 dark:bg-rose-900/20 px-1.5 py-0.5 rounded-sm border border-rose-200 dark:border-rose-800/50"><Flame className="w-3 h-3"/> ล่าช้า!</div>;
-  if (hoursDiff > 24) return <div className="flex items-center gap-1 mt-1.5 text-[9px] font-black text-orange-500 bg-orange-50 dark:bg-orange-900/20 px-1.5 py-0.5 rounded-sm border border-orange-200 dark:border-orange-800/50"><Zap className="w-3 h-3"/> เร่งด่วน</div>;
+  if (hoursDiff > 48) {
+    return (
+      <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-bold text-rose-600 dark:text-rose-400">
+        <Flame className="w-3 h-3" /> ล่าช้า!
+      </span>
+    );
+  }
+  if (hoursDiff > 24) {
+    return (
+      <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+        <Zap className="w-3 h-3" /> เร่งด่วน
+      </span>
+    );
+  }
   return null;
 };
 
 export const getStatusDisplay = (req) => {
   if (req.type?.startsWith('CANCEL_') && req.status === 'pending_manager') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-red-100/90 text-red-700 border border-red-300 dark:bg-red-500/20 dark:border-red-500/40 dark:text-red-400 whitespace-nowrap">
-        <Clock className="w-3.5 h-3.5" /> รออนุมัติยกเลิก
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300 whitespace-nowrap">
+        <Clock className="w-3 h-3" /> รออนุมัติยกเลิก
       </span>
     );
   }
-  switch(req.status) {
+  switch (req.status) {
     case 'pending':
     case 'pending_manager':
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-black bg-rose-100 text-rose-900 border border-rose-400 dark:bg-rose-500/20 dark:border-rose-500/40 dark:text-rose-300 whitespace-nowrap shadow-2xs">
-          <Clock className="w-3.5 h-3.5" /> รอรับเรื่อง
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300 whitespace-nowrap">
+          <Clock className="w-3 h-3" /> รอรับเรื่อง
         </span>
       );
     case 'waiting_item': {
       const isSwap = !!req.payload?.isSwapSku || req.type === 'EXCHANGE_APPROVAL';
       const isReturn = req.type === 'RETURN_APPROVAL' || req.originalType === 'RETURN_APPROVAL';
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-400 dark:bg-amber-500/20 dark:border-amber-500/40 dark:text-amber-300 whitespace-nowrap shadow-2xs">
-          <Package className="w-3.5 h-3.5" /> {isSwap ? 'รอรับของเปลี่ยน' : isReturn ? 'รอรับของคืน' : 'รอรับของเคลม'}
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300 whitespace-nowrap">
+          <Package className="w-3 h-3" /> {isSwap ? 'รอรับของเปลี่ยน' : isReturn ? 'รอรับของคืน' : 'รอรับของเคลม'}
         </span>
       );
     }
     case 'arrived':
     case 'processing':
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-black bg-sky-100 text-sky-900 border border-sky-400 dark:bg-sky-500/20 dark:border-sky-500/40 dark:text-sky-300 whitespace-nowrap shadow-2xs">
-          <Settings className="w-3.5 h-3.5" /> กำลังตรวจสอบ
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300 whitespace-nowrap">
+          <Settings className="w-3 h-3" /> กำลังตรวจ
         </span>
       );
-    case 'completed': 
+    case 'completed':
     case 'approved':
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 dark:bg-emerald-500/20 dark:border-emerald-500/40 dark:text-emerald-300 whitespace-nowrap">
-          <CheckCircle2 className="w-3.5 h-3.5" /> เสร็จสิ้น
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 whitespace-nowrap">
+          <CheckCircle2 className="w-3 h-3" /> เสร็จสิ้น
         </span>
       );
     case 'rejected':
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-rose-100 text-rose-900 border border-rose-300 dark:bg-rose-500/20 dark:border-rose-500/40 dark:text-rose-300 whitespace-nowrap">
-          <XCircle className="w-3.5 h-3.5" /> ไม่อนุมัติ
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-rose-700 dark:bg-slate-800 dark:text-rose-400 whitespace-nowrap">
+          <XCircle className="w-3 h-3" /> ไม่อนุมัติ
         </span>
       );
     case 'cancelled':
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-dh-base text-dh-muted border border-dh-border whitespace-nowrap">
-          <Ban className="w-3.5 h-3.5" /> ยกเลิกรายการ
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 whitespace-nowrap">
+          <Ban className="w-3 h-3" /> ยกเลิก
         </span>
       );
     default:
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-dh-base text-dh-muted border border-dh-border whitespace-nowrap">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 whitespace-nowrap">
           {req.status}
         </span>
       );

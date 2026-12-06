@@ -232,6 +232,7 @@ const mergeOrderIntoList = (list, incomingOrder) => {
 
 export default function useBillingOrders({
     initialDateRange = null,
+    initialFilter = 'All',
     initialLimit = 50,
     enableServiceTodos = true,
     autoServerSearch = true,
@@ -251,7 +252,7 @@ export default function useBillingOrders({
 
     const [orders, setOrders] = useState(() => (initialCanUseSingleton ? (singletonOrders || readCachedOrders().orders || []) : []));
     const [loading, setLoading] = useState(() => (initialCanUseSingleton ? !(singletonOrders && singletonOrders.length > 0) : true));
-    const [filter, setFilter] = useState('All'); 
+    const [filter, setFilter] = useState(initialFilter || 'All'); 
     const initialSearch = new URLSearchParams(window.location.search).get('search') || '';
     const [searchQuery, setSearchQuery] = useState(initialSearch);
     const [limitAmount, setLimitAmount] = useState(initialLimit); 

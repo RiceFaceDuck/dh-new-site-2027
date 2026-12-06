@@ -159,30 +159,54 @@ export const resolveShippingLabel = (order) => {
   return order?.courier || order?.shippingMethod || 'จัดส่งพัสดุ';
 };
 
+export const isOrderFromWeb = (order) =>
+  Boolean(
+    order?.isWebOrder ||
+      ['storefront', 'web'].includes(String(order?.channel || '').toLowerCase()) ||
+      ['storefront', 'web'].includes(String(order?.source || '').toLowerCase()) ||
+      order?.actorName === 'ลูกค้าหน้าเว็บ'
+  );
+
 export const isWebOrderUnassigned = (order) => {
-  if (!order?.isWebOrder && order?.channel !== 'storefront' && order?.source !== 'storefront') {
+  if (!isOrderFromWeb(order)) {
     return false;
   }
   return !sanitizeStaffNickname(order?.staffNickname);
 };
 
-export const isOrderFromWeb = (order) =>
-  Boolean(order?.isWebOrder || order?.channel === 'storefront' || order?.source === 'storefront');
-
 export const isOrderTaxInvoice = (order) => {
   if (!order) return false;
   const rawVatType = String(order.vatType || order.summary?.vatType || '').trim().toLowerCase();
-  if (rawVatType === 'included' || rawVatType === 'excluded' || rawVatType === 'รวม vat' || rawVatType === 'แยก vat') {
+  if (
+    rawVatType === 'include' ||
+    rawVatType === 'exclude' ||
+    rawVatType === 'included' ||
+    rawVatType === 'excluded' ||
+    rawVatType === 'รวม vat' ||
+    rawVatType === 'แยก vat'
+  ) {
     return true;
   }
-  if (rawVatType === 'exempt' || rawVatType === 'none' || rawVatType === 'ไม่มี vat') {
-    return Boolean(order.isTaxInvoice || order.hasPendingTax);
+  if (Number(order.vatAmount || order.totals?.vatAmount || order.summary?.vatAmount || 0) > 0) {
+    return true;
   }
+  const taxStat = String(order.taxInvoiceStatus || '').toLowerCase();
   return Boolean(
     order.isTaxInvoice ||
       order.taxInvoiceNeeded ||
       order.hasPendingTax ||
-      order.taxInvoice?.taxId
+      order.taxInvoiceRequested ||
+      order.requestTaxInvoice ||
+      order.isTaxRequested ||
+      order.customer?.isTaxRequested ||
+      order.taxInvoiceNeedInfo ||
+      order.taxInvoiceUrl ||
+      order.taxInvoice ||
+      order.taxData ||
+      order.taxInvoice?.taxId ||
+      taxStat === 'pending' ||
+      taxStat === 'issued' ||
+      taxStat === 'need_customer_info'
   );
 };
 

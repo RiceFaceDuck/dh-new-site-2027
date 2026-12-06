@@ -9,7 +9,7 @@ const customerCache = {};
 
 const CustomerDisplay = ({ uid, payloadName, customerProfile }) => {
   const [customer, setCustomer] = useState(customerProfile || customerCache[uid] || null);
-  
+
   useEffect(() => {
     if (customerProfile) {
       customerCache[uid] = customerProfile;
@@ -18,7 +18,7 @@ const CustomerDisplay = ({ uid, payloadName, customerProfile }) => {
     }
     if (!uid || uid === 'Walk-in' || uid.includes('WALK-IN')) return;
     if (customerCache[uid]) return;
-    
+
     let isMounted = true;
     const fetchUser = async () => {
       try {
@@ -31,40 +31,45 @@ const CustomerDisplay = ({ uid, payloadName, customerProfile }) => {
           setCustomer({ notFound: true });
         }
       } catch (err) {
-        console.error("Error fetching customer:", err);
+        console.error('Error fetching customer:', err);
       }
     };
     fetchUser();
-    
+
     return () => { isMounted = false; };
   }, [uid, customerProfile]);
-  
+
   let displayName = payloadName && !payloadName.includes('ทั่วไป') ? payloadName : 'ไม่พบข้อมูลในระบบ';
   if (customer && !customer.notFound) {
     displayName = getCustomerDisplayName(customer, displayName);
   }
-  
+
   return (
-    <span className={`text-[13px] font-bold truncate block w-full ${displayName === 'ไม่พบข้อมูลในระบบ' ? 'text-dh-muted italic text-[11px] font-normal' : 'text-dh-main'}`} title={displayName}>
+    <span
+      className={`text-[13px] font-bold truncate block w-full ${
+        displayName === 'ไม่พบข้อมูลในระบบ' ? 'text-slate-400 italic text-[11px] font-normal' : 'text-slate-900 dark:text-white'
+      }`}
+      title={displayName}
+    >
       {displayName}
     </span>
   );
 };
 
-const truncateText = (text, maxLength = 80) => {
+const truncateText = (text, maxLength = 65) => {
   if (!text) return '';
   const str = String(text).trim();
   return str.length > maxLength ? `${str.slice(0, maxLength)}...` : str;
 };
 
-const ClaimTableRow = React.memo(function ClaimTableRow({ 
-  req, 
+const ClaimTableRow = React.memo(function ClaimTableRow({
+  req,
   index = 0,
-  setSelectedRequest, 
-  copiedText, 
-  handleQuickCopy, 
-  warrantyConfig, 
-  customerProfile 
+  setSelectedRequest,
+  copiedText,
+  handleQuickCopy,
+  warrantyConfig,
+  customerProfile
 }) {
   const payload = req.payload || {};
   const dateObj = req.createdAt?.toDate ? new Date(req.createdAt.toDate()) : null;
@@ -76,20 +81,20 @@ const ClaimTableRow = React.memo(function ClaimTableRow({
   const isReturn = !isClaim && !isExchange && (rawRef.startsWith('RTN') || req.type === 'RETURN_APPROVAL' || req.originalType === 'RETURN_APPROVAL' || payload.actionType?.includes('คืน'));
 
   let badgeLabel = 'เคลมสินค้า';
-  let badgeStyle = 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800';
+  let badgeStyle = 'bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300';
   let TypeIcon = Wrench;
-  let indicatorColor = 'bg-[#FF9B51]';
+  let indicatorColor = 'bg-orange-400';
 
   if (isExchange) {
     badgeLabel = 'เปลี่ยนสินค้า';
-    badgeStyle = 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800';
+    badgeStyle = 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300';
     TypeIcon = ArrowLeftRight;
-    indicatorColor = 'bg-[#38BDF8]';
+    indicatorColor = 'bg-sky-400';
   } else if (isReturn) {
-    badgeLabel = 'คืนเงิน / คืนสินค้า';
-    badgeStyle = 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800';
+    badgeLabel = 'คืนสินค้า';
+    badgeStyle = 'bg-purple-50 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300';
     TypeIcon = Undo2;
-    indicatorColor = 'bg-[#A78BFA]';
+    indicatorColor = 'bg-purple-400';
   }
 
   const wStatus = calculateItemWarranty(
@@ -98,131 +103,138 @@ const ClaimTableRow = React.memo(function ClaimTableRow({
     warrantyConfig
   );
   const warrantyDays = wStatus ? (isReturn ? wStatus.returnDays : wStatus.claimDays) : 365;
-
   const warranty = getWarrantyInfo(payload.purchaseDate, req.createdAt, warrantyDays);
-  const isEven = index % 2 === 0;
-  const stripeBg = isEven 
-    ? 'bg-white dark:bg-slate-900' 
-    : 'bg-[#F4F6F9] dark:bg-slate-800/50';
+
+  const stripeBg = index % 2 === 0
+    ? 'bg-white dark:bg-slate-900'
+    : 'bg-[#e9eff8] dark:bg-slate-800/80';
+
+  const refId = payload.claimId || payload.returnId || payload.exchangeId;
 
   return (
-    <tr 
-      onClick={() => setSelectedRequest(req)} 
-      className={`group transition-all cursor-pointer relative duration-150 
-        ${stripeBg}
-        hover:bg-blue-50/70 dark:hover:bg-slate-700/60 z-0 hover:z-10`}
+    <tr
+      onClick={() => setSelectedRequest(req)}
+      className={`group ${stripeBg} hover:bg-blue-100/70 dark:hover:bg-slate-700/75 transition-colors cursor-pointer relative`}
     >
-      <td className="px-3 py-2.5 align-middle relative border-b border-dh-border group-last:border-none w-[10%] overflow-hidden">
-        <div className={`absolute left-0 top-0 bottom-0 w-[4px] opacity-0 group-hover:opacity-100 transition-opacity ${indicatorColor} rounded-r-full`}></div>
+      <td className="px-4 py-3 align-middle relative">
+        <div className={`absolute left-0 top-1.5 bottom-1.5 w-[3px] opacity-0 group-hover:opacity-100 transition-opacity rounded-r-full ${indicatorColor}`} />
         {dateObj ? (
           <div className="flex flex-col truncate">
-            <span className="text-[12px] font-bold text-slate-900 dark:text-white truncate">{dateObj.toLocaleDateString('th-TH')}</span>
-            <span className="text-[10px] text-dh-muted font-mono truncate">{dateObj.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}</span>
+            <span className="text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums truncate">
+              {dateObj.toLocaleDateString('th-TH')}
+            </span>
+            <span className="text-[11px] text-slate-400 font-mono tabular-nums truncate">
+              {dateObj.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}
+            </span>
           </div>
         ) : '-'}
       </td>
 
-      <td className="px-3 py-2.5 align-middle border-b border-dh-border group-last:border-none w-[12%] overflow-hidden">
-        <div className="flex flex-col gap-1 items-start overflow-hidden w-full">
-          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border truncate ${badgeStyle}`}>
+      <td className="px-3 py-3 align-middle">
+        <div className="flex flex-col items-start gap-1 overflow-hidden w-full">
+          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold truncate ${badgeStyle}`}>
             <TypeIcon className="w-3 h-3 shrink-0" />
             <span className="truncate">{badgeLabel}</span>
           </span>
-          <div className="group/copy flex items-center gap-1 font-mono text-[11px] font-bold text-dh-muted relative w-full overflow-hidden">
-            <span className="truncate">{payload.claimId || payload.returnId || payload.exchangeId}</span>
-            <button 
-              onClick={(e) => handleQuickCopy(e, payload.claimId || payload.returnId || payload.exchangeId)} 
-              className="opacity-0 group-hover/copy:opacity-100 hover:text-dh-accent transition-all p-0.5 rounded-sm bg-dh-base active:scale-95 shrink-0 cursor-pointer"
+          <div className="group/copy flex items-center gap-1 font-mono text-[11px] font-semibold text-slate-500 relative w-full overflow-hidden">
+            <span className="truncate">{refId}</span>
+            <button
+              type="button"
+              onClick={(e) => handleQuickCopy(e, refId)}
+              className="opacity-0 group-hover/copy:opacity-100 text-slate-400 hover:text-blue-600 transition-opacity shrink-0 cursor-pointer"
             >
-              {copiedText === (payload.claimId || payload.returnId || payload.exchangeId) ? <Check className="w-3 h-3 text-emerald-500"/> : <Copy className="w-3 h-3"/>}
+              {copiedText === refId ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
             </button>
-            {copiedText === (payload.claimId || payload.returnId || payload.exchangeId) && (
-               <span className="absolute -top-5 left-1/2 -translate-x-1/2 bg-black/80 text-white text-[9px] py-0.5 px-1.5 rounded-sm shadow-sm">Copied!</span>
-            )}
           </div>
         </div>
       </td>
 
-      <td className="px-3 py-2.5 align-middle border-b border-dh-border group-last:border-none w-[22%] overflow-hidden">
+      <td className="px-3 py-3 align-middle">
         <div className="flex flex-col gap-0.5 overflow-hidden w-full">
           <CustomerDisplay uid={payload.customerUid} payloadName={payload.customerName} customerProfile={customerProfile} />
-          <div className="group/copy flex items-center gap-1 text-[11px] text-dh-muted relative w-full overflow-hidden">
-            <span className="font-mono group-hover/copy:text-dh-accent transition-colors truncate">{payload.orderId}</span>
-            <button 
-              onClick={(e) => handleQuickCopy(e, payload.orderId)} 
-              className="opacity-0 group-hover/copy:opacity-100 hover:text-dh-accent transition-all p-0.5 rounded-sm bg-dh-base active:scale-95 shrink-0 cursor-pointer"
+          <div className="group/copy flex items-center gap-1 text-[11px] text-slate-500 relative w-full overflow-hidden">
+            <span className="font-mono group-hover/copy:text-blue-600 transition-colors truncate">{payload.orderId}</span>
+            <button
+              type="button"
+              onClick={(e) => handleQuickCopy(e, payload.orderId)}
+              className="opacity-0 group-hover/copy:opacity-100 text-slate-400 hover:text-blue-600 transition-opacity shrink-0 cursor-pointer"
             >
-              {copiedText === payload.orderId ? <Check className="w-3 h-3 text-emerald-500"/> : <Copy className="w-3 h-3"/>}
+              {copiedText === payload.orderId ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
             </button>
           </div>
         </div>
       </td>
 
-      <td className="px-3 py-2.5 align-middle border-b border-dh-border group-last:border-none w-[10%] overflow-hidden">
+      <td className="px-3 py-3 align-middle">
         {payload.purchaseDate && !isNaN(new Date(payload.purchaseDate)) ? (
-          <div className="flex flex-col gap-0.5 truncate">
-            <span className="text-[12px] font-bold text-slate-900 dark:text-white truncate">
+          <div className="flex flex-col truncate">
+            <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 tabular-nums truncate">
               {new Date(payload.purchaseDate).toLocaleDateString('th-TH')}
             </span>
             {warranty && (
-              <span className="text-[10px] text-dh-muted font-medium truncate">
-                (ซื้อมา {warranty.usedDays} วัน)
+              <span className="text-[10px] text-slate-400 truncate">
+                ซื้อมา {warranty.usedDays} วัน
               </span>
             )}
           </div>
         ) : (
-          <span className="text-[10px] text-dh-muted italic bg-dh-base px-2 py-0.5 rounded-sm inline-block truncate">ไม่ระบุวันที่</span>
+          <span className="text-[11px] text-slate-400 italic">ไม่ระบุวันที่</span>
         )}
       </td>
 
-      <td className="px-3 py-2.5 align-middle border-b border-dh-border group-last:border-none w-[12%] overflow-hidden">
+      <td className="px-3 py-3 align-middle">
         {warranty ? (
-          <div className="flex flex-col gap-1 w-full overflow-hidden" title={`การคำนวณแบบ Real-time ณ ปัจจุบัน\nซื้อเมื่อ: ${payload.purchaseDate && !isNaN(new Date(payload.purchaseDate)) ? new Date(payload.purchaseDate).toLocaleDateString('th-TH') : 'ไม่ระบุวันที่ซื้อ'}\nผ่านไปแล้ว: ${warranty.usedDays} วัน\n(รวมระยะเวลาประกัน ${warranty.warrantyPeriod} วัน)`}>
-            <div className="flex justify-between items-end overflow-hidden">
-              <span className={`text-[11px] font-bold ${warranty.textColor} truncate block`}>{warranty.label}</span>
-            </div>
-            <div className="w-full bg-slate-200/80 dark:bg-slate-700/80 rounded-full h-2 overflow-hidden border border-slate-300/80 dark:border-slate-600 shadow-inner">
-              <div className={`h-full ${warranty.color} transition-all duration-1000 ease-out`} style={{ width: `${warranty.percentUsed}%` }}></div>
+          <div
+            className="flex flex-col gap-1 w-full overflow-hidden"
+            title={`ซื้อเมื่อ: ${payload.purchaseDate && !isNaN(new Date(payload.purchaseDate)) ? new Date(payload.purchaseDate).toLocaleDateString('th-TH') : 'ไม่ระบุ'}\nผ่านไปแล้ว: ${warranty.usedDays} วัน (รวมประกัน ${warranty.warrantyPeriod} วัน)`}
+          >
+            <span className={`text-[11px] font-bold ${warranty.textColor} truncate block`}>{warranty.label}</span>
+            <div className="w-full bg-slate-200/80 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
+              <div className={`h-full ${warranty.color} transition-all duration-700 ease-out`} style={{ width: `${warranty.percentUsed}%` }} />
             </div>
           </div>
         ) : (
-          <span className="text-[10px] text-dh-muted italic bg-dh-base px-2 py-0.5 rounded-sm inline-block">ไม่ระบุวันที่</span>
+          <span className="text-[11px] text-slate-400 italic">ไม่ระบุวันที่</span>
         )}
       </td>
 
-      <td className="px-3 py-2.5 align-middle border-b border-dh-border group-last:border-none w-[24%] overflow-hidden">
-        <div className="flex flex-col gap-0.5 overflow-hidden w-full">
-          {/* ชื่อสินค้า หรือ สลับรุ่น (จำกัดไม่เกิน 80 ตัวอักษร) */}
+      <td className="px-3 py-3 align-middle">
+        <div className="flex flex-col gap-1 overflow-hidden w-full">
           <div className="overflow-hidden w-full">
             {isSwap ? (
-              <span className="inline-flex items-center gap-1 text-[12px] font-bold text-slate-900 dark:text-white truncate max-w-full" title={`${payload.productName || payload.sku} ➔ ${payload.swapProductName || payload.swapSku}`}>
-                <span className="truncate">{truncateText(payload.productName || payload.sku, 40)}</span>
-                <span className="text-sky-600 font-black shrink-0">➔</span>
-                <span className="text-sky-600 font-bold truncate">{truncateText(payload.swapProductName || payload.swapSku, 40)}</span>
+              <span
+                className="inline-flex items-center gap-1 text-xs font-bold text-slate-900 dark:text-white truncate max-w-full"
+                title={`${payload.productName || payload.sku} ➔ ${payload.swapProductName || payload.swapSku}`}
+              >
+                <span className="truncate">{truncateText(payload.productName || payload.sku, 28)}</span>
+                <span className="text-sky-600 shrink-0">➔</span>
+                <span className="text-sky-600 truncate">{truncateText(payload.swapProductName || payload.swapSku, 28)}</span>
               </span>
             ) : (
-              <span className="text-[12px] font-bold text-slate-900 dark:text-white truncate block w-full group-hover:text-dh-accent transition-colors" title={payload.productName || payload.sku}>
-                {truncateText(payload.productName || payload.sku, 80)}
+              <span
+                className="text-xs font-bold text-slate-900 dark:text-white truncate block w-full group-hover:text-blue-600 transition-colors"
+                title={payload.productName || payload.sku}
+              >
+                {truncateText(payload.productName || payload.sku, 65)}
               </span>
             )}
           </div>
 
-          {/* แถวล่าง: SKU Tag, จำนวนชิ้น, และ เหตุผล/อาการ */}
           <div className="flex items-center gap-1.5 overflow-hidden w-full text-[11px]">
-            <span className="font-mono font-bold text-dh-accent bg-dh-accent/10 px-1.5 py-0.2 rounded-sm shrink-0">
+            <span className="font-mono font-semibold text-blue-600 bg-blue-50 dark:bg-blue-500/15 dark:text-blue-300 px-1.5 py-0.5 rounded-md shrink-0">
               {payload.sku}
             </span>
-            <span className="text-[10px] bg-dh-base border border-dh-border px-1.5 py-0.2 rounded-md font-black shrink-0">
-              x{payload.qty || 1}
+            <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-1.5 py-0.5 rounded-md font-bold shrink-0">
+              ×{payload.qty || 1}
             </span>
-            <span className="text-dh-muted truncate block" title={isClaim ? (payload.symptomCode || payload.symptomDetails) : (payload.returnReason || payload.returnDetails)}>
+            <span className="text-slate-500 truncate block" title={isClaim ? (payload.symptomCode || payload.symptomDetails) : (payload.returnReason || payload.returnDetails)}>
               • {isClaim ? (payload.symptomCode || payload.symptomDetails || 'ไม่ระบุอาการ') : (payload.returnReason || payload.returnDetails || 'ไม่ระบุเหตุผล')}
             </span>
           </div>
         </div>
       </td>
 
-      <td className="px-3 py-2.5 align-middle text-center border-b border-dh-border group-last:border-none w-[10%] overflow-hidden">
+      <td className="px-4 py-3 align-middle text-center">
         <div className="flex flex-col items-center justify-center text-center w-full">
           {getStatusDisplay(req)}
           {getSLAIndicator(req.createdAt, req.status)}

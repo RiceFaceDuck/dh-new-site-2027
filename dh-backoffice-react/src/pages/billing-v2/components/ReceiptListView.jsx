@@ -2,17 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
-  Calendar,
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
+  FileText,
   Globe,
   Package,
   Plus,
-  RefreshCw,
-  Search,
-  X
+  RefreshCw
 } from 'lucide-react';
 import {
   copyTextSafely,
@@ -35,6 +33,14 @@ import {
   resolveShippingLabel,
   sanitizeStaffNickname
 } from '../utils/billingV2Formatters';
+import {
+  DEFAULT_ADVANCED_FILTERS,
+  applyBillingV2AdvancedFilters,
+  computeBillingV2PresetCounts,
+  extractDynamicFilterOptions,
+  parseSmartQuery
+} from '../utils/billingV2SmartSearch';
+import BillingV2SearchToolbar from './BillingV2SearchToolbar';
 
 export default function ReceiptListView({
   orders,
@@ -68,8 +74,29 @@ export default function ReceiptListView({
   const [draftStart, setDraftStart] = useState(() => dateRange?.start || getTodayIsoDate());
   const [draftEnd, setDraftEnd] = useState(() => dateRange?.end || getTodayIsoDate());
   const [copiedTrackingOrderId, setCopiedTrackingOrderId] = useState(null);
+  const [smartQueryText, setSmartQueryText] = useState(() => searchQuery || '');
+  const [advancedFilters, setAdvancedFilters] = useState(DEFAULT_ADVANCED_FILTERS);
   const datePickerRef = useRef(null);
   const copyTrackingTimerRef = useRef(null);
+
+  const dynamicOptions = useMemo(() => extractDynamicFilterOptions(orders), [orders]);
+  const presetCounts = useMemo(() => computeBillingV2PresetCounts(orders), [orders]);
+  const parsedQuery = useMemo(
+    () => parseSmartQuery(smartQueryText, dynamicOptions.staffList, dynamicOptions.banks),
+    [smartQueryText, dynamicOptions.staffList, dynamicOptions.banks]
+  );
+
+  const handleChangeSmartQuery = (nextText) => {
+    setSmartQueryText(nextText);
+    const nextParsed = parseSmartQuery(nextText, dynamicOptions.staffList, dynamicOptions.banks);
+    setSearchQuery(nextParsed.freeTokens.join(' '));
+  };
+
+  const handleResetAllFilters = () => {
+    setSmartQueryText('');
+    setSearchQuery('');
+    setAdvancedFilters(DEFAULT_ADVANCED_FILTERS);
+  };
 
   useEffect(() => {
     return () => {
@@ -159,8 +186,13 @@ export default function ReceiptListView({
     }
   };
 
+  const advancedResult = useMemo(
+    () => applyBillingV2AdvancedFilters(filteredOrders, advancedFilters, parsedQuery),
+    [filteredOrders, advancedFilters, parsedQuery]
+  );
+
   const sortedRows = useMemo(() => {
-    const list = [...(filteredOrders || [])];
+    const list = [...(advancedResult.rows || [])];
     list.sort((a, b) => {
       const idA = String(a.orderId || a.id || '');
       const idB = String(b.orderId || b.id || '');
@@ -188,7 +220,7 @@ export default function ReceiptListView({
         staffNick
       };
     });
-  }, [filteredOrders, sortOrder]);
+  }, [advancedResult.rows, sortOrder]);
   const { countAll, countPaid, countDraft, countVoid } = useMemo(() => {
     let all = 0;
     let paid = 0;
@@ -215,7 +247,10 @@ export default function ReceiptListView({
   ];
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 bg-[var(--bv2-canvas)]">
+    <div
+      className="flex flex-col flex-1 min-h-0 bg-[var(--bv2-canvas)]"
+      style={{ '--bv2-canvas': '#cfd9e8' }}
+    >
       {/* Solid Navy Top Header (DH Backoffice Standard) */}
       <div className="bv2-page-topbar flex items-center justify-between gap-4 px-7 py-3.5 shrink-0">
         <div className="flex items-baseline gap-3">
@@ -223,7 +258,7 @@ export default function ReceiptListView({
             ใบเสร็จการขาย ทั้งหมด
           </h1>
           <span className="text-[12.5px] text-blue-200 bv2-num">
-            ({filteredOrders.length} รายการ)
+            ({advancedResult.count} รายการ)
           </span>
         </div>
 
@@ -245,171 +280,41 @@ export default function ReceiptListView({
         </div>
       </div>
 
-      {/* Filter Tabs + Search Bar */}
-      <div className="flex items-center justify-between gap-4 flex-wrap px-7 py-3 border-b border-slate-300 bg-[var(--bv2-subtle)] shadow-xs shrink-0">
-        <div className="flex items-center gap-1.5 flex-wrap" role="tablist">
-          {filterTabs.map((tab) => {
-            const active = filter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setFilter(tab.id)}
-                className={`px-3 py-1.5 rounded-md text-[13px] font-medium transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-white text-blue-700 border border-blue-300 shadow-xs font-semibold'
-                    : 'text-slate-700 hover:bg-white/70 border border-transparent'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
-          {/* Period Scope Selector: Custom Date / Recent 100 / Today / This Month (100/page) */}
-          <div
-            ref={datePickerRef}
-            className="relative inline-flex items-center bg-white border border-slate-300 rounded-md p-0.5 text-[12px]"
-          >
-            <button
-              type="button"
-              onClick={handleOpenDatePicker}
-              title="เลือกวันที่หรือช่วงวันที่"
-              className={`px-2 py-1 rounded inline-flex items-center gap-1 text-[12px] font-medium transition-colors cursor-pointer ${
-                periodPreset === 'custom' || datePickerOpen
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
-              }`}
-            >
-              <Calendar size={13} />
-              {customDateLabel && <span className="bv2-num">{customDateLabel}</span>}
-            </button>
-            {[
-              { id: 'recent', label: 'ล่าสุด (200)' },
-              { id: 'today', label: 'วันนี้' },
-              { id: 'month', label: 'เดือนนี้' }
-            ].map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => handleSelectPeriod(p.id)}
-                className={`px-2.5 py-1 rounded text-[12px] font-medium transition-colors cursor-pointer ${
-                  periodPreset === p.id
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-
-            {datePickerOpen && (
-              <div className="absolute left-0 top-full mt-1.5 z-40 w-[272px] bg-white border border-slate-200 rounded-lg shadow-lg p-3 text-left">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[12.5px] font-semibold text-slate-800">
-                    เลือกวันที่ใบเสร็จ
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setDatePickerOpen(false)}
-                    className="text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
-                    aria-label="ปิดหน้าต่างเลือกวันที่"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-                <div className="space-y-2">
-                  <div>
-                    <label className="block text-[11.5px] text-slate-500 mb-0.5">
-                      ตั้งแต่วันที่
-                    </label>
-                    <input
-                      type="date"
-                      value={draftStart}
-                      onChange={(e) => setDraftStart(e.target.value)}
-                      className="bv2-input w-full text-[12.5px]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11.5px] text-slate-500 mb-0.5">
-                      ถึงวันที่
-                    </label>
-                    <input
-                      type="date"
-                      value={draftEnd}
-                      onChange={(e) => setDraftEnd(e.target.value)}
-                      className="bv2-input w-full text-[12.5px]"
-                    />
-                  </div>
-                </div>
-                <div className="flex items-center justify-between gap-2 mt-3 pt-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const todayStr = getTodayIsoDate();
-                      setDraftStart(todayStr);
-                      setDraftEnd(todayStr);
-                    }}
-                    className="text-[11.5px] text-slate-500 hover:text-blue-600 cursor-pointer"
-                  >
-                    วันนี้
-                  </button>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleSelectPeriod('recent')}
-                      className="px-2.5 py-1 rounded text-[12px] text-slate-600 hover:bg-slate-100 cursor-pointer"
-                    >
-                      ล้าง
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleApplyCustomDate}
-                      className="px-3 py-1 rounded text-[12px] font-medium bg-blue-600 text-white hover:bg-blue-700 cursor-pointer"
-                    >
-                      กรองวันที่
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="relative flex-1 sm:w-72">
-            <Search
-              size={15}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-            />
-            <input
-              type="text"
-              className="bv2-input"
-              style={{ paddingLeft: '34px' }}
-              placeholder="ค้นหาทุกบิล: เลขบิล, ชื่อลูกค้า, SKU, พัสดุ..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && typeof onTriggerServerSearch === 'function') {
-                  e.preventDefault();
-                  onTriggerServerSearch();
-                }
-              }}
-            />
-            {isSearching && (
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-blue-600">
-                ค้นหา...
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
+      {/* Command Deck Toolbar (Status Tabs + Period + Smart Omnibox + Advanced Filters + Presets) */}
+      <BillingV2SearchToolbar
+        filterTabs={filterTabs}
+        filter={filter}
+        setFilter={setFilter}
+        periodPreset={periodPreset}
+        customDateLabel={customDateLabel}
+        datePickerOpen={datePickerOpen}
+        datePickerRef={datePickerRef}
+        draftStart={draftStart}
+        draftEnd={draftEnd}
+        setDraftStart={setDraftStart}
+        setDraftEnd={setDraftEnd}
+        onOpenDatePicker={handleOpenDatePicker}
+        onCloseDatePicker={() => setDatePickerOpen(false)}
+        onApplyCustomDate={handleApplyCustomDate}
+        onSelectPeriod={handleSelectPeriod}
+        smartQueryText={smartQueryText}
+        onChangeSmartQuery={handleChangeSmartQuery}
+        isSearching={isSearching}
+        onTriggerServerSearch={onTriggerServerSearch}
+        advancedFilters={advancedFilters}
+        setAdvancedFilters={setAdvancedFilters}
+        parsedQuery={parsedQuery}
+        dynamicOptions={dynamicOptions}
+        presetCounts={presetCounts}
+        effective={advancedResult.effective}
+        resultCount={advancedResult.count}
+        resultTotalAmount={advancedResult.totalAmount}
+        onResetAll={handleResetAllFilters}
+      />
 
       {/* Full-Width Zoho Ledger Table on Elevated Sheet */}
-      <div className="flex-1 overflow-auto min-h-0 p-4 sm:px-6">
-        <div className="bv2-sheet overflow-x-auto">
+      <div className="flex-1 flex flex-col min-h-0 p-4 sm:px-6">
+        <div className="bv2-sheet bv2-sheet-scroll">
         <table className="bv2-zoho-table">
           <thead>
             <tr>
@@ -454,13 +359,13 @@ export default function ReceiptListView({
                     <p className="text-[13px]">
                       ลองเปลี่ยนคำค้นหา หรือล้างตัวกรองสถานะเพื่อดูรายการทั้งหมด
                     </p>
-                    {(filter !== 'All' || searchQuery || periodPreset !== 'recent') && (
+                    {(filter !== 'All' || smartQueryText || periodPreset !== 'recent' || advancedResult.count !== filteredOrders.length) && (
                       <button
                         type="button"
                         className="bv2-btn bv2-btn-secondary bv2-btn-sm mt-1"
                         onClick={() => {
                           setFilter('All');
-                          setSearchQuery('');
+                          handleResetAllFilters();
                           handleSelectPeriod('recent');
                         }}
                       >
@@ -499,23 +404,29 @@ export default function ReceiptListView({
                     }`}
                   >
                     <td>
-                      <div className="flex items-center gap-1.5 whitespace-nowrap">
-                        <span className="text-blue-600 font-semibold bv2-num">{orderId}</span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-blue-600 font-semibold bv2-num whitespace-nowrap">
+                          {orderId}
+                        </span>
+                        {fromWeb && (
+                          <span
+                            title="ออเดอร์สั่งซื้อจากหน้าเว็บไซต์"
+                            className="inline-flex items-center gap-1 px-2 py-[3.5px] rounded-[5px] bg-[#0369a1] text-white text-[10.5px] font-semibold tracking-wide leading-none shrink-0"
+                          >
+                            <Globe size={11} strokeWidth={2.4} />
+                            หน้าเว็บ
+                          </span>
+                        )}
                         {needsTax && (
                           <span
-                            title="ต้องออกใบกำกับภาษี"
-                            className="inline-flex items-center px-1.5 py-[1px] rounded text-[10px] font-semibold tracking-wide bg-purple-100 text-purple-700 border border-purple-200 leading-tight shrink-0"
+                            title="บิลมี VAT 7% / ใบกำกับภาษี"
+                            className="inline-flex items-center gap-1 px-2 py-[3.5px] rounded-[5px] bg-[#4338ca] text-white text-[10.5px] font-semibold tracking-wide leading-none shrink-0"
                           >
-                            TAX
+                            <FileText size={11} strokeWidth={2.4} />
+                            VAT 7%
                           </span>
                         )}
                       </div>
-                      {fromWeb && (
-                        <div className="inline-flex items-center gap-1 text-[11px] text-sky-600 font-medium mt-0.5">
-                          <Globe size={11} />
-                          ออเดอร์ออนไลน์
-                        </div>
-                      )}
                     </td>
 
                     <td>
@@ -592,7 +503,7 @@ export default function ReceiptListView({
         </div>
 
         {isDatePaginated && (currentPage > 1 || hasNextPage) && (
-          <div className="flex items-center justify-between gap-3 mt-3 px-1 text-[12.5px] text-slate-600">
+          <div className="flex items-center justify-between gap-3 mt-3 px-1 text-[12.5px] text-slate-600 shrink-0">
             <span className="bv2-num">
               หน้า <strong>{currentPage}</strong> • แสดง {sortedRows.length} รายการ (จำกัดหน้าละ 100 รายการ)
             </span>

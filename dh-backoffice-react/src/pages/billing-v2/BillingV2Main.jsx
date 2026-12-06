@@ -1,10 +1,57 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
+import { useAuth } from '../../contexts/AuthContext';
 import useBillingOrders from '../../components/billing/hooks/useBillingOrders';
 import { fetchFullOrderById } from '../../firebase/orderSearchIndexService';
+import { updateUserPreferences } from '../../firebase/userManagementService';
 import ReceiptListView from './components/ReceiptListView';
+import { getTodayIsoDate } from './utils/billingV2Formatters';
 import './styles/billing-v2.css';
+
+const VALID_FILTERS = new Set(['All', 'Paid', 'Draft', 'Cancelled']);
+const VALID_PRESETS = new Set(['recent', 'today', 'month', 'custom']);
+const PREFS_STORAGE_PREFIX = 'dh_bv2_list_prefs_v1_';
+
+function resolveDateRangeForPreset(preset, savedRange) {
+  const now = new Date();
+  const todayStr = getTodayIsoDate(now);
+  if (preset === 'today') return { start: todayStr, end: todayStr };
+  if (preset === 'month') {
+    const firstOfMonth = getTodayIsoDate(new Date(now.getFullYear(), now.getMonth(), 1));
+    return { start: firstOfMonth, end: todayStr };
+  }
+  if (preset === 'custom') {
+    return { start: savedRange?.start || '', end: savedRange?.end || '' };
+  }
+  return { start: '', end: '' };
+}
+
+function normalizePrefs(raw) {
+  const filter = VALID_FILTERS.has(raw?.filter) ? raw.filter : 'All';
+  const periodPreset = VALID_PRESETS.has(raw?.periodPreset) ? raw.periodPreset : 'recent';
+  const dateRange = resolveDateRangeForPreset(periodPreset, raw?.dateRange);
+  return { filter, periodPreset, dateRange };
+}
+
+function readLocalPrefs(uid) {
+  if (!uid || typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(`${PREFS_STORAGE_PREFIX}${uid}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalPrefs(uid, prefs) {
+  if (!uid || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(`${PREFS_STORAGE_PREFIX}${uid}`, JSON.stringify(prefs));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const BillingV2FormContainer = lazy(() => import('./components/form/BillingV2FormContainer'));
 const ReceiptSplitView = lazy(() => import('./components/ReceiptSplitView'));
@@ -18,9 +65,13 @@ const ViewFallback = () => (
 export default function BillingV2Main() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user, profile } = useAuth();
+  const uid = user?.uid || '';
 
-  const [initialDateRange] = useState(() => ({ start: '', end: '' }));
-  const [periodPreset, setPeriodPreset] = useState('recent'); // 'recent' | 'today' | 'month'
+  const [initialPrefs] = useState(() =>
+    normalizePrefs(profile?.preferences?.billingV2List || readLocalPrefs(uid))
+  );
+  const [periodPreset, setPeriodPreset] = useState(initialPrefs.periodPreset); // 'recent' | 'today' | 'month' | 'custom'
 
   const {
     orders,
@@ -43,13 +94,101 @@ export default function BillingV2Main() {
     refreshOrders,
     upsertOrderLocally
   } = useBillingOrders({
-    initialDateRange,
+    initialDateRange: initialPrefs.dateRange,
+    initialFilter: initialPrefs.filter,
     initialLimit: 200,
     enableServiceTodos: false,
     autoServerSearch: false,
     enableDatePagination: true,
     enableFullSearchIndex: true
   });
+
+  const hydratedUidRef = useRef('');
+  const latestPrefsRef = useRef({
+    filter: initialPrefs.filter,
+    periodPreset: initialPrefs.periodPreset,
+    dateRange: initialPrefs.dateRange
+  });
+  const saveTimerRef = useRef(null);
+
+  useEffect(() => {
+    latestPrefsRef.current = { filter, periodPreset, dateRange };
+  }, [filter, periodPreset, dateRange]);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, []);
+
+  // Hydrate per-staff preferences from profile once per uid (0 extra reads, 0 writes)
+  useEffect(() => {
+    if (!uid) return;
+    const profilePrefs = profile?.preferences?.billingV2List;
+    if (!profilePrefs && hydratedUidRef.current === uid) return;
+    if (hydratedUidRef.current === uid && profilePrefs) return;
+
+    const source = profilePrefs || readLocalPrefs(uid);
+    if (profilePrefs) hydratedUidRef.current = uid;
+    if (!source) return;
+
+    const normalized = normalizePrefs(source);
+    latestPrefsRef.current = normalized;
+    setFilter(normalized.filter);
+    setPeriodPreset(normalized.periodPreset);
+    setDateRange(normalized.dateRange);
+    writeLocalPrefs(uid, normalized);
+  }, [uid, profile?.preferences?.billingV2List, setFilter, setDateRange]);
+
+  const schedulePersistPrefs = useCallback(
+    (patch) => {
+      const next = {
+        ...latestPrefsRef.current,
+        ...patch
+      };
+      latestPrefsRef.current = next;
+      if (!uid) return;
+      writeLocalPrefs(uid, next);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => {
+        saveTimerRef.current = null;
+        const payload = {
+          filter: latestPrefsRef.current.filter,
+          periodPreset: latestPrefsRef.current.periodPreset,
+          dateRange:
+            latestPrefsRef.current.periodPreset === 'custom'
+              ? latestPrefsRef.current.dateRange
+              : { start: '', end: '' }
+        };
+        updateUserPreferences(uid, { billingV2List: payload }).catch(() => {});
+      }, 250);
+    },
+    [uid]
+  );
+
+  const handleSetFilter = useCallback(
+    (nextFilter) => {
+      setFilter(nextFilter);
+      schedulePersistPrefs({ filter: nextFilter });
+    },
+    [setFilter, schedulePersistPrefs]
+  );
+
+  const handleSetPeriodPreset = useCallback(
+    (nextPreset) => {
+      setPeriodPreset(nextPreset);
+      schedulePersistPrefs({ periodPreset: nextPreset });
+    },
+    [schedulePersistPrefs]
+  );
+
+  const handleSetDateRange = useCallback(
+    (nextRange) => {
+      setDateRange(nextRange);
+      schedulePersistPrefs({ dateRange: nextRange });
+    },
+    [setDateRange, schedulePersistPrefs]
+  );
 
   const [view, setView] = useState('list'); // 'list' | 'form'
   const [selectedOrderId, setSelectedOrderId] = useState(null);
@@ -236,14 +375,14 @@ export default function BillingV2Main() {
             loading={loading}
             isSearching={isSearching}
             filter={filter}
-            setFilter={setFilter}
+            setFilter={handleSetFilter}
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}
             onTriggerServerSearch={triggerServerSearch}
             dateRange={dateRange}
-            setDateRange={setDateRange}
+            setDateRange={handleSetDateRange}
             periodPreset={periodPreset}
-            setPeriodPreset={setPeriodPreset}
+            setPeriodPreset={handleSetPeriodPreset}
             currentPage={currentPage}
             hasNextPage={hasNextPage}
             isDatePaginated={isDatePaginated}

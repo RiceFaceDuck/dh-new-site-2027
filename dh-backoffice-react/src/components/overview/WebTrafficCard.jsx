@@ -1,46 +1,43 @@
 import React from 'react';
 import { Globe, Clock } from 'lucide-react';
 import { useWebTrafficStats } from './hooks/useWebTrafficStats';
+import { SortableWidgetCard } from './SortableWidgetCard';
 
 /**
- * คอมโพเนนต์แสดงสถิติการเข้าชมหน้าเว็บ สไตล์โปรแกรมสมัยเก่า (Classic Retro Desktop UI)
- * การ์ดขนาดกะทัดรัด ตัวเลขชัดเจน สบายตา ป้ายนิ่งสงบ ไม่รบกวนสายตา
+ * วิดเจ็ตแสดงสถิติการเข้าชมหน้าเว็บขนาดกะทัดรัด (2x2 Compact Tile)
+ * ป้ายเวลาอัปเดตเป็น Static Badge (Calm UI Invariant)
  */
-export const WebTrafficCard = () => {
+export const WebTrafficCard = ({ id = 'web_traffic' }) => {
   const { stats, loading } = useWebTrafficStats();
 
   const items = [
     { label: 'เมื่อวาน', value: stats.yesterday },
     { label: '7 วันล่าสุด', value: stats.last7Days },
     { label: '30 วันล่าสุด', value: stats.last30Days },
-    { label: 'ตั้งแต่ต้น (All-time)', value: stats.allTime }
+    { label: 'ตั้งแต่ต้น', value: stats.allTime },
   ];
 
   return (
-    <div className="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-[2px] shadow-sm overflow-hidden">
-      {/* Title Bar สไตล์โปรแกรมคลาสสิก */}
-      <div className="bg-slate-200 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-slate-800 dark:text-slate-200 text-xs font-semibold tracking-wide">
-          <Globe className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
-          <span>สถิติการเข้าชมหน้าเว็บ</span>
-        </div>
-
-        {/* ป้ายแสดงวันเวลาอัปเดตล่าสุด (Calm UI Invariant - นิ่ง ไม่กระพริบ) */}
-        <div className="flex items-center gap-1 text-[11px] font-mono text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-900 px-2 py-0.5 border border-slate-300 dark:border-slate-700 rounded-[2px]">
-          <Clock className="w-3 h-3 text-slate-400" />
-          <span>อัปเดตล่าสุด: {loading ? 'กำลังโหลด...' : stats.lastUpdatedText}</span>
-        </div>
-      </div>
-
-      {/* Grid 4 คอลัมน์ ขนาดกะทัดรัด */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-300 dark:divide-slate-700 bg-white dark:bg-slate-900">
-        {items.map((item, index) => (
-          <div key={index} className="p-2.5 sm:p-3 flex flex-col justify-center">
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+    <SortableWidgetCard
+      id={id}
+      title="สถิติเข้าชมเว็บ"
+      icon={Globe}
+      iconColor="text-sky-400"
+      headerRight={
+        <span className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-300">
+          <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+          <span>{loading ? 'กำลังโหลด...' : stats.lastUpdatedText}</span>
+        </span>
+      }
+    >
+      <div className="grid grid-cols-2 divide-x divide-y divide-slate-100 dark:divide-slate-700/60">
+        {items.map((item) => (
+          <div key={item.label} className="px-3.5 py-2.5 flex flex-col justify-center">
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
               {item.label}
             </span>
             <div className="mt-0.5 flex items-baseline gap-1">
-              <span className="text-lg sm:text-xl font-bold font-mono text-slate-800 dark:text-slate-100 tracking-tight">
+              <span className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                 {loading ? '-' : Number(item.value).toLocaleString()}
               </span>
               <span className="text-[10px] text-slate-400">ครั้ง</span>
@@ -48,6 +45,6 @@ export const WebTrafficCard = () => {
           </div>
         ))}
       </div>
-    </div>
+    </SortableWidgetCard>
   );
 };

@@ -21,6 +21,7 @@ const STORE_META = 'meta';
 const MANIFEST_DOC_ID = 'orders_search_manifest';
 const MONTH_DOC_PREFIX = 'orders_search_index_';
 const MANIFEST_CHECK_TTL_MS = 2 * 60 * 1000; // Check manifest at most once every 2 minutes
+const INDEX_SCHEMA_VERSION = 2;
 
 // Tier 1: In-Memory Cache (0 Reads)
 let inMemoryOrdersMap = new Map(); // docId -> compactOrder
@@ -127,13 +128,35 @@ export function buildCompactOrderRecord(order, docIdFallback = '') {
     walkInPhone: order.walkInPhone || '',
     staffNickname: order.staffNickname || '',
     createdBy: order.createdBy || '',
+    vatType: order.vatType || order.summary?.vatType || '',
+    vatAmount: Number(order.vatAmount || order.totals?.vatAmount || order.summary?.vatAmount || 0),
     isTaxInvoice: Boolean(
-      order.isTaxInvoice || order.taxInvoice || order.taxData || order.requestTaxInvoice || order.taxInvoiceRequested
+      order.isTaxInvoice ||
+      order.taxInvoice ||
+      order.taxData ||
+      order.requestTaxInvoice ||
+      order.taxInvoiceRequested ||
+      order.taxInvoiceNeeded ||
+      order.hasPendingTax ||
+      order.isTaxRequested ||
+      order.customer?.isTaxRequested ||
+      order.taxInvoiceNeedInfo ||
+      order.taxInvoiceUrl ||
+      ['pending', 'issued', 'need_customer_info'].includes(String(order.taxInvoiceStatus || '').toLowerCase()) ||
+      ['include', 'exclude', 'included', 'excluded', 'รวม vat', 'แยก vat'].includes(
+        String(order.vatType || order.summary?.vatType || '').trim().toLowerCase()
+      ) ||
+      Number(order.vatAmount || order.totals?.vatAmount || order.summary?.vatAmount || 0) > 0
     ),
     taxId: order.taxInvoiceInfo?.taxId || order.taxId || order.companyTaxId || '',
     companyName: order.taxInvoiceInfo?.companyName || '',
     billNote: String(order.billNote || order.notes || order.remark || order.memo || '').slice(0, 120),
-    isWebOrder: Boolean(order.isWebOrder || order.channel === 'storefront' || order.source === 'storefront'),
+    isWebOrder: Boolean(
+      order.isWebOrder ||
+      ['storefront', 'web'].includes(String(order.channel || '').toLowerCase()) ||
+      ['storefront', 'web'].includes(String(order.source || '').toLowerCase()) ||
+      order.actorName === 'ลูกค้าหน้าเว็บ'
+    ),
     channel: order.channel || (order.isWebOrder ? 'storefront' : 'pos'),
     itemSkus: Array.from(new Set(itemSkus)).slice(0, 30),
     itemKeywords,
@@ -289,8 +312,8 @@ export async function hydrateOrderSearchIndex({ forceCheck = false } = {}) {
       const manifestSnap = await getDoc(manifestRef);
       lastManifestCheckMs = Date.now();
 
-      if (!manifestSnap.exists()) {
-        // First-time bootstrap: build monthly index chunks from orders collection
+      if (!manifestSnap.exists() || Number(manifestSnap.data()?.version || 0) < INDEX_SCHEMA_VERSION) {
+        // First-time bootstrap or schema upgrade: rebuild monthly index chunks from orders collection
         const rebuilt = await rebuildOrderSearchIndex();
         return { count: rebuilt.count, bootstrapped: true };
       }
@@ -458,7 +481,7 @@ export async function upsertOrderInSearchIndex(order, docIdFallback = '') {
       setDoc(
         manifestRef,
         {
-          version: 1,
+          version: INDEX_SCHEMA_VERSION,
           updatedAt: now,
           months: {
             [monthKey]: { updatedAt: now }
@@ -582,7 +605,7 @@ export async function rebuildOrderSearchIndex() {
 
       const manifestRef = doc(db, getCollectionPath('catalogs'), MANIFEST_DOC_ID);
       await setDoc(manifestRef, {
-        version: 1,
+        version: INDEX_SCHEMA_VERSION,
         updatedAt: now,
         totalOrders,
         months: monthsMeta
