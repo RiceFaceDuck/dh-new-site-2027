@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, Lock, RefreshCw, RotateCcw, Search, UserPlus, Wallet } from 'lucide-react';
+import { ArrowLeftRight, Check, Lock, RefreshCw, RotateCcw, Search, UserPlus } from 'lucide-react';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { formatMoney, SHIPPING_METHOD_OPTIONS } from '../../utils/billingV2Formatters';
+import CustomerBadgeCard from './CustomerBadgeCard';
 
 export default function FormHeaderSection({
   draft,
@@ -122,7 +123,6 @@ export default function FormHeaderSection({
     return out;
   }, [custQuery, customers, indexedCustomers]);
 
-  const walletBalance = Number(draft.customer?.walletBalance ?? draft.customer?.dhWallet ?? 0);
   const currentCustomerRole = draft.customer?.role || draft.customer?.rank || '';
   const hasCurrentRoleInOptions = useMemo(() => {
     if (!currentCustomerRole) return true;
@@ -132,7 +132,8 @@ export default function FormHeaderSection({
   }, [currentCustomerRole, roleOptions]);
 
   return (
-    <div className="space-y-3.5 max-w-[940px]">
+    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_390px] gap-6 items-start">
+      <div className="space-y-3.5 max-w-[940px]">
       {/* Customer Row */}
       <div className="grid grid-cols-1 md:grid-cols-[190px_minmax(260px,400px)_1fr] items-center gap-3">
         <label className="text-[13.5px] font-medium text-slate-700">ชื่อลูกค้า</label>
@@ -247,12 +248,6 @@ export default function FormHeaderSection({
                 </option>
               ))}
             </select>
-          )}
-
-          {walletBalance > 0 && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11.5px] font-semibold border border-emerald-200 bv2-num">
-              <Wallet size={12} /> Wallet ฿{formatMoney(walletBalance)}
-            </span>
           )}
         </div>
       </div>
@@ -456,6 +451,13 @@ export default function FormHeaderSection({
           เปลี่ยนช่องทางแล้วปรับค่าส่งเริ่มต้นให้อัตโนมัติ
         </span>
       </div>
+      </div>
+
+      {draft.customer && (
+        <div className="w-full">
+          <CustomerBadgeCard customer={draft.customer} />
+        </div>
+      )}
     </div>
   );
 }
