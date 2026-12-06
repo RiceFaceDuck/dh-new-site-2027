@@ -53,6 +53,12 @@ const formatTodoItem = (t) => {
 
 // จัดรูปฟอร์แมต Todo แบบกะทัดรัดก่อนบันทึกลง Firestore Bundle หรือ LocalStorage
 const serializeTodoItem = (t) => {
+  const taxInv = t.payload?.taxInvoice;
+  const taxInvoiceSummary = t.taxInvoiceSummary || (taxInv ? {
+    companyName: taxInv.companyName || taxInv.name || t.customerName || null,
+    taxId: taxInv.taxId || null
+  } : null);
+
   return {
     id: t.id,
     title: t.title || '',
@@ -61,8 +67,10 @@ const serializeTodoItem = (t) => {
     status: t.status || 'completed',
     priority: t.priority || 'medium',
     assignedTo: t.assignedTo || null,
-    customerName: t.customerName || t.customer?.name || null,
-    orderId: t.orderId || null,
+    customerName: t.customerName || t.customer?.name || taxInv?.companyName || null,
+    orderId: t.orderId || t.payload?.orderId || null,
+    amount: t.amount ?? t.totalAmount ?? t.netTotal ?? t.payload?.refundAmount ?? t.payload?.amount ?? null,
+    taxInvoiceSummary,
     createdAt: toEpochMs(t.createdAt),
     completedAt: toEpochMs(t.completedAt) || Date.now(),
     updatedAt: toEpochMs(t.updatedAt) || Date.now()
@@ -197,9 +205,25 @@ export const syncCompletedTodoToBundle = async (completedTask) => {
   if (!completedTask || !completedTask.id) return;
 
   try {
-    // 1. อ่านแคชปัจจุบัน
+    const docRef = doc(db, getCollectionPath('catalogs'), 'todos_completed_bundle');
+
+    // 1. อ่านแคชปัจจุบัน — ถ้าแคชว่าง ให้ดึงจาก Firestore Bundle ก่อนเพื่อป้องกันการเขียนทับประวัติเดิมหาย
     const current = readCachedCompletedTodos();
-    const currentList = current.todos ? [...current.todos] : [];
+    let currentList = current.todos ? [...current.todos] : [];
+
+    if (currentList.length === 0) {
+      try {
+        const docSnap = await getDoc(docRef);
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          if (Array.isArray(data.todos)) {
+            currentList = data.todos.map(formatTodoItem);
+          }
+        }
+      } catch (fetchErr) {
+        console.warn("⚠️ Warning reading bundle before sync:", fetchErr);
+      }
+    }
 
     // 2. ลบรายการเดิมถ้ามีซ้ำ แล้วแทรกเข้าหน้าสุด
     const filtered = currentList.filter(t => t.id !== completedTask.id);
@@ -212,7 +236,6 @@ export const syncCompletedTodoToBundle = async (completedTask) => {
     });
 
     // 4. บันทึกรวมเข้าก้อน Snapshot Bundle บน Firestore แบบ Asynchronous
-    const docRef = doc(db, getCollectionPath('catalogs'), 'todos_completed_bundle');
     const serialized = updatedList.map(serializeTodoItem);
     
     await setDoc(docRef, {

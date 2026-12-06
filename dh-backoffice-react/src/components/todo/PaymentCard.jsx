@@ -14,22 +14,26 @@ import PremiumDialog from '../common/PremiumDialog';
 import toast from 'react-hot-toast';
 import { getRenderableImageUrl, handleImageError } from 'dh-shared';
 
-const PaymentCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
+const PaymentCard = ({ task, currentUser, onSuccess, urgencyLevel, embedded = false }) => {
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(embedded);
   const [orderData, setOrderData] = useState(null);
   const [isOrderMissing, setIsOrderMissing] = useState(false);
   const [dialogConfig, setDialogConfig] = useState({ isOpen: false });
+
+  const isTerminalTask = ['completed', 'done', 'rejected', 'cancelled'].includes(
+    String(task?.status || '').toLowerCase()
+  );
 
   useEffect(() => {
     let isMounted = true;
     const fetchOrder = async () => {
       try {
         if (!task?.orderId) {
-          if (isMounted) setIsOrderMissing(true);
+          if (isMounted && !isTerminalTask) setIsOrderMissing(true);
           return;
         }
         let data = await billingQueryService.getOrderById(task.orderId);
@@ -43,7 +47,7 @@ const PaymentCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
             setOrderData(data);
             setIsOrderMissing(false);
             const paid = data.status === 'paid' || data.orderStatus === 'paid' || data.paymentStatus === 'VERIFIED';
-            if (paid && task.id) {
+            if (paid && task.id && !isTerminalTask) {
               try {
                 await todoActionService.completeTask(task.id);
                 if (onSuccess) onSuccess();
@@ -51,7 +55,7 @@ const PaymentCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
                 console.warn("Auto-completing paid task:", e);
               }
             }
-          } else {
+          } else if (!isTerminalTask) {
             setIsOrderMissing(true);
             if (task.id) {
               try {
@@ -65,16 +69,17 @@ const PaymentCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
         }
       } catch (err) {
         console.error("Error fetching order data for slip:", err);
-        if (isMounted) setIsOrderMissing(true);
+        if (isMounted && !isTerminalTask) setIsOrderMissing(true);
       }
     };
     fetchOrder();
     return () => { isMounted = false; };
-  }, [task?.orderId]);
+  }, [task?.orderId, isTerminalTask]);
 
   const isOrderPaid = orderData?.status === 'paid' || orderData?.orderStatus === 'paid' || orderData?.paymentStatus === 'VERIFIED';
 
-  if (!task || isOrderMissing || isOrderPaid) return null;
+  if (!task) return null;
+  if (!isTerminalTask && (isOrderMissing || isOrderPaid)) return null;
 
   const handleGoToTask = async () => {
     setIsSubmitting(true);
@@ -198,7 +203,10 @@ const PaymentCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
 
   return (
     <div 
-      className={`rounded-[0.2rem] transition-all duration-200 overflow-hidden relative flex flex-col h-full ${getUrgencyStyles(urgencyLevel)} ${isSubmitting ? 'opacity-75 pointer-events-none' : ''}`}
+      className={embedded
+        ? `rounded-[16px] overflow-hidden relative flex flex-col bg-white dark:bg-slate-800 shadow-[0_4px_16px_-6px_rgba(15,23,42,0.08)] ${isSubmitting ? 'opacity-75 pointer-events-none' : ''}`
+        : `rounded-[0.2rem] transition-all duration-200 overflow-hidden relative flex flex-col h-full ${getUrgencyStyles(urgencyLevel)} ${isSubmitting ? 'opacity-75 pointer-events-none' : ''}`
+      }
     >
       
       {isSubmitting && (
@@ -207,8 +215,9 @@ const PaymentCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
         </div>
       )}
 
-      <div className="p-4 flex flex-col gap-3.5">
+      <div className={embedded ? 'p-5 flex flex-col gap-4' : 'p-4 flex flex-col gap-3.5'}>
         {/* 1. Header: Badge + Order ID + Staff / Status + Timestamp */}
+        {!embedded && (
         <div 
           onClick={() => setIsExpanded(!isExpanded)}
           className="flex items-center justify-between gap-2 border-b border-gray-100 pb-2.5 cursor-pointer select-none"
@@ -243,6 +252,7 @@ const PaymentCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
             {task.requestedAt?.toDate ? task.requestedAt.toDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : (task.requestedAt ? new Date(task.requestedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'N/A')}
           </span>
         </div>
+        )}
 
         {/* 2. Body: Slip Thumbnail + Order Details & Amount */}
         <div className="flex items-start gap-3.5">
@@ -300,7 +310,22 @@ const PaymentCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
         </div>
 
         {/* 3. Actions: ไปที่งาน และ ปฏิเสธ หรือ เคลียร์งานค้าง */}
-        {isOrderMissing ? (
+        {isTerminalTask ? (
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100">
+            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-[0.2rem]">
+              รายการตรวจสอบสลิปนี้ดำเนินการเสร็จสิ้นแล้ว
+            </span>
+            {task.orderId && (
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); navigate('/billing-v2', { state: { openOrderId: orderData?.orderId || orderData?.id || task.orderId } }); }}
+                className="py-1.5 px-3 bg-white hover:bg-slate-50 text-slate-700 font-bold border border-slate-200 rounded-[0.2rem] transition-colors flex items-center gap-1.5 text-xs cursor-pointer"
+              >
+                <ExternalLink size={13} /> ดูบิลต้นทาง
+              </button>
+            )}
+          </div>
+        ) : isOrderMissing ? (
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100">
             <span className="text-[11px] text-rose-600 font-medium truncate">⚠️ ออเดอร์ต้นทางไม่มีอยู่ในระบบแล้ว</span>
             <button 

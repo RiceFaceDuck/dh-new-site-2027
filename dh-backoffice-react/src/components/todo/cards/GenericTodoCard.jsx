@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Clock, Calendar, Check, X, Play, ChevronDown, ChevronUp, AlertTriangle, ExternalLink, ShieldCheck } from 'lucide-react';
 
-export default function GenericTodoCard({ todo, isProcessing, isManagerTab, urgencyLevel, handleAction, getStatusBadge, formatDate, handleRejectClick, getIconForType }) {
+export default function GenericTodoCard({ todo, isProcessing, isManagerTab, urgencyLevel, handleAction, getStatusBadge, formatDate, handleRejectClick, getIconForType, embedded = false }) {
   const navigate = useNavigate();
   const [trackingNo, setTrackingNo] = useState(todo.payload?.trackingNo || '');
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(embedded);
   const [showRawJson, setShowRawJson] = useState(false);
 
   // 🔍 Helper to parse structured data for clean 2-column display
@@ -92,7 +92,10 @@ export default function GenericTodoCard({ todo, isProcessing, isManagerTab, urge
 
     return (
       <div 
-        className={`rounded-[0.2rem] transition-all duration-200 overflow-hidden relative flex flex-col h-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 shadow-md hover:shadow-lg border-l-[5px] border-l-amber-500 ${isProcessing ? 'opacity-70 pointer-events-none' : ''}`}
+        className={embedded
+          ? `rounded-[16px] overflow-hidden relative flex flex-col bg-white dark:bg-slate-800 shadow-[0_4px_16px_-6px_rgba(15,23,42,0.08)] ${isProcessing ? 'opacity-70 pointer-events-none' : ''}`
+          : `rounded-[0.2rem] transition-all duration-200 overflow-hidden relative flex flex-col h-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 shadow-md hover:shadow-lg border-l-[5px] border-l-amber-500 ${isProcessing ? 'opacity-70 pointer-events-none' : ''}`
+        }
       >
         {/* Loading Overlay */}
         {isProcessing && (
@@ -101,24 +104,28 @@ export default function GenericTodoCard({ todo, isProcessing, isManagerTab, urge
           </div>
         )}
 
-        <div className="p-4 flex flex-col gap-2.5">
-          {/* Top Meta Bar: ID + Status + Urgent Pill */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-700/60 px-2.5 py-0.5 rounded-full border border-slate-200/80 dark:border-slate-600 shadow-2xs">
-              #{todo.id?.slice(-6).toUpperCase()}
-            </span>
-            {getStatusBadge(todo.status)}
-            {(todo.priority === 'High' || urgencyLevel === 'high') && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-800 px-2.5 py-0.5 rounded-full shadow-2xs">
-                🔥 ด่วนมาก
-              </span>
-            )}
-          </div>
+        <div className={embedded ? 'p-5 flex flex-col gap-3.5' : 'p-4 flex flex-col gap-2.5'}>
+          {!embedded && (
+            <>
+              {/* Top Meta Bar: ID + Status + Urgent Pill */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-700/60 px-2.5 py-0.5 rounded-full border border-slate-200/80 dark:border-slate-600 shadow-2xs">
+                  #{todo.id?.slice(-6).toUpperCase()}
+                </span>
+                {getStatusBadge(todo.status)}
+                {(todo.priority === 'High' || urgencyLevel === 'high') && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-800 px-2.5 py-0.5 rounded-full shadow-2xs">
+                    🔥 ด่วนมาก
+                  </span>
+                )}
+              </div>
 
-          {/* Title */}
-          <h3 className="text-[14px] font-bold text-slate-900 dark:text-white leading-snug break-words tracking-tight mt-0.5">
-            {todo.title || 'งานอนุมัติทั่วไป'}
-          </h3>
+              {/* Title */}
+              <h3 className="text-[14px] font-bold text-slate-900 dark:text-white leading-snug break-words tracking-tight mt-0.5">
+                {todo.title || 'งานอนุมัติทั่วไป'}
+              </h3>
+            </>
+          )}
 
           {/* Timestamp & Elapsed Chip */}
           <div className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 bg-slate-100/90 dark:bg-slate-700/60 px-2.5 py-0.5 rounded-full font-medium w-fit">
@@ -213,11 +220,14 @@ export default function GenericTodoCard({ todo, isProcessing, isManagerTab, urge
 
   return (
     <div 
-      className={`rounded-[0.2rem] transition-all duration-200 overflow-hidden relative flex flex-col h-full ${getCardBorderStyle(urgencyLevel)} ${isProcessing ? 'opacity-70 pointer-events-none' : ''}`}
+      className={embedded
+        ? `rounded-[16px] overflow-hidden relative flex flex-col bg-white dark:bg-slate-800 shadow-[0_4px_16px_-6px_rgba(15,23,42,0.08)] ${isProcessing ? 'opacity-70 pointer-events-none' : ''}`
+        : `rounded-[0.2rem] transition-all duration-200 overflow-hidden relative flex flex-col h-full ${getCardBorderStyle(urgencyLevel)} ${isProcessing ? 'opacity-70 pointer-events-none' : ''}`
+      }
     >
       
       {/* Manager Badge indicator */}
-      {isManagerTab && (
+      {!embedded && isManagerTab && (
         <div className="absolute top-0 right-0 bg-linear-to-r from-amber-500 to-orange-500 text-white text-[9px] font-bold px-2.5 py-0.5 rounded-bl-xl shadow-xs z-10 uppercase tracking-wider">
           Manager
         </div>
@@ -230,49 +240,52 @@ export default function GenericTodoCard({ todo, isProcessing, isManagerTab, urge
         </div>
       )}
 
-      <div className="p-4 flex flex-col gap-3">
-        
-        {/* Top Meta Bar: ID + Status + Urgent Pill */}
-        <div className="flex flex-wrap items-center gap-2 pr-14">
-          <span className="text-[11px] font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-            {targetOrderId ? targetOrderId : `#${todo.id?.slice(-6).toUpperCase()}`}
-          </span>
-          {getStatusBadge(todo.status)}
-          {isHighPriority && !isTerminalStatus && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded">
-              <AlertTriangle size={11} className="text-rose-600" /> ด่วนมาก
-            </span>
-          )}
-        </div>
-
-        {/* Content Header: Icon + Title */}
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 shrink-0 rounded-xl bg-linear-to-br from-slate-50 to-slate-100 border border-slate-200/80 flex items-center justify-center shadow-xs">
-            {getIconForType(todo.type)}
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <h3 className="text-sm font-bold text-slate-800 leading-snug break-words">
-              {todo.title || 'งานอนุมัติทั่วไป'}
-            </h3>
-            
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-500">
-              {todo.customerName && (
-                <span className="font-medium text-slate-700">
-                  ลูกค้า: <strong className="text-slate-900">{todo.customerName}</strong>
-                </span>
-              )}
-              <span className="flex items-center gap-1 text-[11px] text-slate-400">
-                <Clock size={11} className="text-slate-400" /> {formatDate(todo.createdAt || todo.requestedAt)}
+      <div className={embedded ? 'p-5 flex flex-col gap-3.5' : 'p-4 flex flex-col gap-3'}>
+        {!embedded && (
+          <>
+            {/* Top Meta Bar: ID + Status + Urgent Pill */}
+            <div className="flex flex-wrap items-center gap-2 pr-14">
+              <span className="text-[11px] font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                {targetOrderId ? targetOrderId : `#${todo.id?.slice(-6).toUpperCase()}`}
               </span>
-              {todo.dueDate && (
-                <span className={`flex items-center gap-1 text-[11px] ${todo.priority === 'High' ? 'text-rose-600 font-bold' : 'text-amber-600 font-medium'}`}>
-                  <Calendar size={11} /> หมดเขต: {formatDate(todo.dueDate)}
+              {getStatusBadge(todo.status)}
+              {isHighPriority && !isTerminalStatus && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded">
+                  <AlertTriangle size={11} className="text-rose-600" /> ด่วนมาก
                 </span>
               )}
             </div>
-          </div>
-        </div>
+
+            {/* Content Header: Icon + Title */}
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 shrink-0 rounded-xl bg-linear-to-br from-slate-50 to-slate-100 border border-slate-200/80 flex items-center justify-center shadow-xs">
+                {getIconForType(todo.type)}
+              </div>
+
+              <div className="flex-1 min-w-0">
+                <h3 className="text-sm font-bold text-slate-800 leading-snug break-words">
+                  {todo.title || 'งานอนุมัติทั่วไป'}
+                </h3>
+                
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-500">
+                  {todo.customerName && (
+                    <span className="font-medium text-slate-700">
+                      ลูกค้า: <strong className="text-slate-900">{todo.customerName}</strong>
+                    </span>
+                  )}
+                  <span className="flex items-center gap-1 text-[11px] text-slate-400">
+                    <Clock size={11} className="text-slate-400" /> {formatDate(todo.createdAt || todo.requestedAt)}
+                  </span>
+                  {todo.dueDate && (
+                    <span className={`flex items-center gap-1 text-[11px] ${todo.priority === 'High' ? 'text-rose-600 font-bold' : 'text-amber-600 font-medium'}`}>
+                      <Calendar size={11} /> หมดเขต: {formatDate(todo.dueDate)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Description & Expandable Details */}
         {todo.description && (

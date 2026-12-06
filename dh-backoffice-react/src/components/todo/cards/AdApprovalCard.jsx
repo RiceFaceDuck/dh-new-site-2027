@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Megaphone, ExternalLink, Image as ImageIcon, Clock, Calendar, Check, X, User, Copy } from 'lucide-react';
 import ManagerBadge from './ManagerBadge';
 
-export default function AdApprovalCard({ todo, isProcessing, isManagerTab, urgencyClass, handleAction, getStatusBadge, formatDate, handleRejectClick }) {
+export default function AdApprovalCard({ todo, isProcessing, isManagerTab, urgencyClass, handleAction, getStatusBadge, formatDate, handleRejectClick, embedded = false }) {
   const [copiedId, setCopiedId] = useState(false);
   const adPayload = todo.payload || todo.adPayload || todo.adDetails || {};
   const partnerUid = todo.partnerId || todo.createdBy || adPayload.ownerId || (todo.targetSkuId?.startsWith('AD-CARD-') ? todo.targetSkuId.replace('AD-CARD-', '') : '') || '';
@@ -16,19 +16,42 @@ export default function AdApprovalCard({ todo, isProcessing, isManagerTab, urgen
     setTimeout(() => setCopiedId(false), 2000);
   };
   return (
-    <div className={`bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-xs border ${urgencyClass} flex flex-col h-full relative overflow-hidden transition-all hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-600`}>
+    <div className={embedded
+      ? 'bg-white dark:bg-slate-800 rounded-[16px] p-5 shadow-[0_4px_16px_-6px_rgba(15,23,42,0.08)] flex flex-col relative overflow-hidden'
+      : `bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-xs border ${urgencyClass} flex flex-col h-full relative overflow-hidden transition-all hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-600`
+    }>
       
-      {isManagerTab && <ManagerBadge text="อนุมัติโฆษณา" />}
+      {!embedded && isManagerTab && <ManagerBadge text="อนุมัติโฆษณา" />}
 
       {/* Loading Overlay */}
       {isProcessing && (
         <div className="absolute inset-0 bg-white/70 dark:bg-slate-900/70 backdrop-blur-xs z-10 flex flex-col items-center justify-center transition-all duration-300">
           <div className="animate-spin rounded-full h-10 w-10 border-b-4 border-indigo-500 mb-2"></div>
-          <span className="text-sm font-bold text-indigo-500 animate-pulse">กำลังประมวลผล...</span>
+          <span className="text-sm font-bold text-indigo-500">กำลังประมวลผล...</span>
         </div>
       )}
 
       {/* Header */}
+      {embedded ? (
+        customerId && (
+          <div className="flex items-center justify-between gap-2 mb-3.5">
+            <button
+              type="button"
+              onClick={handleCopyId}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[10px] bg-[#eef2f8] dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-mono font-bold hover:bg-indigo-100/70 transition-colors group cursor-pointer"
+              title="คลิกเพื่อคัดลอกรหัสลูกค้า (Customer ID)"
+            >
+              <User size={12} className="text-indigo-500" />
+              <span>ID: {customerId}</span>
+              {copiedId ? (
+                <Check size={11} className="text-emerald-500" />
+              ) : (
+                <Copy size={11} className="text-indigo-400 opacity-60 group-hover:opacity-100" />
+              )}
+            </button>
+          </div>
+        )
+      ) : (
       <div className="flex justify-between items-start mb-4">
         <div className="flex items-center gap-3">
           <div className="p-2.5 bg-indigo-50 dark:bg-indigo-900/20 rounded-xl border border-indigo-100 dark:border-indigo-800 shadow-xs">
@@ -66,6 +89,7 @@ export default function AdApprovalCard({ todo, isProcessing, isManagerTab, urgen
           </div>
         </div>
       </div>
+      )}
 
       {/* Content */}
       <div className="flex-1 space-y-3 mb-5">
@@ -140,18 +164,18 @@ export default function AdApprovalCard({ todo, isProcessing, isManagerTab, urgen
       </div>
 
       {/* Action Buttons */}
-      <div className="mt-auto pt-4 border-t border-slate-100 dark:border-slate-700 flex gap-2">
+      <div className="mt-auto pt-4 border-t border-slate-100 dark:border-slate-700 flex gap-2.5">
         <button 
           onClick={() => handleAction(todo.id, 'approve', todo.type, todo.payload || todo)}
           disabled={isProcessing}
-          className="flex-1 flex justify-center items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-sm font-bold transition-all shadow-xs shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          className="flex-1 min-h-[42px] flex justify-center items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-[12px] text-sm font-bold transition-all shadow-md shadow-emerald-600/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
           <Check size={16} strokeWidth={3} /> อนุมัติโฆษณา
         </button>
         <button 
           onClick={handleRejectClick}
           disabled={isProcessing}
-          className="flex justify-center items-center gap-1.5 bg-white dark:bg-slate-800 border-2 border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          className="min-h-[42px] flex justify-center items-center gap-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-slate-800 text-rose-700 dark:text-rose-400 px-4 py-2.5 rounded-[12px] text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           title="ปฏิเสธคำขอและระบุเหตุผล"
         >
           <X size={16} strokeWidth={2.5} /> ปฏิเสธ

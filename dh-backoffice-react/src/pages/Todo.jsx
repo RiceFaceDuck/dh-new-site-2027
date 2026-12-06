@@ -110,24 +110,30 @@ export default function Todo() {
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-slate-950 relative overflow-hidden font-sans">
+    <div className="w-full max-w-[1780px] mx-auto p-3 sm:p-4 lg:p-5 h-[calc(100vh-16px)] flex flex-col overflow-hidden gap-4 bg-[radial-gradient(ellipse_at_top_left,#e5ebf3_0%,#d6dfec_55%,#cbd6e6_100%)] dark:bg-slate-950/90 text-slate-900 dark:text-slate-100 relative font-sans">
       <TodoPageHeader
         navigate={navigate}
         setShowHelp={setShowHelp}
         setShowNewTaskModal={setShowNewTaskModal}
         setShowSourcingModal={setShowSourcingModal}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        pendingCount={pendingCount}
+        filterType={filterType}
+        onRefreshCompleted={refreshCompletedTodos}
+        isRefreshing={completedLoading}
       />
 
-      {/* Operations Inbox: Master-Detail (42% Queue / 58% Active Workspace) */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        {/* Left Pane: Filter + Queue List */}
+      {/* Operations Inbox: Formal Bright 3D Clay Split Workspace */}
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-4 items-stretch overflow-hidden">
+        {/* Left Pane: Soft Cool Surface Rail (#eef2f8) */}
         <section
           className={`${
             mobileShowDetail ? 'hidden lg:flex' : 'flex'
-          } w-full lg:w-[42%] lg:min-w-[360px] lg:max-w-[520px] flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 min-h-0`}
+          } w-full lg:w-[44%] xl:w-[42%] h-full bg-[#eef2f8] dark:bg-slate-900 rounded-[18px] border border-white/80 dark:border-slate-700 shadow-[0_14px_34px_-12px_rgba(15,23,42,0.16)] flex-col overflow-hidden`}
         >
           {fetchError && (
-            <div className="mx-4 mt-3 bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2.5 rounded-md flex items-start gap-2.5 text-xs font-semibold">
+            <div className="mx-4 mt-3 bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2.5 rounded-[12px] flex items-start gap-2.5 text-xs font-semibold">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <p>{fetchError}</p>
             </div>
@@ -157,11 +163,11 @@ export default function Todo() {
           </div>
         </section>
 
-        {/* Right Pane: Active Task Workspace */}
+        {/* Right Pane: Bright Formal White Detail Sheet */}
         <main
           className={`${
             mobileShowDetail ? 'flex' : 'hidden lg:flex'
-          } flex-1 flex-col bg-slate-50/70 dark:bg-slate-950 min-w-0 min-h-0`}
+          } flex-1 h-full bg-white dark:bg-slate-900 rounded-[18px] border border-white/80 dark:border-slate-700 shadow-[0_14px_34px_-12px_rgba(15,23,42,0.16)] flex-col overflow-hidden min-w-0`}
         >
           <TodoDetailWorkspace
             todo={activeTask}

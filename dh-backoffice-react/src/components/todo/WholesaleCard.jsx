@@ -7,8 +7,8 @@ import useWholesaleCalculator from './cards/wholesale/useWholesaleCalculator';
 
 import { safeJsonParse } from 'dh-shared';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
-const WholesaleCard = React.memo(function WholesaleCard({ todo, isProcessing, urgencyLevel, handleAction, formatDate, getStatusBadge, isManagerTab }) {
-  const [isExpanded, setIsExpanded] = useState(false);
+const WholesaleCard = React.memo(function WholesaleCard({ todo, isProcessing, urgencyLevel, handleAction, formatDate, getStatusBadge, isManagerTab, embedded = false }) {
+  const [isExpanded, setIsExpanded] = useState(embedded);
   const [fetchedData, setFetchedData] = useState({});
   const [isFetching, setIsFetching] = useState(false);
   const [hasFetched, setHasFetched] = useState(false);
@@ -139,10 +139,13 @@ const WholesaleCard = React.memo(function WholesaleCard({ todo, isProcessing, ur
 
   return (
     <div 
-      className={`rounded-[0.2rem] transition-all duration-200 p-4 flex flex-col relative overflow-hidden h-full shadow-md ${getUrgencyStyles(urgencyLevel)}`}
+      className={embedded
+        ? 'rounded-[16px] p-5 flex flex-col relative overflow-hidden bg-white dark:bg-slate-800 shadow-[0_4px_16px_-6px_rgba(15,23,42,0.08)]'
+        : `rounded-[0.2rem] transition-all duration-200 p-4 flex flex-col relative overflow-hidden h-full shadow-md ${getUrgencyStyles(urgencyLevel)}`
+      }
     >
       
-      {isManagerTab && (
+      {!embedded && isManagerTab && (
         <div className="absolute top-0 right-0 bg-linear-to-r from-amber-500 to-orange-500 text-white text-[9px] font-bold px-2.5 py-0.5 rounded-bl-[0.2rem] shadow-xs z-10 uppercase tracking-wider">
           Manager
         </div>
@@ -154,7 +157,8 @@ const WholesaleCard = React.memo(function WholesaleCard({ todo, isProcessing, ur
         </div>
       )}
 
-      {/* Header Row (Clickable to collapse/expand) */}
+      {/* Header Row (Clickable to collapse/expand when standalone) */}
+      {!embedded && (
       <div 
         onClick={() => setIsExpanded(!isExpanded)}
         className="flex flex-row justify-between items-center gap-3 relative z-10 cursor-pointer select-none"
@@ -180,9 +184,10 @@ const WholesaleCard = React.memo(function WholesaleCard({ todo, isProcessing, ur
           {isExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
         </div>
       </div>
+      )}
 
       {isExpanded && (
-        <div className="mt-4 flex flex-col gap-3 relative z-10">
+        <div className={embedded ? 'flex flex-col gap-3.5 relative z-10' : 'mt-4 flex flex-col gap-3 relative z-10'}>
           
           {/* Customer Reason & Profile */}
           <div className="bg-slate-50 dark:bg-slate-900/50 p-3 rounded-sm border border-slate-100 flex flex-col gap-2">

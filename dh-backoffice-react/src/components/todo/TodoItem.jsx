@@ -12,7 +12,7 @@ import KnowledgeCard from './cards/KnowledgeCard';
 import PromotionCard from './cards/PromotionCard';
 
 
-export default function TodoItem({ todo, isProcessing, isManagerTab, urgencyLevel, handleAction }) {
+export default function TodoItem({ todo, isProcessing, isManagerTab, urgencyLevel, handleAction, embedded = false }) {
   
   // 🌟 แมปปิ้งไอคอนให้ตรงกับประเภทงาน (รองรับทั้งตัวพิมพ์เล็ก-ใหญ่)
   const getIconForType = (type) => {
@@ -101,7 +101,7 @@ export default function TodoItem({ todo, isProcessing, isManagerTab, urgencyLeve
   const isPromotionTask = type === 'PROMOTION_ALERT' || todo.type === 'promotion_alert' || (todo.title && todo.title.includes('แจ้งโปรโมชัน'));
 
   const props = {
-    todo, isProcessing, isManagerTab, urgencyLevel, handleAction, getStatusBadge, formatDate, handleRejectClick, getIconForType
+    todo, isProcessing, isManagerTab, urgencyLevel, handleAction, getStatusBadge, formatDate, handleRejectClick, getIconForType, embedded
   };
 
   if (isPromotionTask) {

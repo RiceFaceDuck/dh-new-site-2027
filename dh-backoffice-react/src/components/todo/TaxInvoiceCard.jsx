@@ -24,9 +24,9 @@ import { driveService } from '../../firebase/driveService';
 import { todoService } from '../../firebase/todoService';
 import { billingQueryService } from '../../firebase/billingQueryService';
 
-const TaxInvoiceCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
+const TaxInvoiceCard = ({ task, currentUser, onSuccess, urgencyLevel, embedded = false }) => {
   const navigate = useNavigate();
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(embedded);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const [requestReason, setRequestReason] = useState('');
@@ -73,8 +73,57 @@ const TaxInvoiceCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
     return () => { isMounted = false; };
   }, [rawOrderId, taxInvoice]);
 
-  // ตรวจสอบว่ามีข้อมูล task และ taxInvoice หรือไม่ (วางหลัง Hooks ตาม React Rules of Hooks)
-  if (!task || !taxInvoice) return null;
+  const isTerminalTask = ['completed', 'done', 'rejected', 'cancelled'].includes(
+    String(task?.status || '').toLowerCase()
+  );
+
+  // ตรวจสอบว่ามีข้อมูล task หรือไม่ (วางหลัง Hooks ตาม React Rules of Hooks)
+  if (!task) return null;
+
+  // กรณีเป็นงานประวัติจาก Snapshot Bundle ที่ถูกย่อ payload ทิ้ง ให้แสดงการ์ดสรุปแบบอ่านอย่างเดียวแทนการคืนค่า null
+  if (!taxInvoice) {
+    const summaryId = orderData?.orderId || rawOrderId || task.id?.slice(-6).toUpperCase() || 'N/A';
+    const summaryCustomer = task.taxInvoiceSummary?.companyName || task.customerName || 'ลูกค้าทั่วไป';
+    const summaryTaxId = task.taxInvoiceSummary?.taxId;
+    return (
+      <div className={embedded
+        ? 'rounded-[16px] bg-white dark:bg-slate-800 p-5 flex flex-col gap-3 shadow-[0_4px_16px_-6px_rgba(15,23,42,0.08)]'
+        : 'rounded-[0.2rem] bg-white border border-slate-200 p-4 flex flex-col gap-3 shadow-xs'
+      }>
+        <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="bg-teal-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-[0.2rem] uppercase tracking-wider flex items-center gap-1 shrink-0">
+              <FileText className="w-3 h-3" />
+              ขอใบกำกับภาษี
+            </span>
+            <span className="text-xs font-black text-slate-800 truncate">#{summaryId}</span>
+          </div>
+          <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-[0.2rem] shrink-0">
+            {isTerminalTask ? 'ดำเนินการเสร็จสิ้นแล้ว' : 'ข้อมูลรายละเอียดถูกย่อ'}
+          </span>
+        </div>
+        <div className="flex flex-col gap-1 text-xs text-slate-600">
+          <p className="font-bold text-slate-900">{task.title || 'คำขอใบกำกับภาษี'}</p>
+          <p>ลูกค้า / บริษัท: <span className="font-semibold text-slate-800">{summaryCustomer}</span></p>
+          {summaryTaxId && (
+            <p>เลขประจำตัวผู้เสียภาษี: <span className="font-mono font-bold text-teal-800">{summaryTaxId}</span></p>
+          )}
+          <p className="text-[11px] text-slate-400 mt-1">ข้อมูลรายละเอียดถูกย่อเพื่อประหยัดโควต้าในประวัติงาน</p>
+        </div>
+        {rawOrderId && (
+          <div className="pt-2 border-t border-slate-100 flex justify-end">
+            <button
+              type="button"
+              onClick={() => navigate('/billing-v2', { state: { openOrderId: orderData?.orderId || orderData?.id || rawOrderId } })}
+              className="py-1.5 px-3 bg-white hover:bg-slate-50 text-slate-700 font-bold border border-slate-200 rounded-[0.2rem] transition-colors flex items-center gap-1.5 text-xs cursor-pointer"
+            >
+              <ExternalLink className="w-3.5 h-3.5" /> ดูบิลต้นทาง
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   // ฟังก์ชันช่วยจัดรูปแบบรหัสออเดอร์ให้สวยงาม ไม่ตัดทอนผิดพลาด
   const formatDisplayOrderId = () => {
@@ -236,7 +285,10 @@ const TaxInvoiceCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
       : (task.createdAt ? new Date(task.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'N/A'));
 
   return (
-    <div className={`rounded-[0.2rem] transition-all duration-200 overflow-hidden relative flex flex-col h-full ${getUrgencyStyles(urgencyLevel)} ${isSubmitting ? 'opacity-75 pointer-events-none' : ''}`}>
+    <div className={embedded
+      ? `rounded-[16px] overflow-hidden relative flex flex-col bg-white dark:bg-slate-800 shadow-[0_4px_16px_-6px_rgba(15,23,42,0.08)] ${isSubmitting ? 'opacity-75 pointer-events-none' : ''}`
+      : `rounded-[0.2rem] transition-all duration-200 overflow-hidden relative flex flex-col h-full ${getUrgencyStyles(urgencyLevel)} ${isSubmitting ? 'opacity-75 pointer-events-none' : ''}`
+    }>
       
       {/* Loading Overlay */}
       {isSubmitting && (
@@ -245,8 +297,9 @@ const TaxInvoiceCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
         </div>
       )}
 
-      <div className="p-4 flex flex-col justify-between h-full gap-3">
+      <div className={embedded ? 'p-5 flex flex-col justify-between gap-4' : 'p-4 flex flex-col justify-between h-full gap-3'}>
         {/* 1. Header: Badge + Order ID + Status + Short Timestamp */}
+        {!embedded && (
         <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-2.5 select-none">
           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
             <span className="bg-teal-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-[0.2rem] shadow-xs uppercase tracking-wider flex items-center gap-1 shrink-0">
@@ -275,6 +328,7 @@ const TaxInvoiceCard = ({ task, currentUser, onSuccess, urgencyLevel }) => {
             {timeFormatted}
           </span>
         </div>
+        )}
 
         {/* 2. Body: Document Icon Thumbnail + Tax Info & Details */}
         <div className="flex items-start gap-3.5">

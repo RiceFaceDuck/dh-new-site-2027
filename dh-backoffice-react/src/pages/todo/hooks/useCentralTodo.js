@@ -193,9 +193,12 @@ export const useCentralTodo = (filterType = 'PENDING') => {
     setIsSubmitting(true);
     
     try {
+      const ALLOWED_MANUAL_TYPES = ['MANUAL', 'CONTACT', 'DOCUMENT', 'INVENTORY'];
+      const safeType = ALLOWED_MANUAL_TYPES.includes(taskData.type) ? taskData.type : 'MANUAL';
+
       const docRef = await addDoc(collection(db, getCollectionPath('todos')), {
         ...taskData,
-        type: 'MANUAL', // บังคับว่าเป็นงานที่สร้างเอง
+        type: safeType, // รักษาหมวดหมู่ที่ผู้ใช้เลือกอย่างปลอดภัย
         status: 'todo', // เริ่มต้นที่ 'todo' (รอเริ่มงาน) เพื่อให้มีปุ่มเริ่มงานและไม่ขึ้นป้ายรอผู้จัดการ
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
