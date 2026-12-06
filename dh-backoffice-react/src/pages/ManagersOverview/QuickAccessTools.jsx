@@ -1,97 +1,73 @@
-import { useState, useEffect } from 'react';
-import { 
-  Settings, History, Users, Calculator, Mail, Crown, 
-  Megaphone, Search, Code, ShieldCheck, AlertTriangle, 
+import { useState, useEffect, useMemo } from 'react';
+import {
+  Settings, History, Users, Calculator, Mail, Crown,
+  Megaphone, Search, Code, ShieldCheck, AlertTriangle,
   ArrowRightLeft, HardHat, Code2, ShieldBan, CreditCard, CloudUpload,
-  Box, LayoutTemplate, LinkIcon, ImageIcon, LayoutGrid, LayoutPanelTop, BookOpen, Tags, Gift, RefreshCcw, Wallet, Scan,
-  Truck, Archive
+  Box, LayoutTemplate, LinkIcon, ImageIcon, LayoutPanelTop, BookOpen, Tags, Gift, RefreshCcw, Wallet, Scan,
+  Truck, Archive, ChevronRight, ChevronDown, ArrowUpRight, Sparkles
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { menuConfigService } from '../../firebase/menuConfigService';
+import { AVAILABLE_MENUS } from './components/MenuLayoutManager';
+import WarrantyCheckModal from '../../components/common/WarrantyCheckModal';
 
-// --- Icon Mapping ---
 const iconMap = {
-  Settings, History, Users, Calculator, Mail, Crown, 
-  Megaphone, Search, Code, ShieldCheck, AlertTriangle, 
+  Settings, History, Users, Calculator, Mail, Crown,
+  Megaphone, Search, Code, ShieldCheck, AlertTriangle,
   ArrowRightLeft, HardHat, Code2, ShieldBan, CreditCard, CloudUpload,
   Box, LayoutTemplate, LinkIcon, ImageIcon, LayoutPanelTop, BookOpen, Tags, Gift, RefreshCcw, Wallet, Scan,
   Truck, Archive
 };
 
-/**
- * 🎨 Component ปุ่มกดแบบฉบับย่อ (สกัดออกมาจากไฟล์หลัก)
- */
-const ToolCard = ({ title, subtitle, iconName, colorTheme, onClick, badge, isComingSoon }) => {
-  const Icon = iconMap[iconName] || Settings;
+// 🌟 4 เมนูด่วนสำคัญ (Spotlight Executive Modules)
+const SPOTLIGHT_IDS = ['vip', 'staff', 'refund', 'pricing'];
 
-  const themes = {
-    indigo: 'text-indigo-600 bg-indigo-500/10 group-hover:bg-indigo-500/20 border-indigo-200',
-    orange: 'text-orange-600 bg-orange-500/10 group-hover:bg-orange-500/20 border-orange-200',
-    rose: 'text-rose-600 bg-rose-500/10 group-hover:bg-rose-500/20 border-rose-200',
-    emerald: 'text-emerald-600 bg-emerald-500/10 group-hover:bg-emerald-500/20 border-emerald-200',
-    blue: 'text-blue-600 bg-blue-500/10 group-hover:bg-blue-500/20 border-blue-200',
-    purple: 'text-purple-600 bg-purple-500/10 group-hover:bg-purple-500/20 border-purple-200',
-    amber: 'text-amber-600 bg-amber-500/10 group-hover:bg-amber-500/20 border-amber-200',
-    cyan: 'text-cyan-600 bg-cyan-500/10 group-hover:bg-cyan-500/20 border-cyan-200',
-    red: 'text-red-600 bg-red-500/10 group-hover:bg-red-500/20 border-red-200',
-    slate: 'text-slate-600 bg-slate-500/10 group-hover:bg-slate-500/20 border-slate-200',
-    sky: 'text-sky-600 bg-sky-500/10 group-hover:bg-sky-500/20 border-sky-200',
-    fuchsia: 'text-fuchsia-600 bg-fuchsia-500/10 group-hover:bg-fuchsia-500/20 border-fuchsia-200',
-  };
+// 🎨 3D Clay Cutout Icon พร้อม Fallback กลับไปใช้ Lucide อัตโนมัติถ้ายังไม่มีไฟล์ PNG
+function Icon3D({ menuId, iconName, alt, className = 'w-12 h-12' }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (imgFailed) {
+    const FallbackIcon = iconMap[iconName] || Settings;
+    return (
+      <div className={`${className} rounded-[12px] bg-slate-100 text-blue-600 flex items-center justify-center shrink-0`}>
+        <FallbackIcon className="w-6 h-6" />
+      </div>
+    );
+  }
 
   return (
-    <button
-      onClick={isComingSoon ? undefined : onClick}
-      disabled={isComingSoon}
-      className={`relative flex flex-col items-center justify-start p-5 bg-white dark:bg-slate-800 rounded-[0.2rem] border border-slate-300/90 dark:border-slate-700 transition-all duration-300 text-center overflow-hidden h-full shadow-md
-        ${isComingSoon ? 'opacity-60 cursor-not-allowed grayscale-30' : 'hover:border-slate-400 dark:hover:border-slate-500 hover:shadow-lg hover:-translate-y-0.5 group'}
-      `}
-    >
-      <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-4 transition-transform duration-300 border-2 ${themes[colorTheme] || themes.slate} ${!isComingSoon && 'group-hover:scale-110 group-hover:-rotate-3 shadow-md'}`}>
-        <Icon size={24} />
-      </div>
-      <h3 className={`text-[14px] font-black text-slate-900 dark:text-white mb-1.5 transition-colors leading-tight ${!isComingSoon && 'group-hover:text-blue-600 dark:group-hover:text-blue-400'}`}>{title}</h3>
-      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 line-clamp-2 leading-tight px-1">{subtitle}</p>
-
-      {badge > 0 && !isComingSoon && (
-        <div className="absolute top-2 right-2 bg-red-500 text-white text-[10px] font-black px-2.5 py-0.5 rounded-full animate-bounce shadow-md">
-          {badge}
-        </div>
-      )}
-
-      {isComingSoon && (
-        <div className="absolute top-0 right-0 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[10px] font-black px-2.5 py-1 rounded-bl-[0.2rem] rounded-tr-[0.2rem] shadow-xs">
-          รอพัฒนา
-        </div>
-      )}
-    </button>
+    <img
+      src={`/assets/manager-icons/${menuId}.png`}
+      alt={alt}
+      loading="lazy"
+      draggable={false}
+      onError={() => setImgFailed(true)}
+      className={`${className} object-contain shrink-0 select-none drop-shadow-[0_4px_8px_rgba(15,23,42,0.10)] transition-transform duration-300 group-hover:scale-108`}
+    />
   );
-};
-
-// --- Definitions (same as Layout Manager) ---
-import { AVAILABLE_MENUS } from './components/MenuLayoutManager';
-import { useNavigate } from 'react-router-dom';
-import WarrantyCheckModal from '../../components/common/WarrantyCheckModal';
+}
 
 /**
- * 🛠️ ส่วนแผงเครื่องมือควบคุม (Quick Access Tools) แบบ Dynamic Layout
+ * 🛠️ ส่วนแผงเครื่องมือควบคุม (Quick Access Tools) แบบ Dynamic Layout + Formal Bright 3D
  */
-const QuickAccessTools = ({ 
-  onNavigatePricing, 
-  onNavigateStaff, 
-  onNavigateHistory, 
-  onOpenEmailSetup, 
+const QuickAccessTools = ({
+  searchQuery = '',
+  onNavigatePricing,
+  onNavigateStaff,
+  onNavigateHistory,
+  onOpenEmailSetup,
   onOpenDrivePanel,
   onOpenVipModal,
   onNavigateAds,
   onNavigateCredit,
-  onOpenLayoutManager,
   onOpenScannerModal,
   pendingStaffCount,
-  vipCount,
-  refreshTrigger // ใช้สำหรับสั่งโหลดใหม่หลังจากเซฟ Layout
+  refreshTrigger
 }) => {
   const [layout, setLayout] = useState({ zones: [] });
   const [isLoading, setIsLoading] = useState(true);
+  const [activeZoneId, setActiveZoneId] = useState('all');
+  const [showComingSoon, setShowComingSoon] = useState(false);
   const [isWarrantyModalOpen, setIsWarrantyModalOpen] = useState(false);
   const navigate = useNavigate();
 
@@ -99,18 +75,19 @@ const QuickAccessTools = ({
     const fetchLayout = async () => {
       setIsLoading(true);
       const data = await menuConfigService.getMenuLayout(!!refreshTrigger);
-      
-      // 🛡️ Automatic Fallback Guard: Guarantee 'payment' is always rendered in Marketing & Sales zone
-      if (data?.zones && !data.zones.some(z => z.menuIds && z.menuIds.includes('payment'))) {
-        const targetZone = data.zones.find(z => z.id === 'zone-3' || z.title?.includes('การตลาด') || z.title?.includes('ขาย')) 
-          || data.zones.find(z => z.id === 'zone-5' || z.title?.includes('หน้าบ้าน')) 
-          || data.zones[0];
+
+      // 🛡️ Automatic Fallback Guard: Guarantee 'payment' is always rendered
+      if (data?.zones && !data.zones.some((z) => z.menuIds && z.menuIds.includes('payment'))) {
+        const targetZone =
+          data.zones.find((z) => z.id === 'zone-3' || z.title?.includes('การตลาด') || z.title?.includes('ขาย')) ||
+          data.zones.find((z) => z.id === 'zone-5' || z.title?.includes('หน้าบ้าน')) ||
+          data.zones[0];
         if (targetZone) {
           targetZone.menuIds = [...(targetZone.menuIds || []), 'payment'];
         }
       }
 
-      setLayout(data);
+      setLayout(data || { zones: [] });
       setIsLoading(false);
     };
     fetchLayout();
@@ -135,7 +112,6 @@ const QuickAccessTools = ({
       case 'inventory_adjustment': return () => navigate('/managers/inventory-adjustment');
       case 'core_settings': return () => navigate('/managers/core-settings');
       case 'role_tier': return () => navigate('/managers/role-tier');
-      // เมนูย่อยจากนโยบายกลาง (จะเปิด Global Settings Panel โดยระบุ Tab)
       case 'buffer': return () => navigate('/managers/buffer');
       case 'category': return () => navigate('/managers/category');
       case 'regex': return () => navigate('/managers/regex');
@@ -155,58 +131,247 @@ const QuickAccessTools = ({
 
   const getBadge = (menuId) => {
     if (menuId === 'staff') return pendingStaffCount;
-    // if (menuId === 'vip') return vipCount; // Optional: show VIP count
     return 0;
   };
 
+  // แยกเมนูใช้งานจริง vs รอพัฒนา
+  const { activeZones, comingSoonMenus, totalActiveCount } = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const comingSoonList = [];
+    const seenComingSoon = new Set();
+    let count = 0;
+
+    const zones = (layout.zones || [])
+      .filter((z) => activeZoneId === 'all' || z.id === activeZoneId)
+      .map((zone) => {
+        const items = [];
+        (zone.menuIds || []).forEach((menuId) => {
+          const def = AVAILABLE_MENUS[menuId];
+          if (!def) return;
+
+          if (def.isComingSoon) {
+            if (!seenComingSoon.has(menuId)) {
+              seenComingSoon.add(menuId);
+              comingSoonList.push({ id: menuId, ...def });
+            }
+            return;
+          }
+
+          const matchesSearch =
+            !q ||
+            def.title.toLowerCase().includes(q) ||
+            def.subtitle.toLowerCase().includes(q) ||
+            menuId.toLowerCase().includes(q);
+
+          if (!matchesSearch) return;
+
+          // ซ่อนตัวที่อยู่บน Spotlight ตอนแสดงหน้า "ทั้งหมด" และไม่ได้ค้นหา เพื่อไม่ซ้ำซ้อน
+          if (activeZoneId === 'all' && !q && SPOTLIGHT_IDS.includes(menuId)) {
+            count += 1;
+            return;
+          }
+
+          count += 1;
+          items.push({ id: menuId, ...def });
+        });
+        return { ...zone, items };
+      })
+      .filter((z) => z.items.length > 0);
+
+    return { activeZones: zones, comingSoonMenus: comingSoonList, totalActiveCount: count };
+  }, [layout.zones, activeZoneId, searchQuery]);
+
+  const showSpotlight = activeZoneId === 'all' && !searchQuery.trim();
+  const spotlightItems = useMemo(
+    () =>
+      SPOTLIGHT_IDS.map((id) => (AVAILABLE_MENUS[id] ? { id, ...AVAILABLE_MENUS[id] } : null)).filter(Boolean),
+    []
+  );
+
   if (isLoading) {
-    return <div className="h-64 flex items-center justify-center font-bold text-slate-400">กำลังโหลดแผงเมนู...</div>;
+    return (
+      <div className="flex-1 flex items-center justify-center font-semibold text-sm text-slate-400">
+        กำลังโหลดแผงเมนู...
+      </div>
+    );
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex justify-end -mb-4 z-10 relative">
-        <button 
-          onClick={onOpenLayoutManager}
-          className="text-[11px] font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-600 hover:text-blue-600 px-3 py-1.5 rounded-[0.2rem] shadow-sm flex items-center gap-1.5 transition-colors"
-        >
-          <LayoutGrid size={14} /> ตั้งค่าแผงเมนู
-        </button>
+    <div className="flex flex-col h-full min-h-0">
+      {/* Category Tabs Bar (แสดงครบทุกแท็บแบบ Wrap ไม่ตัดขอบ) */}
+      <div className="px-5 py-2.5 bg-white/95 dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            onClick={() => setActiveZoneId('all')}
+            className={`px-3 py-1.5 rounded-[10px] text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+              activeZoneId === 'all'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            ทั้งหมด
+          </button>
+          {(layout.zones || []).map((zone) => {
+            if (!zone.menuIds || zone.menuIds.length === 0) return null;
+            const isActive = activeZoneId === zone.id;
+            return (
+              <button
+                key={zone.id}
+                onClick={() => setActiveZoneId(zone.id)}
+                className={`px-3 py-1.5 rounded-[10px] text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                {zone.title}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {layout.zones.map(zone => {
-        if (!zone.menuIds || zone.menuIds.length === 0) return null;
-        
-        return (
-          <div key={zone.id} className="space-y-3">
-            <h3 className="text-[15px] font-black text-slate-700 dark:text-slate-300 uppercase tracking-widest pl-2 border-l-4 border-blue-500 mb-2">
-              {zone.title}
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
-              {zone.menuIds.map(menuId => {
-                const menuDef = AVAILABLE_MENUS[menuId];
-                if (!menuDef) return null;
+      {/* Scrollable Content */}
+      <div className="flex-1 overflow-y-auto mac-scrollbar scroll-smooth p-5 space-y-6">
+        {/* 🌟 HERO: 4 Spotlight Modules */}
+        {showSpotlight && spotlightItems.length > 0 && (
+          <div>
+            <div className="flex items-center justify-between mb-3 px-0.5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                เมนูด่วนสำคัญ
+              </h2>
+              <span className="text-[11px] font-medium text-slate-400">
+                {totalActiveCount} เมนูพร้อมใช้งาน
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {spotlightItems.map((item) => {
+                const badge = getBadge(item.id);
                 return (
-                  <ToolCard 
-                    key={menuId}
-                    title={menuDef.title} 
-                    subtitle={menuDef.subtitle}
-                    iconName={menuDef.iconName} 
-                    colorTheme={menuDef.colorTheme}
-                    isComingSoon={menuDef.isComingSoon}
-                    badge={getBadge(menuId)}
-                    onClick={getClickHandler(menuId)}
-                  />
+                  <button
+                    key={item.id}
+                    onClick={getClickHandler(item.id)}
+                    className="group relative overflow-hidden rounded-[16px] p-4 text-left bg-white dark:bg-slate-800 border border-white dark:border-slate-700 shadow-[0_10px_24px_-6px_rgba(15,23,42,0.12),0_2px_6px_-2px_rgba(15,23,42,0.06)] hover:shadow-[0_18px_34px_-8px_rgba(37,99,235,0.20)] hover:border-blue-200/80 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-3.5">
+                      <Icon3D menuId={item.id} iconName={item.iconName} alt={item.title} className="w-14 h-14" />
+                      {badge > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold">
+                          {badge} รอตรวจ
+                        </span>
+                      ) : (
+                        <ArrowUpRight className="w-4 h-4 text-slate-300 group-hover:text-blue-600 transition-colors" />
+                      )}
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-blue-700 transition-colors">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      {item.subtitle}
+                    </p>
+                  </button>
                 );
               })}
             </div>
           </div>
-        );
-      })}
+        )}
 
-      <WarrantyCheckModal 
-        isOpen={isWarrantyModalOpen} 
-        onClose={() => setIsWarrantyModalOpen(false)} 
+        {/* 🎨 Dynamic Zones & Menu Tiles */}
+        {activeZones.length === 0 && !showSpotlight ? (
+          <div className="py-16 text-center">
+            <Search className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+              ไม่พบเมนูที่ค้นหา &ldquo;{searchQuery}&rdquo;
+            </p>
+            <p className="text-xs text-slate-400 mt-1">ลองพิมพ์คำอื่น หรือเปลี่ยนแท็บหมวดหมู่</p>
+          </div>
+        ) : (
+          activeZones.map((zone) => (
+            <div key={zone.id}>
+              <div className="flex items-center justify-between mb-3 px-0.5">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {zone.title}
+                </h2>
+                <span className="text-[11px] font-semibold text-slate-400">{zone.items.length}</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-3">
+                {zone.items.map((item) => {
+                  const badge = getBadge(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={getClickHandler(item.id)}
+                      className="group relative overflow-hidden flex items-center gap-3.5 p-3.5 rounded-[14px] text-left bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700 shadow-[0_4px_12px_-3px_rgba(15,23,42,0.09),0_1px_3px_rgba(15,23,42,0.05)] hover:shadow-[0_14px_26px_-8px_rgba(37,99,235,0.18)] hover:border-blue-300 hover:-translate-y-0.5 transition-all duration-250 cursor-pointer"
+                    >
+                      <Icon3D menuId={item.id} iconName={item.iconName} alt={item.title} className="w-12 h-12" />
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[13px] font-bold text-slate-800 dark:text-white group-hover:text-blue-700 truncate transition-colors">
+                            {item.title}
+                          </span>
+                          {badge > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none">
+                              {badge}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          {item.subtitle}
+                        </p>
+                      </div>
+
+                      <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))
+        )}
+
+        {/* Collapsible Coming Soon Section */}
+        {comingSoonMenus.length > 0 && !searchQuery.trim() && (
+          <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800">
+            <button
+              onClick={() => setShowComingSoon((v) => !v)}
+              className="flex items-center justify-between w-full px-3 py-2.5 rounded-[12px] text-xs font-semibold text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Sparkles className="w-3.5 h-3.5 text-slate-400" />
+                ฟีเจอร์ที่อยู่ระหว่างพัฒนา ({comingSoonMenus.length} รายการ)
+              </span>
+              <ChevronDown className={`w-4 h-4 transition-transform ${showComingSoon ? 'rotate-180' : ''}`} />
+            </button>
+
+            {showComingSoon && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 mt-2.5">
+                {comingSoonMenus.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center gap-3 p-3 rounded-[12px] bg-white/60 dark:bg-slate-800/60 text-slate-500 border border-slate-200/60"
+                  >
+                    <img
+                      src="/assets/manager-icons/coming_soon.png"
+                      alt={item.title}
+                      className="w-9 h-9 object-contain opacity-60 grayscale-25 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">{item.title}</div>
+                      <div className="text-[11px] text-slate-400 truncate">{item.subtitle}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <WarrantyCheckModal
+        isOpen={isWarrantyModalOpen}
+        onClose={() => setIsWarrantyModalOpen(false)}
       />
     </div>
   );

@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { 
-  AlertCircle, CheckCircle2, ClipboardCheck, Info, HelpCircle, 
-  UserPlus, Calendar, Package, Truck, MessageSquare, Megaphone, ShieldCheck 
+import { useState, useMemo } from 'react';
+import {
+  AlertCircle, ClipboardCheck, Info, HelpCircle,
+  UserPlus, Calendar, Package, Truck, MessageSquare, Megaphone, Clock
 } from 'lucide-react';
 import { useManagerTodo } from '../../todo/hooks/useManagerTodo';
 import { managerActionService } from '../../../firebase/managerActionService';
@@ -69,8 +69,16 @@ const ManagerDocModal = ({ isOpen, onClose }) => {
   );
 };
 
+const QUEUE_FILTERS = [
+  { id: 'all', label: 'ทั้งหมด' },
+  { id: 'claim', label: 'เคลม/คืน/เปลี่ยน' },
+  { id: 'staff', label: 'พนักงาน/สิทธิ์' },
+  { id: 'other', label: 'อื่นๆ' },
+];
+
 export default function ManagerTaskSection() {
   const [isDocOpen, setIsDocOpen] = useState(false);
+  const [queueFilter, setQueueFilter] = useState('all');
   const { 
     managerTodos, 
     loading, 
@@ -79,6 +87,23 @@ export default function ManagerTaskSection() {
     deleteManagerTask,
     processingId
   } = useManagerTodo();
+
+  const filteredTodos = useMemo(() => {
+    if (!managerTodos) return [];
+    if (queueFilter === 'all') return managerTodos;
+    return managerTodos.filter((t) => {
+      const type = (t.type || t.taskType || '').toUpperCase();
+      const isClaim =
+        type.includes('CLAIM') ||
+        type.includes('EXCHANGE') ||
+        type.includes('RETURN') ||
+        type.includes('BILL_CANCEL');
+      const isStaff = type.includes('STAFF') || type.includes('LEAVE');
+      if (queueFilter === 'claim') return isClaim;
+      if (queueFilter === 'staff') return isStaff;
+      return !isClaim && !isStaff;
+    });
+  }, [managerTodos, queueFilter]);
 
   const handleAction = async (taskId, action, type, payload) => {
     if (action === 'delete') {
@@ -232,43 +257,85 @@ export default function ManagerTaskSection() {
 
   if (!managerTodos || managerTodos.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-6 min-h-[300px] relative z-10 w-full text-center">
-        <div className="w-16 h-16 bg-emerald-50 dark:bg-emerald-950/40 rounded-full flex items-center justify-center border border-emerald-100 dark:border-emerald-800/50 mb-3">
-          <CheckCircle2 className="w-8 h-8 text-emerald-500" strokeWidth={2.5} />
+      <div className="h-full flex flex-col">
+        <ManagerDocModal isOpen={isDocOpen} onClose={() => setIsDocOpen(false)} />
+        <div className="px-5 py-3.5 border-b border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-blue-600" />
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">รายการรออนุมัติ</h2>
+            <button
+              onClick={() => setIsDocOpen(true)}
+              title="อ่านคู่มือการใช้งาน"
+              className="text-slate-400 hover:text-blue-600 p-1 rounded-lg transition-colors cursor-pointer"
+            >
+              <HelpCircle size={15} />
+            </button>
+          </div>
+          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">
+            เรียบร้อย
+          </span>
         </div>
-        <h3 className="text-base font-black text-slate-800 dark:text-slate-100 mb-1 tracking-tight">ALL CAUGHT UP</h3>
-        <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-          ไม่มีรายการที่รอการอนุมัติ
-        </p>
+        <div className="flex-1 flex flex-col items-center justify-center p-6 min-h-[280px] bg-[#e5ebf4] dark:bg-slate-950/40 text-center">
+          <img
+            src="/assets/manager-icons/warranty_checker.png"
+            alt="All Caught Up"
+            className="w-16 h-16 object-contain mb-3 drop-shadow-[0_6px_14px_rgba(16,185,129,0.18)]"
+          />
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-1 tracking-tight">ALL CAUGHT UP</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+            ไม่มีรายการที่รอผู้จัดการอนุมัติในขณะนี้
+          </p>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="p-4 sm:p-5 h-full flex flex-col min-h-0 space-y-3 animate-in fade-in duration-300">
+    <div className="h-full flex flex-col min-h-0 animate-in fade-in duration-300">
       <ManagerDocModal isOpen={isDocOpen} onClose={() => setIsDocOpen(false)} />
 
-      <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
-        <div className="flex items-center gap-2">
-          <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2 tracking-tight">
-            <ShieldCheck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-            การอนุมัติของผู้จัดการ
-          </h2>
-          <button 
-            onClick={() => setIsDocOpen(true)}
-            title="อ่านคู่มือการใช้งาน"
-            className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 p-1 rounded-lg transition-colors cursor-pointer"
-          >
-            <HelpCircle size={16} />
-          </button>
+      <div className="px-5 pt-3.5 pb-3 border-b border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2.5 shrink-0">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-blue-600" />
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">รายการรออนุมัติ</h2>
+            <button 
+              onClick={() => setIsDocOpen(true)}
+              title="อ่านคู่มือการใช้งาน"
+              className="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 p-1 rounded-lg transition-colors cursor-pointer"
+            >
+              <HelpCircle size={15} />
+            </button>
+          </div>
+          <span className="px-2.5 py-0.5 text-xs font-bold bg-rose-50 text-rose-700 rounded-full">
+            {managerTodos.length} รอตรวจ
+          </span>
         </div>
-        <span className="px-3 py-1 text-xs font-bold bg-indigo-600 text-white rounded-full shadow-2xs">
-          {managerTodos.length} รายการ
-        </span>
+
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+          {QUEUE_FILTERS.map((f) => (
+            <button
+              key={f.id}
+              onClick={() => setQueueFilter(f.id)}
+              className={`px-2.5 py-1 rounded-[8px] text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                queueFilter === f.id
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
       </div>
       
-      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1 pb-2 flex flex-col gap-3.5">
-        {managerTodos.map(task => {
+      <div className="flex-1 min-h-0 overflow-y-auto mac-scrollbar scroll-smooth p-4 bg-[#e5ebf4] dark:bg-slate-950/40 flex flex-col gap-3">
+        {filteredTodos.length === 0 ? (
+          <div className="py-12 text-center text-xs text-slate-500">
+            ไม่มีรายการในหมวดนี้
+          </div>
+        ) : (
+          filteredTodos.map(task => {
           const type = (task.type || task.taskType || '').toUpperCase();
           const isWholesale = type === 'WHOLESALE_REQUEST' || type === 'WHOLESALE_APPROVAL';
           
@@ -302,7 +369,8 @@ export default function ManagerTaskSection() {
               <TodoItem {...props} />
             </div>
           );
-        })}
+        })
+        )}
       </div>
     </div>
   );
