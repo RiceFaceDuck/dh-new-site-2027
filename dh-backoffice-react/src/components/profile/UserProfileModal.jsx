@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { User, Phone, Shield, Save, X, Loader2, CheckCircle2, LogOut } from 'lucide-react';
+import { updateProfile } from 'firebase/auth';
+import { auth } from '../../firebase/config';
 import { userService } from '../../firebase/userService';
 
 export default function UserProfileModal({ isOpen, onClose, user, profile, onLogout }) {
@@ -57,6 +59,16 @@ export default function UserProfileModal({ isOpen, onClose, user, profile, onLog
       };
 
       await userService.updateUserProfile(user.uid, updateData);
+      if (auth.currentUser) {
+        try {
+          const syncedDisplayName = updateData.nickname || updateData.displayName;
+          if (syncedDisplayName) {
+            await updateProfile(auth.currentUser, { displayName: syncedDisplayName });
+          }
+        } catch (syncErr) {
+          console.warn('⚠️ [UserProfileModal] Auth displayName sync skipped:', syncErr);
+        }
+      }
       setSuccessMsg('บันทึกข้อมูลส่วนตัวเรียบร้อยแล้ว');
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {

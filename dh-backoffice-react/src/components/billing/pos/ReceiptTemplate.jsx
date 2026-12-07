@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X, Printer, ToggleLeft, ToggleRight } from 'lucide-react';
 import { userService } from '../../../firebase/userService';
 import { auth } from '../../../firebase/config';
+import { useAuth } from '../../../contexts/AuthContext';
 
 import ReceiptHeader from './receipt/ReceiptHeader';
 import ReceiptItems from './receipt/ReceiptItems';
@@ -66,7 +67,8 @@ function processReceiptData(props) {
         walletUsed = 0,
         remainingToPay = 0,
         orderData = null,
-        eligibleFreebies = []
+        eligibleFreebies = [],
+        currentUserProfile = null
     } = props;
 
     const data = orderData || activeTab || {};
@@ -168,10 +170,27 @@ function processReceiptData(props) {
     }
 
     // Staff name resolution
-    const rawStaffName = orderData?.staffName || orderData?.createdByName || orderData?.sellerName || orderData?.actorName || orderData?.creatorName;
-    const isInvalidStaff = !rawStaffName || ['POS', 'SYSTEM', 'FRONTEND', 'WEB'].includes(String(rawStaffName).trim().toUpperCase());
-    let staffName = isInvalidStaff ? null : rawStaffName;
-    staffName ||= auth?.currentUser?.displayName || auth?.currentUser?.email?.split('@')[0] || 'พนักงาน POS';
+    const rawStaffName =
+        data?.staffNickname ||
+        data?.staffName ||
+        data?.createdByName ||
+        data?.sellerName ||
+        data?.actorName ||
+        data?.creatorName;
+    const isInvalidStaff =
+        !rawStaffName ||
+        ['POS', 'SYSTEM', 'FRONTEND', 'WEB'].includes(String(rawStaffName).trim().toUpperCase());
+    let staffName = isInvalidStaff ? null : String(rawStaffName).trim();
+    const profileStaffName =
+        currentUserProfile?.nickname ||
+        currentUserProfile?.firstName ||
+        currentUserProfile?.displayName ||
+        '';
+    staffName ||=
+        String(profileStaffName).trim() ||
+        auth?.currentUser?.displayName ||
+        auth?.currentUser?.email?.split('@')[0] ||
+        'พนักงาน POS';
 
     // Page chunks (8 items per page)
     const pageChunks = [];
@@ -514,6 +533,7 @@ export function ReceiptA5Sheets({
     onItemNameClick = null,
     ...restProps
 }) {
+    const { profile } = useAuth();
     const {
         data,
         customer,
@@ -542,7 +562,7 @@ export function ReceiptA5Sheets({
         bankAccountDisplay,
         bankAccountLabel,
         copySlipUrl
-    } = processReceiptData({ ...restProps, convertToThaiBahtText });
+    } = processReceiptData({ ...restProps, convertToThaiBahtText, currentUserProfile: profile });
 
     const rawPhone = customer?.phone || data.customerInfo?.phone || data.walkInPhone;
     const isPickup = fulfillmentType === 'StorePickup' || fulfillmentType === 'ZeerBranch';
@@ -637,6 +657,7 @@ export function ReceiptA5Sheets({
 }
 
 export default function ReceiptTemplate(props) {
+    const { profile } = useAuth();
     const {
         activeTab,
         updateActiveTab,
@@ -673,7 +694,7 @@ export default function ReceiptTemplate(props) {
         bankAccountDisplay,
         bankAccountLabel,
         copySlipUrl
-    } = processReceiptData(props);
+    } = processReceiptData({ ...props, currentUserProfile: profile });
 
     const [format, setFormat] = useState(data.receiptFormat || 'short');
     const [isSavingPref, setIsSavingPref] = useState(false);
