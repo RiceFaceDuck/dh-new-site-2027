@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, ScanText, Settings, Trash2, Upload } from 
 import { getRenderableImageUrl, handleImageError } from 'dh-shared';
 import { formatMoney, PAYMENT_MODE_OPTIONS } from '../../utils/billingV2Formatters';
 import { MAX_BILLING_SLIPS, normalizeOrderSlips } from '../../utils/billingV2DraftMapper';
+import NumericInput from './NumericInput';
 
 export default function PaymentAndSlipSection({
   draft,
@@ -253,16 +254,15 @@ export default function PaymentAndSlipSection({
         {draft.paymentMethod === 'Cash' && (
           <div className="flex items-center gap-2.5 flex-wrap p-3 rounded-md bg-slate-50 border border-slate-200">
             <span className="text-[13px] font-semibold text-slate-700">รับเงินสด (฿):</span>
-            <input
+            <NumericInput
               ref={cashInputRef}
-              type="number"
               min={0}
-              step="any"
+              emitString
               className="bv2-input bv2-input-num"
               style={{ width: '140px' }}
               placeholder={formatMoney(calc.remainingToPay)}
               value={draft.cashReceived}
-              onChange={(e) => onUpdateDraft({ cashReceived: e.target.value })}
+              onChange={(val) => onUpdateDraft({ cashReceived: val })}
             />
             <button
               type="button"

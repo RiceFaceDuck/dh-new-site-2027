@@ -18,6 +18,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { formatMoney, NOTE_COLORS } from '../../utils/billingV2Formatters';
 import { buildProductSearchIndex, getRankedProductMatches } from '../../utils/productSearchRanker';
 import LineItemNoteEditor from './LineItemNoteEditor';
+import NumericInput from './NumericInput';
 import ProductSearchPortal from './ProductSearchPortal';
 
 const renderStockBadge = (row) => {
@@ -473,46 +474,36 @@ export default function LineItemsTable({
                     <td className="p-2.5 text-center align-middle">{renderStockBadge(row)}</td>
 
                     <td className="p-2.5">
-                      <input
-                        type="number"
+                      <NumericInput
+                        allowDecimal={false}
                         min={1}
-                        step={1}
+                        emptyFallback={1}
                         className="bv2-input bv2-input-num"
                         value={row.qty}
-                        onChange={(e) =>
-                          onUpdateRow(idx, { qty: Math.max(1, parseInt(e.target.value, 10) || 1) })
-                        }
+                        onChange={(val) => onUpdateRow(idx, { qty: val })}
                       />
                     </td>
 
                     <td className="p-2.5">
-                      <input
+                      <NumericInput
                         ref={(el) => {
                           priceInputRefs.current[idx] = el;
                         }}
-                        type="number"
                         min={0}
-                        step="any"
                         disabled={row.isFreebie}
                         className="bv2-input bv2-input-num disabled:bg-slate-50"
                         value={row.isFreebie ? 0 : row.price}
-                        onChange={(e) =>
-                          onUpdateRow(idx, { price: Math.max(0, Number(e.target.value) || 0) })
-                        }
+                        onChange={(val) => onUpdateRow(idx, { price: val })}
                       />
                     </td>
 
                     <td className="p-2.5">
-                      <input
-                        type="number"
+                      <NumericInput
                         min={0}
-                        step="any"
                         disabled={row.isFreebie}
                         className="bv2-input bv2-input-num disabled:bg-slate-50"
                         value={row.isFreebie ? 0 : row.discount}
-                        onChange={(e) =>
-                          onUpdateRow(idx, { discount: Math.max(0, Number(e.target.value) || 0) })
-                        }
+                        onChange={(val) => onUpdateRow(idx, { discount: val })}
                       />
                     </td>
 

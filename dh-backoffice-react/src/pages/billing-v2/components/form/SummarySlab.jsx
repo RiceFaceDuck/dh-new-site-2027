@@ -1,5 +1,6 @@
 import { Plus, Sparkles, Tag, Wallet, X } from 'lucide-react';
 import { formatMoney } from '../../utils/billingV2Formatters';
+import NumericInput from './NumericInput';
 
 export default function SummarySlab({
   draft,
@@ -80,16 +81,12 @@ export default function SummarySlab({
             )}
           </div>
           <div className="flex items-center gap-1">
-            <input
-              type="number"
+            <NumericInput
               min={0}
-              step="any"
               className="bv2-input bv2-input-num"
               style={{ width: '82px', height: '30px' }}
               value={draft.overallDiscount}
-              onChange={(e) =>
-                onUpdateDraft({ overallDiscount: Math.max(0, Number(e.target.value) || 0) })
-              }
+              onChange={(val) => onUpdateDraft({ overallDiscount: val })}
             />
             <div className="inline-flex border border-slate-300 rounded overflow-hidden">
               <button
@@ -189,21 +186,18 @@ export default function SummarySlab({
         <div className="space-y-1.5">
           <div className="grid grid-cols-[1fr_auto_100px] items-center gap-2 text-[13.5px]">
             <span className="text-slate-600">ค่าธรรมเนียมการจัดส่ง</span>
-            <input
-              type="number"
+            <NumericInput
               min={0}
-              step="any"
               placeholder="0"
               className={`bv2-input bv2-input-num ${
                 draft.autoShippingEnabled ? '!bg-emerald-50/70 !border-emerald-300 !text-emerald-800 font-semibold' : ''
               }`}
               style={{ width: '96px', height: '30px' }}
               value={draft.autoShippingEnabled ? calc.shippingFee : draft.shippingFee}
-              onChange={(e) => {
-                const raw = e.target.value;
+              onChange={(val) => {
                 onUpdateDraft({
                   autoShippingEnabled: false,
-                  shippingFee: raw === '' ? '' : Math.max(0, Number(raw) || 0)
+                  shippingFee: val
                 });
               }}
             />
@@ -314,14 +308,14 @@ export default function SummarySlab({
                     </button>
                   )}
                 </div>
-                <input
-                  type="number"
-                  step="any"
+                <NumericInput
+                  allowNegative
+                  min={undefined}
                   className="bv2-input bv2-input-num"
                   style={{ width: '96px', height: '30px' }}
                   value={feeRow.amount}
-                  onChange={(e) =>
-                    onUpdateOtherFeeRow?.(feeIdx, { amount: Number(e.target.value) || 0 })
+                  onChange={(val) =>
+                    onUpdateOtherFeeRow?.(feeIdx, { amount: val })
                   }
                 />
                 <span
