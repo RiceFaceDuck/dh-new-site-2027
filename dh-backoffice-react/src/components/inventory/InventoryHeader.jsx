@@ -1,215 +1,325 @@
-import { useState, useEffect } from 'react';
-import { 
-  Boxes, 
-  Filter, 
-  CalendarClock, 
-  Search, 
-  X, 
-  CornerDownLeft, 
-  FileUp, 
-  AlertTriangle, 
-  RefreshCw, 
-  FileSpreadsheet, 
-  HelpCircle, 
-  Plus 
+import { useState, useEffect, useRef } from 'react';
+import {
+  Boxes,
+  Filter,
+  CalendarClock,
+  Search,
+  X,
+  FileUp,
+  RefreshCw,
+  FileSpreadsheet,
+  HelpCircle,
+  Plus,
+  ChevronDown,
+  DatabaseZap,
 } from 'lucide-react';
 
+const CATEGORY_MAP = {
+  Panel: '💻',
+  Screen: '💻',
+  Battery: '🔋',
+  Keyboard: '⌨️',
+  Adapter: '🔌',
+  Hinge: '⛓️',
+  Cable: '🪢',
+  'Cooling Fan': '❄️',
+  Speaker: '🔊',
+  Other: '📦',
+};
+
 export default function InventoryHeader({
-  searchTerm, setSearchTerm,
-  filterCategory, setFilterCategory,
-  salesPeriod, setSalesPeriod,
+  searchTerm,
+  setSearchTerm,
+  filterCategory,
+  setFilterCategory,
+  salesPeriod,
+  setSalesPeriod,
   categories = [],
+  totalCount,
+  filteredCount,
   onAddProduct,
   onImportProduct,
   onExportProduct,
   onGuideOpen,
   onRecalculateStats,
-  isRecalculating = false
+  isRecalculating = false,
 }) {
-  const CATEGORY_MAP = {
-    'Panel': '💻',
-    'Screen': '💻',
-    'Battery': '🔋',
-    'Keyboard': '⌨️',
-    'Adapter': '🔌',
-    'Hinge': '⛓️',
-    'Cable': '🪢',
-    'Cooling Fan': '❄️',
-    'Speaker': '🔊',
-    'Other': '📦'
-  };
-
   const [localSearch, setLocalSearch] = useState(searchTerm);
+  const [syncMenuOpen, setSyncMenuOpen] = useState(false);
+  const syncMenuRef = useRef(null);
 
   useEffect(() => {
     setLocalSearch(searchTerm);
   }, [searchTerm]);
 
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (syncMenuRef.current && !syncMenuRef.current.contains(event.target)) {
+        setSyncMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  const hasTotalCount = typeof totalCount === 'number' && totalCount > 0;
+  const isFiltered = Boolean((localSearch || '').trim()) || filterCategory !== 'All';
+  const displayFilteredCount = typeof filteredCount === 'number' ? filteredCount : totalCount;
+
   return (
-    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 dh-header-gradient px-3 md:px-4 py-2 shrink-0 z-40 shadow-[0_2px_15px_-5px_rgba(0,0,0,0.3)] relative transition-colors duration-300">
-      {/* Title Area */}
-      <div className="flex items-center gap-4 relative z-10">
-        <div className="w-10 h-10 bg-white/10 backdrop-blur-xs rounded-lg flex items-center justify-center text-white border border-white/20 shrink-0 shadow-xs">
-          <Boxes size={20} strokeWidth={2.5} />
-        </div>
-        <div>
-          <h1 className="text-xl font-black tracking-tight leading-none text-white">Inventory</h1>
-          <p className="text-slate-300 text-[10px] mt-0.5 font-bold">ระบบจัดการคลังสินค้า สต๊อก และราคาขาย</p>
-        </div>
-      </div>
-      
-      {/* Tools Area (Search, Filters, Buttons) */}
-      <div className="flex flex-wrap items-center gap-3 relative z-10">
-        
-        {/* Filter Category พร้อม Emoji นำสายตา */}
-        <div className="flex items-center bg-white/10 border border-white/20 rounded-md px-3 py-1.5 h-[36px] focus-within:border-cyan-400 transition-colors backdrop-blur-xs">
-          <Filter size={14} className="text-slate-300 mr-2 shrink-0" />
-          <select 
-            value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
-            className="text-xs bg-transparent outline-hidden text-white font-bold cursor-pointer w-full appearance-none pr-2 [&>option]:text-slate-900 dark:[&>option]:text-slate-100 dark:[&>option]:bg-slate-800"
+    <header className="relative z-40 shrink-0 rounded-xl bg-gradient-to-r from-[#0f172a] via-[#172542] to-[#1d2b4f] px-3.5 py-2.5 shadow-[0_10px_28px_-10px_rgba(15,23,42,0.55)]">
+      {/* Subtle directional metallic sheen */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 rounded-xl bg-[radial-gradient(ellipse_at_top_left,rgba(56,189,248,0.14),transparent_50%)]"
+      />
+
+      <div className="relative z-10 flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between xl:gap-3">
+        {/* Zone 1: Identity + Live SKU Count Pill */}
+        <div className="flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400/25 to-cyan-500/10 text-sky-300 shadow-inner ring-1 ring-white/15">
+              <Boxes size={18} strokeWidth={2.25} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg font-black tracking-tight leading-none text-white whitespace-nowrap">
+                  Inventory
+                </h1>
+                {hasTotalCount && (
+                  <span className="inline-flex items-center rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-bold tabular-nums text-sky-200 whitespace-nowrap">
+                    {isFiltered
+                      ? `${displayFilteredCount.toLocaleString()} / ${totalCount.toLocaleString()} SKU`
+                      : `${totalCount.toLocaleString()} SKU`}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-[11px] font-medium text-slate-300/90 truncate">
+                ระบบจัดการคลังสินค้า สต๊อก และราคาขาย
+              </p>
+            </div>
+          </div>
+
+          {/* Mobile Primary CTA */}
+          <button
+            type="button"
+            onClick={onAddProduct}
+            className="flex xl:hidden h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-sky-500 px-3 text-xs font-bold text-white shadow-md shadow-cyan-500/25 hover:from-cyan-400 hover:to-sky-400 active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer"
           >
-            <option value="All">ทุกหมวดหมู่</option>
-            {categories.map((cat) => {
-              const catType = cat.type || cat.name;
-              const emoji = CATEGORY_MAP[catType] || '📦';
-              return (
-                <option key={cat.id || catType} value={catType}>
-                  {emoji} {cat.name} {cat.type && cat.name !== cat.type ? `(${cat.type})` : ''}
-                </option>
-              );
-            })}
-          </select>
+            <Plus size={15} strokeWidth={2.5} />
+            <span>เพิ่มสินค้า</span>
+          </button>
         </div>
 
-        {/* Sales Period Filter */}
-        <div className="flex items-center bg-white/10 border border-white/20 rounded-md px-3 py-1.5 h-[36px] focus-within:border-cyan-400 transition-colors hidden sm:flex backdrop-blur-xs">
-          <CalendarClock size={14} className="text-slate-300 mr-2 shrink-0" />
-          <select 
-            value={salesPeriod}
-            onChange={(e) => setSalesPeriod(e.target.value)}
-            className="text-xs bg-transparent outline-hidden text-white font-bold cursor-pointer w-full appearance-none pr-2 [&>option]:text-slate-900 dark:[&>option]:text-slate-100 dark:[&>option]:bg-slate-800"
-          >
-            <option value="7">สถิติ: 7 วัน</option>
-            <option value="30">สถิติ: 30 วัน</option>
-            <option value="90">สถิติ: 90 วัน</option>
-            <option value="365">สถิติ: 1 ปี</option>
-          </select>
-        </div>
-
-        {/* Search Box */}
-        <div className="relative group flex-1 md:flex-none">
-          <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 group-focus-within:text-cyan-500 transition-colors z-10 pointer-events-none">
-            <Search size={16} />
-          </span>
-          <input 
-            type="text" 
-            placeholder="ค้นหาพิมพ์คำ..." 
-            value={localSearch}
-            onChange={(e) => {
-              const val = e.target.value;
-              setLocalSearch(val);
-              setSearchTerm(val);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                setSearchTerm(localSearch);
-              } else if (e.key === 'Escape') {
-                setLocalSearch('');
-                setSearchTerm('');
-              }
-            }}
-            className="pl-9 pr-20 py-2 h-[36px] bg-white border border-slate-200 rounded-md w-full md:w-64 outline-hidden focus:ring-1 focus:ring-cyan-500 focus:border-cyan-500 transition-all font-medium text-xs text-slate-900 placeholder:text-slate-400 shadow-xs"
-          />
-          <div className="absolute inset-y-0 right-0 pr-2 flex items-center gap-1.5 z-10">
-            {localSearch && (
-              <button 
-                type="button" 
-                onClick={() => {
+        {/* Zone 2: Center Search + Category & Period Filters */}
+        <div className="flex flex-1 flex-wrap items-center gap-2 xl:flex-nowrap xl:justify-center xl:max-w-2xl">
+          {/* Hero Focal Point #1: Crisp White Search Input */}
+          <div className="relative flex-1 min-w-[200px] xl:max-w-xs">
+            <Search
+              size={15}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="text"
+              value={localSearch}
+              onChange={(e) => {
+                const val = e.target.value;
+                setLocalSearch(val);
+                setSearchTerm(val);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  setSearchTerm(localSearch);
+                } else if (e.key === 'Escape') {
                   setLocalSearch('');
                   setSearchTerm('');
-                }}
-                className="text-slate-400 hover:text-slate-600 transition-colors p-0.5"
-                title="ล้างข้อความ (หรือกด ESC)"
-              >
-                <X size={14} />
-              </button>
-            )}
-            <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 bg-slate-100 border border-slate-300 rounded shadow-2xs select-none pointer-events-none">
-              <CornerDownLeft size={10} className="stroke-[2.5]" />
-              <span>Enter</span>
-            </kbd>
+                }
+              }}
+              placeholder="ค้นหา SKU, ชื่อรุ่น, แท็ก..."
+              className="h-9 w-full rounded-lg bg-white pl-9 pr-14 text-xs font-medium text-slate-900 placeholder:text-slate-400 shadow-sm outline-none ring-2 ring-transparent focus:ring-cyan-400 transition-all"
+            />
+            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+              {localSearch ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocalSearch('');
+                    setSearchTerm('');
+                  }}
+                  title="ล้างคำค้นหา (ESC)"
+                  className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              ) : (
+                <kbd className="hidden sm:inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 select-none">
+                  ESC
+                </kbd>
+              )}
+            </div>
+          </div>
+
+          {/* Category Filter */}
+          <div className="relative flex h-9 items-center rounded-lg bg-white/10 hover:bg-white/15 focus-within:bg-white/15 focus-within:ring-2 focus-within:ring-cyan-400/70 transition-colors">
+            <Filter size={13} className="pointer-events-none ml-2.5 text-sky-300 shrink-0" />
+            <select
+              aria-label="กรองตามหมวดหมู่"
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+              className="h-full appearance-none bg-transparent pl-2 pr-7 text-xs font-bold text-white outline-none cursor-pointer [&>option]:bg-slate-800 [&>option]:text-slate-100"
+            >
+              <option value="All">ทุกหมวดหมู่</option>
+              {categories.map((cat) => {
+                const catType = cat.type || cat.name;
+                const emoji = CATEGORY_MAP[catType] || '📦';
+                return (
+                  <option key={cat.id || catType} value={catType}>
+                    {emoji} {cat.name} {cat.type && cat.name !== cat.type ? `(${cat.type})` : ''}
+                  </option>
+                );
+              })}
+            </select>
+            <ChevronDown
+              size={13}
+              className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-300"
+            />
+          </div>
+
+          {/* Sales Period Filter */}
+          <div className="relative hidden sm:flex h-9 items-center rounded-lg bg-white/10 hover:bg-white/15 focus-within:bg-white/15 focus-within:ring-2 focus-within:ring-cyan-400/70 transition-colors">
+            <CalendarClock size={13} className="pointer-events-none ml-2.5 text-amber-300 shrink-0" />
+            <select
+              aria-label="ช่วงเวลาสถิติ"
+              value={salesPeriod}
+              onChange={(e) => setSalesPeriod(e.target.value)}
+              className="h-full appearance-none bg-transparent pl-2 pr-7 text-xs font-bold text-white outline-none cursor-pointer [&>option]:bg-slate-800 [&>option]:text-slate-100"
+            >
+              <option value="7">สถิติ: 7 วัน</option>
+              <option value="30">สถิติ: 30 วัน</option>
+              <option value="90">สถิติ: 90 วัน</option>
+              <option value="365">สถิติ: 1 ปี</option>
+            </select>
+            <ChevronDown
+              size={13}
+              className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-300"
+            />
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex gap-2 shrink-0">
-          <button 
-            onClick={onImportProduct}
-            className="flex items-center justify-center gap-2 bg-white/10 text-white border border-white/20 h-[36px] px-3 rounded-md hover:bg-white/20 transition-all font-bold text-xs shadow-xs backdrop-blur-xs"
-          >
-            <FileUp size={14} className="text-cyan-300" />
-            <span className="hidden xl:inline">Import</span>
-          </button>
-          
-          {/* GAS Backup Disabled Indicator (Calm UI) */}
-          <div 
-            className="flex items-center justify-center gap-1.5 h-[36px] px-3 rounded-md font-bold text-xs shadow-xs backdrop-blur-xs border bg-slate-800/50 text-slate-400 border-slate-600/50 cursor-not-allowed select-none"
-            title="🛑 ปิดการใช้งาน Backup ด้วย GAS (รออัปเกรดเป็นระบบ Cloud Functions)"
-          >
-            <AlertTriangle size={14} className="text-amber-500/80 shrink-0" />
-            <span className="hidden xl:inline flex items-center gap-1">
-              <span>GAS Backup Disabled</span>
-              <span className="text-[10px] bg-slate-700/80 px-1.5 py-0.5 rounded-sm text-slate-300 ml-1 border border-slate-600">0%</span>
-            </span>
-            <span className="xl:hidden text-[10px] bg-slate-700/80 px-1 rounded-sm">0%</span>
-          </div>
-
-          {/* 5D Sync Button tied to onRecalculateStats */}
-          {onRecalculateStats && (
+        {/* Zone 3: Secondary Tool Cluster + Primary CTA */}
+        <div className="flex flex-wrap items-center justify-between gap-2 xl:flex-nowrap xl:justify-end shrink-0">
+          <div className="flex items-center gap-0.5 rounded-lg bg-white/[0.08] p-1">
             <button
               type="button"
-              onClick={onRecalculateStats}
-              onDoubleClick={(e) => onRecalculateStats({ ...e, bypassShards: true })}
-              disabled={isRecalculating}
-              className="flex items-center justify-center gap-1.5 bg-white/10 text-white border border-white/20 h-[36px] px-2.5 rounded-md hover:bg-white/20 transition-all font-bold text-xs shadow-xs backdrop-blur-xs disabled:opacity-50"
-              title="Sync ข้อมูลและคำนวณสถิติยอดเข้า/ยอดขาย/ของเสีย/ปรับยอดทั้งหมด"
-              data-hint="Shift+คลิก หรือ ดับเบิ้ลคลิก เพื่อดึงข้อมูลสด 100% จากฐานข้อมูลเมื่อสงสัยว่ายอดไม่ตรง"
+              onClick={onImportProduct}
+              title="นำเข้าสินค้าจากไฟล์ Excel"
+              className="flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold text-slate-100 hover:bg-white/15 transition-colors whitespace-nowrap cursor-pointer"
             >
-              <RefreshCw size={14} className={isRecalculating ? "animate-spin" : ""} />
-              <span className="hidden xl:inline">{isRecalculating ? "กำลังคำนวณ..." : "5D Sync"}</span>
+              <FileUp size={13} className="text-cyan-300 shrink-0" />
+              <span>Import</span>
             </button>
-          )}
 
-          <button 
-            onClick={onExportProduct}
-            className="flex items-center justify-center gap-2 bg-white/10 text-white border border-white/20 h-[36px] px-3 rounded-md hover:bg-white/20 transition-all font-bold text-xs shadow-xs backdrop-blur-xs"
-          >
-            <FileSpreadsheet size={14} />
-            <span className="hidden xl:inline">Export</span>
-          </button>
-          
-          <div className="w-px h-[24px] bg-white/20 self-center mx-1"></div>
+            <button
+              type="button"
+              onClick={onExportProduct}
+              title="ส่งออกข้อมูลสินค้าเป็น Excel"
+              className="flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold text-slate-100 hover:bg-white/15 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <FileSpreadsheet size={13} className="text-emerald-300 shrink-0" />
+              <span>Export</span>
+            </button>
 
-          <button 
-            onClick={onGuideOpen}
-            className="flex items-center justify-center gap-2 bg-slate-700/50 text-white border border-white/20 h-[36px] px-3 rounded-md hover:bg-slate-700 transition-all font-bold text-xs shadow-xs backdrop-blur-xs"
-            title="คู่มือการใช้งาน"
-          >
-            <HelpCircle size={14} />
-            <span className="hidden xl:inline">คู่มือ</span>
-          </button>
+            {onRecalculateStats && (
+              <div ref={syncMenuRef} className="relative flex items-center">
+                <button
+                  type="button"
+                  disabled={isRecalculating}
+                  onClick={() => onRecalculateStats({ bypassShards: false })}
+                  title="ซิงค์สถิติและข้อมูลคลังสินค้า (0-8 Reads)"
+                  className="flex h-7 items-center gap-1.5 rounded-l-md px-2.5 text-xs font-bold text-slate-100 hover:bg-white/15 disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <RefreshCw
+                    size={13}
+                    className={`text-sky-300 shrink-0 ${isRecalculating ? 'animate-spin' : ''}`}
+                  />
+                  <span>{isRecalculating ? 'กำลังคำนวณ...' : '5D Sync'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isRecalculating}
+                  onClick={() => setSyncMenuOpen((prev) => !prev)}
+                  aria-label="ตัวเลือกการซิงค์เพิ่มเติม"
+                  title="ตัวเลือกการซิงค์ขั้นสูง"
+                  className="flex h-7 items-center rounded-r-md px-1 text-slate-300 hover:bg-white/15 hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  <ChevronDown size={12} />
+                </button>
 
-          <button 
+                {syncMenuOpen && (
+                  <div className="absolute right-0 top-full mt-2 w-60 rounded-xl bg-slate-900 p-1.5 text-left shadow-2xl ring-1 ring-white/15 z-50">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSyncMenuOpen(false);
+                        onRecalculateStats({ bypassShards: false });
+                      }}
+                      className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <RefreshCw size={14} className="mt-0.5 text-sky-400 shrink-0" />
+                      <div>
+                        <div className="text-xs font-bold text-white">ซิงค์ปกติ (แนะนำ)</div>
+                        <div className="text-[10px] text-slate-400">
+                          อัปเดตสถิติ + แคชกลาง (0-8 Reads)
+                        </div>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSyncMenuOpen(false);
+                        onRecalculateStats({ bypassShards: true });
+                      }}
+                      className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-amber-500/15 transition-colors cursor-pointer"
+                    >
+                      <DatabaseZap size={14} className="mt-0.5 text-amber-400 shrink-0" />
+                      <div>
+                        <div className="text-xs font-bold text-amber-200">
+                          ดึงข้อมูลสด 100% (Bypass Cache)
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          ล้างแคชในเครื่องแล้วโหลดสดจากฐานข้อมูล
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onGuideOpen}
+              title="คู่มือการใช้งาน"
+              className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-bold text-slate-300 hover:bg-white/15 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <HelpCircle size={13} className="shrink-0" />
+              <span className="hidden 2xl:inline">คู่มือ</span>
+            </button>
+          </div>
+
+          <div className="hidden xl:block h-5 w-px bg-white/15" />
+
+          {/* Hero Focal Point #2: Primary CTA */}
+          <button
+            type="button"
             onClick={onAddProduct}
-            className="flex items-center justify-center gap-2 bg-cyan-600 text-white h-[36px] px-4 rounded-md hover:bg-cyan-500 transition-all font-bold shadow-lg active:scale-95 text-xs ring-1 ring-cyan-400/50"
+            className="hidden xl:flex h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-sky-500 px-3.5 text-xs font-bold text-white shadow-lg shadow-cyan-500/25 ring-1 ring-inset ring-white/25 hover:from-cyan-400 hover:to-sky-400 active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer"
           >
-            <Plus size={14} strokeWidth={2.5} />
-            <span className="hidden sm:inline">เพิ่มสินค้าใหม่</span>
+            <Plus size={15} strokeWidth={2.5} />
+            <span>เพิ่มสินค้าใหม่</span>
           </button>
         </div>
-
       </div>
-    </div>
+    </header>
   );
 }

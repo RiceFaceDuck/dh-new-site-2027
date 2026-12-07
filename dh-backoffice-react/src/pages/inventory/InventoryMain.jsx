@@ -26,6 +26,7 @@ export default function Inventory() {
     filteredProducts,
     isSearching,
     totalItems,
+    totalCatalogCount,
     currentPage,
     setCurrentPage,
     itemsPerPage,
@@ -76,6 +77,8 @@ export default function Inventory() {
         filterCategory={filterCategory} setFilterCategory={setFilterCategory}
         salesPeriod={salesPeriod} setSalesPeriod={setSalesPeriod}
         categories={categories}
+        totalCount={totalCatalogCount}
+        filteredCount={totalItems}
         onAddProduct={handleAddProduct}
         onImportProduct={() => setIsImportModalOpen(true)}
         onExportProduct={() => setIsExportModalOpen(true)}
@@ -263,18 +266,18 @@ export default function Inventory() {
               onClose={() => setIsGuideOpen(false)} 
               title="คู่มือการใช้งาน: ระบบคลังสินค้า (Inventory)"
               config={{
-                description: "หน้านี้ใช้สำหรับจัดการสต๊อกสินค้า กำหนดราคาขาย ราคาต้นทุน และซิงค์ข้อมูลกับ Google Sheets เพื่อออกใบเสร็จแบบอัตโนมัติ",
+                description: "หน้านี้ใช้สำหรับจัดการสต๊อกสินค้า กำหนดราคาขาย ราคาต้นทุน และตรวจสอบสถิติ 5 มิติแบบ Zero-Read Fast Loading",
                 howTo: [
-                  "1. <b>ค้นหาสินค้า:</b> พิมพ์ SKU หรือชื่อรุ่นในช่องค้นหา ระบบจะค้นหาให้อัตโนมัติ (ไม่ต้องกด Enter)",
-                  "2. <b>แก้ไขสต๊อก/ราคา:</b> กดปุ่ม ✏️ หลังชื่อสินค้า เพื่อแก้ไขข้อมูล ข้อมูลจะถูกอัปเดตแบบเรียลไทม์",
-                  "3. <b>นำเข้า/ส่งออก (Import/Export):</b> ใช้ปุ่ม Import เพื่อนำเข้าสินค้าหลายรายการพร้อมกันจากไฟล์ Excel/CSV",
-                  "4. <b>ระบบซิงค์อัตโนมัติ (Auto-Sync):</b> ข้อมูลสต๊อกและราคาจะถูกส่งไปอัปเดตที่ Google Sheets อัตโนมัติทุกครั้งที่มีการแก้ไขหรือเกิดยอดขายใหม่"
+                  "1. <b>ค้นหาสินค้า:</b> พิมพ์ SKU ชื่อรุ่น หรือแท็กในช่องค้นหา ระบบจะค้นหาให้อัตโนมัติ (กด ESC เพื่อล้างคำค้น)",
+                  "2. <b>แก้ไขสต๊อก/ราคา:</b> คลิกที่แถวสินค้าเพื่อเปิดหน้าต่างแก้ไข ข้อมูลจะอัปเดตทั้งในตารางและแคชทันที",
+                  "3. <b>นำเข้า/ส่งออก (Import/Export):</b> ใช้ปุ่ม Import เพื่ออัปเดตสต๊อกหรือราคาจากไฟล์ Excel แบบเป็นชุด",
+                  "4. <b>5D Sync:</b> กดซิงค์เพื่อรีเฟรชสถิติ หรือกดลูกศรข้างปุ่ม 5D Sync เพื่อเลือกดึงข้อมูลสด 100% จากฐานข้อมูล"
                 ],
                 tips: [
-                  "คุณสามารถดู 'ยอดขาย 30 วัน' เพื่อประกอบการตัดสินใจเติมสต๊อกได้จากเมนู Dropdown ด้านบน",
+                  "คุณสามารถสลับดูสถิติย้อนหลัง 7 วัน / 30 วัน / 90 วัน / 1 ปี ได้จากตัวเลือกสถิติด้านบน",
                   "หากสินค้าใกล้หมด (ต่ำกว่า Buffer Stock ที่ตั้งไว้) จำนวนสต๊อกจะแสดงเป็นสีแดงเพื่อแจ้งเตือน"
                 ],
-                expectedResults: "การเพิ่มหรือแก้ไขสินค้าที่นี่ จะส่งผลกับหน้า POS ทันที แต่บน Google Sheets ต้องรอระบบซิงค์ (ประมาณ 10 วินาที)"
+                expectedResults: "การเพิ่มหรือแก้ไขสินค้าที่นี่ จะอัปเดตข้อมูลไปยังหน้า POS และแคชกลางของระบบทันที"
               }}
               extraFooter={
                 <button 

@@ -173,6 +173,7 @@ export default function useInventoryController() {
     filteredProducts,
     isSearching,
     totalItems,
+    totalCatalogCount: products.length,
     currentPage,
     setCurrentPage,
     itemsPerPage,

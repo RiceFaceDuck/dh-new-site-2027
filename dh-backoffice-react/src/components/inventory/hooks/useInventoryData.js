@@ -36,20 +36,29 @@ export default function useInventoryData(PAGE_LIMIT = 50) {
         const fallbackRes = await inventoryService.getPaginatedProducts(PAGE_LIMIT);
         rawProducts = fallbackRes.products || [];
       }
-      const statsMap = await inventoryService.fetchProductStats(rawProducts);
+      // Warm IndexedDB stats snapshot once (at most 1 read on cold start), then hydrate all 4 periods at 0 extra reads
+      const stats30 = await inventoryService.fetchProductStats(rawProducts, '30');
+      const [stats7, stats90, stats365] = await Promise.all(
+        ['7', '90', '365'].map((period) => inventoryService.fetchProductStats(rawProducts, period))
+      );
 
+      const emptyStats = { stockIn: 0, sales: 0, claim: 0, adjustment: 0 };
       const productsWithStats = rawProducts.map(p => {
-        const stats = statsMap[p.sku] || { stockIn: 0, sales: 0, claim: 0, adjustment: 0 };
+        const s7 = stats7[p.sku] || emptyStats;
+        const s30 = stats30[p.sku] || emptyStats;
+        const s90 = stats90[p.sku] || emptyStats;
+        const s365 = stats365[p.sku] || emptyStats;
+
         // 🛡️ Preserve authentic product adjustments (e.g. from live stock-take / Excel import) over static snapshot
-        const liveAdj = p.adjustmentHistory?.['30'] ?? p.adjustment30D;
-        const finalAdj = (liveAdj !== undefined && !isNaN(Number(liveAdj))) ? Number(liveAdj) : stats.adjustment;
+        const liveAdj30 = p.adjustmentHistory?.['30'] ?? p.adjustment30D;
+        const finalAdj30 = (liveAdj30 !== undefined && !isNaN(Number(liveAdj30))) ? Number(liveAdj30) : s30.adjustment;
 
         return {
           ...p,
-          stockInHistory: { ...p.stockInHistory, '30': stats.stockIn },
-          salesHistory: { ...p.salesHistory, '30': stats.sales },
-          claimHistory: { ...p.claimHistory, '30': stats.claim },
-          adjustmentHistory: { ...p.adjustmentHistory, '30': finalAdj }
+          stockInHistory: { ...p.stockInHistory, '7': s7.stockIn, '30': s30.stockIn, '90': s90.stockIn, '365': s365.stockIn },
+          salesHistory: { ...p.salesHistory, '7': s7.sales, '30': s30.sales, '90': s90.sales, '365': s365.sales },
+          claimHistory: { ...p.claimHistory, '7': s7.claim, '30': s30.claim, '90': s90.claim, '365': s365.claim },
+          adjustmentHistory: { ...p.adjustmentHistory, '7': s7.adjustment, '30': finalAdj30, '90': s90.adjustment, '365': s365.adjustment }
         };
       });
       
