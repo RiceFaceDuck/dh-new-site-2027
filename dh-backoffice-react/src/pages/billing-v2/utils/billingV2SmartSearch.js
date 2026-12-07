@@ -291,7 +291,7 @@ export function applyBillingV2AdvancedFilters(orders, uiFilters, parsedQuery) {
     if (effective.fulfillment === 'Delivery' && isPickup) return false;
 
     if (effective.trackingState === 'pending') {
-      if (isPickup || Boolean(trackingNum) || statusInfo.key === 'void') return false;
+      if (isPickup || Boolean(trackingNum) || statusInfo.key !== 'paid') return false;
     } else if (effective.trackingState === 'has_tracking') {
       if (!trackingNum) return false;
     }
@@ -350,7 +350,7 @@ export function computeBillingV2PresetCounts(orders) {
     const isPickup = Boolean(courierInfo?.isPickup || o.fulfillmentType === 'StorePickup');
     const trackingNum = extractTrackingNumber(o);
 
-    if (!isPickup && !trackingNum && statusInfo.key !== 'void') {
+    if (!isPickup && !trackingNum && statusInfo.key === 'paid') {
       pending_tracking += 1;
     }
     if (statusInfo.key === 'pending') pending_payment += 1;

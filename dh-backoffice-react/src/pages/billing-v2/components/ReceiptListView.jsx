@@ -467,7 +467,7 @@ export default function ReceiptListView({
                               {isCopiedRow ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
                             </button>
                           </div>
-                        ) : courierInfo.isDelivery ? (
+                        ) : courierInfo.isDelivery && statusInfo.key === 'paid' ? (
                           <span className="text-[11px] text-slate-400">รอเลขพัสดุ</span>
                         ) : null}
                         {paymentRef && paymentRef !== trackingNum && (
