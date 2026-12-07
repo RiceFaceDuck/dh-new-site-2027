@@ -71,6 +71,13 @@ export default function SummarySlab({
           </span>
         </div>
 
+        {draft.vatType === 'included' && Number(calc.vatAmount) > 0 && (
+          <div className="flex items-center justify-between gap-3 text-[12px] text-violet-600/90 -mt-1.5">
+            <span>ถอด VAT 7% แล้ว =</span>
+            <span className="bv2-num font-medium">{formatMoney(calc.preVatSubTotal)}</span>
+          </div>
+        )}
+
         {/* Manual Bill Discount */}
         <div className="grid grid-cols-[1fr_auto_100px] items-center gap-2 text-[13.5px]">
           <div>
@@ -264,29 +271,39 @@ export default function SummarySlab({
             onChange={(e) => onUpdateDraft({ vatOnShipping: e.target.checked })}
           />
           <span>
-            คิด VAT 7% รวมค่าจัดส่ง
-            {draft.vatType === 'exempt' ? ' (เปิดโหมด VAT ด้านบนก่อน)' : ''}
+            {draft.vatType === 'included'
+              ? 'เอา {ค่าส่ง} มาถอด VAT 7% ด้วย'
+              : 'เอา {ค่าส่ง} มา + VAT 7% ด้วย'}
           </span>
         </label>
 
         {/* VAT Amount */}
-        {draft.vatType !== 'exempt' && (
-          <div
-            className={`-mx-2.5 px-2.5 py-1.5 flex items-center justify-between text-[13.5px] rounded-md border ${
-              draft.vatType === 'excluded'
-                ? 'bg-blue-50/90 border-blue-200 text-blue-700'
-                : 'bg-violet-50/90 border-violet-200 text-violet-700'
-            }`}
-          >
-            <span className="font-semibold">
-              ภาษีมูลค่าเพิ่ม (VAT 7% {draft.vatType === 'included' ? 'รวมใน' : 'แยกนอก'})
-            </span>
-            <span className="bv2-num font-bold">
-              {draft.vatType === 'excluded' && calc.vatAmount > 0 ? '+ ' : ''}
-              {formatMoney(calc.vatAmount)}
-            </span>
-          </div>
-        )}
+        {draft.vatType !== 'exempt' && (() => {
+          const hasVat = Number(calc.vatAmount) > 0;
+          return (
+            <div
+              className={
+                hasVat
+                  ? `-mx-2.5 px-2.5 py-1.5 flex items-center justify-between text-[13.5px] rounded-md border ${
+                      draft.vatType === 'excluded'
+                        ? 'bg-blue-50/90 border-blue-200 text-blue-700'
+                        : 'bg-violet-50/90 border-violet-200 text-violet-700'
+                    }`
+                  : 'flex items-center justify-between text-[13.5px] text-slate-600'
+              }
+            >
+              <span className={hasVat ? 'font-semibold' : 'font-normal'}>
+                {draft.vatType === 'included'
+                  ? 'เอา {ค่าสินค้า} มาถอด VAT 7% ='
+                  : 'เอา {ค่าสินค้า} มา + VAT 7% ='}
+              </span>
+              <span className={`bv2-num ${hasVat ? 'font-bold' : 'font-medium text-slate-700'}`}>
+                {draft.vatType === 'excluded' && hasVat ? '+ ' : ''}
+                {formatMoney(calc.vatAmount)}
+              </span>
+            </div>
+          );
+        })()}
 
         {/* Other Fee Items (Multi-row, applied AFTER VAT & Shipping per DH Domain Rule) */}
         <div className="space-y-1.5">

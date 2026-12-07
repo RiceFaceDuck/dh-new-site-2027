@@ -248,36 +248,31 @@ export function useBillingV2Form({
       const pref = { ...(cust.preferences || {}), ...mem };
       // 🔒 Policy: ประคองหน้าเปิดบิลให้ตั้งค่า default เป็นราคาส่งไว้ก่อนทุกกรณี
       const targetPriceMode = 'wholesale';
-      const targetVat =
-        pref.vatType || (String(cust.accountName || '').includes('บริษัท') ? 'included' : 'exempt');
+      const rawTargetVat =
+        pref.vatType || (String(cust.accountName || '').includes('บริษัท') ? 'included' : 'excluded');
+      const targetVat = rawTargetVat === 'included' ? 'included' : 'excluded';
       const targetCourier = pref.courier || cust.logisticProvider || cust.preferredCourier || 'KEX';
       const shipOpt = SHIPPING_METHOD_OPTIONS.find((s) => s.value === targetCourier);
 
-      setDraft((prev) => {
-        const switchedFromExemptToVat = prev.vatType === 'exempt' && targetVat !== 'exempt';
-        return {
-          ...prev,
-          customer: cust,
-          walkInName: '',
-          walkInPhone: '',
-          priceMode: targetPriceMode,
-          vatType: targetVat,
-          vatOnShipping: targetVat === 'exempt' ? false : prev.vatOnShipping,
-          courier: shipOpt ? shipOpt.value : prev.courier,
-          fulfillmentType: shipOpt ? shipOpt.fulfillmentType : prev.fulfillmentType,
-          shippingFee: shipOpt && shipOpt.fulfillmentType !== 'Delivery' ? 0 : prev.shippingFee,
-          useWallet: false,
-          items: prev.items.map((item) => {
-            if (item.isFreebie) return item;
-            const nextTaxRate = switchedFromExemptToVat ? 7 : item.taxRate;
-            if (!item.sku) {
-              return switchedFromExemptToVat ? { ...item, taxRate: nextTaxRate } : item;
-            }
-            const nextPrice = item.baseWholesale || item.price;
-            return { ...item, price: Number(nextPrice || item.price || 0), taxRate: nextTaxRate };
-          })
-        };
-      });
+      setDraft((prev) => ({
+        ...prev,
+        customer: cust,
+        walkInName: '',
+        walkInPhone: '',
+        priceMode: targetPriceMode,
+        vatType: targetVat,
+        vatOnShipping: targetVat === 'exempt' ? false : prev.vatOnShipping,
+        courier: shipOpt ? shipOpt.value : prev.courier,
+        fulfillmentType: shipOpt ? shipOpt.fulfillmentType : prev.fulfillmentType,
+        shippingFee: shipOpt && shipOpt.fulfillmentType !== 'Delivery' ? 0 : prev.shippingFee,
+        useWallet: false,
+        items: prev.items.map((item) => {
+          if (item.isFreebie) return item;
+          if (!item.sku) return item;
+          const nextPrice = item.baseWholesale || item.price;
+          return { ...item, price: Number(nextPrice || item.price || 0) };
+        })
+      }));
     },
     [updateDraft]
   );
@@ -336,14 +331,14 @@ export function useBillingV2Form({
   const addRow = useCallback((isFreebie = false) => {
     setDraft((prev) => ({
       ...prev,
-      items: [...prev.items, createEmptyRow(isFreebie, prev.vatType !== 'exempt' ? 7 : 0)]
+      items: [...prev.items, createEmptyRow(isFreebie, 0)]
     }));
   }, []);
 
   const removeRow = useCallback((rowIdx) => {
     setDraft((prev) => {
       if (prev.items.length <= 1) {
-        return { ...prev, items: [createEmptyRow(false, prev.vatType !== 'exempt' ? 7 : 0)] };
+        return { ...prev, items: [createEmptyRow(false, 0)] };
       }
       return { ...prev, items: prev.items.filter((_, i) => i !== rowIdx) };
     });
@@ -431,7 +426,7 @@ export function useBillingV2Form({
 
         const emptyIdx = prev.items.findIndex((i) => !i.sku && !i.name);
         const newRow = {
-          ...createEmptyRow(false, prev.vatType !== 'exempt' ? 7 : 0),
+          ...createEmptyRow(false, 0),
           sku: found.sku || '',
           name: found.name || '',
           type: found.type || '',

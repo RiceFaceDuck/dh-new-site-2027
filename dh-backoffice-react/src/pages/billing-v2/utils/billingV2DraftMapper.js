@@ -123,7 +123,7 @@ export const createBlankDraft = (staffNickname, currentUserUid = null) => ({
   customCourier: '',
   shippingFee: '',
   autoShippingEnabled: false,
-  vatType: 'exempt',
+  vatType: 'excluded',
   vatOnShipping: false,
   overallDiscount: 0,
   overallDiscountType: 'PERCENT',
@@ -288,7 +288,7 @@ export function hydrateDraftFromOrder(
       return { courier: 'OTHER', customCourier: rawCourier };
     })(),
     shippingFee: sanitizeNum(order.shippingFee ?? order.shippingCost ?? 0),
-    vatType: orderVatType,
+    vatType: orderVatType === 'included' ? 'included' : 'excluded',
     vatOnShipping: Boolean(order.vatOnShipping),
     overallDiscount: (() => {
       const savedType = order.overallDiscountType || 'BAHT';
