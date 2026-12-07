@@ -214,10 +214,12 @@ export const SHIPPING_METHOD_OPTIONS = [
   { value: 'KEX', label: 'KEX / Kerry Express', fulfillmentType: 'Delivery', defaultFee: 0 },
   { value: 'FLASH', label: 'Flash Express', fulfillmentType: 'Delivery', defaultFee: 0 },
   { value: 'JT', label: 'J&T Express', fulfillmentType: 'Delivery', defaultFee: 0 },
+  { value: 'SPX', label: 'SPX Express (Shopee)', fulfillmentType: 'Delivery', defaultFee: 0 },
   { value: 'EMS', label: 'ไปรษณีย์ไทย (EMS)', fulfillmentType: 'Delivery', defaultFee: 0 },
   { value: 'GRAB', label: 'แมสเซนเจอร์ (Grab / Lalamove)', fulfillmentType: 'Delivery', defaultFee: 0 },
-  { value: 'StorePickup', label: 'รับสินค้าเองหน้าร้าน (รามอินทรา)', fulfillmentType: 'StorePickup', defaultFee: 0 },
-  { value: 'ZeerBranch', label: 'รับสินค้าเองสาขาเซียร์รังสิต', fulfillmentType: 'ZeerBranch', defaultFee: 0 }
+  { value: 'StorePickup', label: 'รับสินค้าเองหน้าร้าน', fulfillmentType: 'StorePickup', defaultFee: 0 },
+  { value: 'ZeerBranch', label: 'ส่ง ZEER', fulfillmentType: 'ZeerBranch', defaultFee: 0 },
+  { value: 'OTHER', label: 'อื่นๆ (ระบุเอง)', fulfillmentType: 'Delivery', defaultFee: 0 }
 ];
 
 export const PAYMENT_MODE_OPTIONS = [

@@ -1,11 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { auth } from '../../../firebase/config';
 import { userService } from '../../../firebase/userService';
 import { pricingService } from '../../../firebase/pricingService';
 import { settingsService } from '../../../firebase/settingsService';
 import { categoryService } from '../../../firebase/categoryService';
 import { inventoryService } from '../../../firebase/inventoryService';
-import { normalizeCategoryName } from '../../../firebase/warrantyService';
 import toast from 'react-hot-toast';
 
 export const INITIAL_FORM = {
@@ -105,6 +104,28 @@ export default function useProductForm(productData, isOpen, categoriesData = [])
   const [platformRegex, setPlatformRegex] = useState(null);
   const [linkValidation, setLinkValidation] = useState({ shopee: null, lazada: null, tiktok: null, facebook: null });
 
+  const categoriesDataRef = useRef(categoriesData);
+  useEffect(() => {
+    categoriesDataRef.current = categoriesData;
+  }, [categoriesData]);
+
+  const checkUserRole = async () => {
+    if (auth.currentUser) {
+      const profile = await userService.getUserProfile(auth.currentUser.uid);
+      if (profile) setUserRole(profile.role);
+    }
+  };
+
+  const loadPricingConfig = async () => {
+    const config = await pricingService.getPricingConfig();
+    setPricingConfig(config);
+  };
+
+  const loadPlatformRegex = async () => {
+    const regexRules = await settingsService.getPlatformRegex();
+    setPlatformRegex(regexRules);
+  };
+
   useEffect(() => {
     if (isOpen) {
       const initData = productData ? { ...INITIAL_FORM, ...productData } : INITIAL_FORM;
@@ -140,7 +161,7 @@ export default function useProductForm(productData, isOpen, categoriesData = [])
       // 🛡️ Aggregate ALL categories & normalize initData.category case-insensitively BEFORE setForm
       const { resolvedCategories, resolvedCategory } = resolveCategoryOptionsAndValue(
         initData.category,
-        categoriesData
+        categoriesDataRef.current
       );
       initData.category = resolvedCategory;
       setCategories(resolvedCategories);
@@ -159,13 +180,18 @@ export default function useProductForm(productData, isOpen, categoriesData = [])
         setIsImageHealing(!hasImages);
         inventoryService.getProductBySku(initData.sku).then(freshDoc => {
           if (freshDoc) {
+            if (!hasImages && freshDoc.images?.length > 0) {
+              setActiveImageUrl(freshDoc.image || freshDoc.images[0]);
+            }
+            if (freshDoc.isAutoCalc !== undefined) {
+              setIsAutoCalc(freshDoc.isAutoCalc !== false);
+            }
             setForm(prev => {
               if (prev.sku !== initData.sku) return prev;
               const updates = {};
               if (!hasImages && freshDoc.images?.length > 0) {
                 updates.images = freshDoc.images;
                 updates.image = freshDoc.image || freshDoc.images[0];
-                setActiveImageUrl(freshDoc.image || freshDoc.images[0]);
               }
               if (!hasLinks && freshDoc.externalLinks) {
                 updates.externalLinks = {
@@ -180,9 +206,7 @@ export default function useProductForm(productData, isOpen, categoriesData = [])
                 updates.description = freshDoc.fullDescription;
               }
               if (freshDoc.isAutoCalc !== undefined) {
-                const liveAutoCalc = freshDoc.isAutoCalc !== false;
-                updates.isAutoCalc = liveAutoCalc;
-                setIsAutoCalc(liveAutoCalc);
+                updates.isAutoCalc = freshDoc.isAutoCalc !== false;
               }
               return { ...prev, ...updates };
             });
@@ -198,24 +222,18 @@ export default function useProductForm(productData, isOpen, categoriesData = [])
       loadPricingConfig();
       loadPlatformRegex(); 
     }
-  }, [isOpen, productData, categoriesData]);
+  }, [isOpen, productData]);
 
-  const checkUserRole = async () => {
-    if (auth.currentUser) {
-      const profile = await userService.getUserProfile(auth.currentUser.uid);
-      if (profile) setUserRole(profile.role);
+  // 🛡️ Separate effect for categoriesData so reference updates never reset user's typed form
+  useEffect(() => {
+    if (isOpen && Array.isArray(categoriesData) && categoriesData.length > 0) {
+      setCategories(prev => {
+        const merged = [...prev, ...categoriesData];
+        const { resolvedCategories } = resolveCategoryOptionsAndValue(null, merged);
+        return resolvedCategories;
+      });
     }
-  };
-
-  const loadPricingConfig = async () => {
-    const config = await pricingService.getPricingConfig();
-    setPricingConfig(config);
-  };
-
-  const loadPlatformRegex = async () => {
-    const regexRules = await settingsService.getPlatformRegex();
-    setPlatformRegex(regexRules);
-  };
+  }, [isOpen, categoriesData]);
 
   const isManagerOrOwner = ['Manager', 'Owner', 'manager', 'owner', 'admin', 'Admin', 'ผู้จัดการ', 'เจ้าของ', 'แอดมิน'].includes(userRole);
 
@@ -234,25 +252,30 @@ export default function useProductForm(productData, isOpen, categoriesData = [])
 
   const handlePriceChange = (val, field) => {
     const numVal = Number(val);
-    let newForm = { ...form, [field]: numVal };
-
     if (field === 'retailPrice') {
       setIsAutoCalc(false);
-      newForm.isAutoCalc = false;
-    } else if (field === 'Price' && isAutoCalc && pricingConfig) {
-      const calc = pricingService.calculateRetailPrice(numVal, form.category, pricingConfig);
-      newForm.retailPrice = calc.calculatedPrice;
     }
-    setForm(newForm);
+    setForm(prev => {
+      const next = { ...prev, [field]: numVal };
+      if (field === 'retailPrice') {
+        next.isAutoCalc = false;
+      } else if (field === 'Price' && isAutoCalc && pricingConfig) {
+        const calc = pricingService.calculateRetailPrice(numVal, prev.category, pricingConfig);
+        next.retailPrice = calc.calculatedPrice;
+      }
+      return next;
+    });
   };
 
   const handleCategoryChange = (val) => {
-    let newForm = { ...form, category: val };
-    if (isAutoCalc && pricingConfig && form.Price > 0) {
-      const calc = pricingService.calculateRetailPrice(form.Price, val, pricingConfig);
-      newForm.retailPrice = calc.calculatedPrice;
-    }
-    setForm(newForm);
+    setForm(prev => {
+      const next = { ...prev, category: val };
+      if (isAutoCalc && pricingConfig && prev.Price > 0) {
+        const calc = pricingService.calculateRetailPrice(prev.Price, val, pricingConfig);
+        next.retailPrice = calc.calculatedPrice;
+      }
+      return next;
+    });
   };
 
   const handleAddCategory = async (catNameInput) => {
@@ -299,18 +322,21 @@ export default function useProductForm(productData, isOpen, categoriesData = [])
   const addArrayItem = (e, field, input, setInput) => {
     if (e.key === 'Enter' && input && input.trim()) {
       e.preventDefault();
-      const val = field === 'substituteSkus' ? input.trim().toUpperCase() : input.trim();
-      const currentList = Array.isArray(form[field]) ? form[field] : [];
-      if (!currentList.includes(val)) {
-        setForm({ ...form, [field]: [...currentList, val] });
-      }
+      const val = field === 'substituteSkus' ? input.trim().toUpperCase().replace(/\//g, '-') : input.trim();
+      setForm(prev => {
+        const currentList = Array.isArray(prev[field]) ? prev[field] : [];
+        if (currentList.includes(val)) return prev;
+        return { ...prev, [field]: [...currentList, val] };
+      });
       setInput('');
     }
   };
 
   const removeArrayItem = (field, item) => {
-    const currentList = Array.isArray(form[field]) ? form[field] : [];
-    setForm({ ...form, [field]: currentList.filter(i => i !== item) });
+    setForm(prev => {
+      const currentList = Array.isArray(prev[field]) ? prev[field] : [];
+      return { ...prev, [field]: currentList.filter(i => i !== item) };
+    });
   };
 
   const handleLinkChange = (platform, value) => {

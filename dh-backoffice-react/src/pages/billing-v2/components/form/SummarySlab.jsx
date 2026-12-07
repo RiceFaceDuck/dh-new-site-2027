@@ -1,4 +1,4 @@
-import { Plus, Sparkles, Tag, Wallet, X } from 'lucide-react';
+import { Plus, Settings2, Sparkles, Tag, Wallet, X } from 'lucide-react';
 import { formatMoney } from '../../utils/billingV2Formatters';
 import NumericInput from './NumericInput';
 
@@ -9,7 +9,8 @@ export default function SummarySlab({
   onUpdateOtherFeeRow,
   onRemoveOtherFeeRow,
   onAddOtherFeeRow,
-  onOpenPromoModal
+  onOpenPromoModal,
+  onOpenQuickShippingModal
 }) {
   const MAX_BILL_NOTES = 3;
   const noteLines = String(draft.billNote || '').split(/\r?\n/);
@@ -204,12 +205,12 @@ export default function SummarySlab({
             <span className="text-right bv2-num text-slate-800">{formatMoney(calc.shippingFee)}</span>
           </div>
 
-          <label
-            className={`flex items-center justify-between gap-2 text-[12px] select-none cursor-pointer ${
-              draft.autoShippingEnabled ? 'text-emerald-700 font-semibold' : 'text-slate-600'
-            }`}
-          >
-            <span className="inline-flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <label
+              className={`flex items-center gap-2 text-[12px] select-none cursor-pointer ${
+                draft.autoShippingEnabled ? 'text-emerald-700 font-semibold' : 'text-slate-600'
+              }`}
+            >
               <input
                 type="checkbox"
                 checked={Boolean(draft.autoShippingEnabled)}
@@ -222,13 +223,26 @@ export default function SummarySlab({
                 }}
               />
               <span>ค่าขนส่งอัตโนมัติ (ดึงกฎจากหลังบ้าน)</span>
-            </span>
-            {draft.autoShippingEnabled && calc.autoShipping?.matchedLabel && (
-              <span className="text-[11px] px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 truncate max-w-[160px]">
-                {calc.autoShipping.matchedLabel}
-              </span>
-            )}
-          </label>
+            </label>
+
+            <div className="flex items-center gap-1.5">
+              {draft.autoShippingEnabled && calc.autoShipping?.matchedLabel && (
+                <span className="text-[11px] px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 truncate max-w-[140px]">
+                  {calc.autoShipping.matchedLabel}
+                </span>
+              )}
+              {onOpenQuickShippingModal && (
+                <button
+                  type="button"
+                  onClick={onOpenQuickShippingModal}
+                  className="px-2 py-0.5 rounded text-[11.5px] font-medium bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Settings2 size={12} className="text-blue-600" />
+                  ตั้งค่าด่วน
+                </button>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* R21: Always-visible VAT on Shipping Checkbox */}

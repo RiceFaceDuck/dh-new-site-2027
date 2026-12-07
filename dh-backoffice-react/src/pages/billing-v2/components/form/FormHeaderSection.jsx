@@ -508,20 +508,31 @@ export default function FormHeaderSection({
       </div>
 
       {/* Shipping Method */}
-      <div className="grid grid-cols-1 md:grid-cols-[190px_minmax(260px,400px)_1fr] items-center gap-3">
-        <label className="text-[13.5px] font-medium text-slate-700">การจัดส่ง</label>
-        <select
-          className="bv2-select"
-          value={draft.courier}
-          onChange={(e) => onShippingChange(e.target.value)}
-        >
-          {SHIPPING_METHOD_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        <span className="text-[12px] text-slate-500">
+      <div className="grid grid-cols-1 md:grid-cols-[190px_minmax(260px,400px)_1fr] items-start gap-3">
+        <label className="text-[13.5px] font-medium text-slate-700 md:pt-1.5">การจัดส่ง</label>
+        <div className="space-y-2">
+          <select
+            className="bv2-select w-full"
+            value={draft.courier}
+            onChange={(e) => onShippingChange(e.target.value)}
+          >
+            {SHIPPING_METHOD_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          {draft.courier === 'OTHER' && (
+            <input
+              type="text"
+              className="bv2-input w-full !bg-blue-50/40 !border-blue-300"
+              placeholder="พิมพ์ชื่อขนส่ง เช่น Nim Express, Best Express..."
+              value={draft.customCourier || ''}
+              onChange={(e) => onUpdateDraft({ customCourier: e.target.value })}
+            />
+          )}
+        </div>
+        <span className="text-[12px] text-slate-500 md:pt-1.5">
           เปลี่ยนช่องทางแล้วปรับค่าส่งเริ่มต้นให้อัตโนมัติ
         </span>
       </div>

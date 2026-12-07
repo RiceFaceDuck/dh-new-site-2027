@@ -1,18 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { UploadCloud, Loader2, Star, Trash2, Eye, EyeOff, ImageOff, RefreshCw } from 'lucide-react';
 import { getRenderableImageUrl } from 'dh-shared/src/utils/imageProcessingUtils.js';
 import useProductImageUpload from '../hooks/useProductImageUpload';
 
 /**
  * 🖼️ ProductImageUpload Component (Pure UI Presentation)
- * กล่องลากวางรูปภาพสินค้า พรีวิวภาพใหญ่ และรายการรูปย่อ Thumbnail
- * ลอจิกทั้งหมดถูกแยกออกไปควบคุมผ่าน useProductImageUpload Hook
+ * โฉม Tier High: Gallery Wall Studio Bay + Thumbnail Strip
  */
-export default function ProductImageUpload({ 
-  form, setForm, 
+export default function ProductImageUpload({
+  form, setForm,
   activeImageUrl, setActiveImageUrl,
   isUploading, setIsUploading,
-  uploadProgress, setUploadProgress
+  uploadProgress, setUploadProgress,
+  isImageHealing = false
 }) {
   const [mainImageError, setMainImageError] = useState(false);
   const [failedThumbUrls, setFailedThumbUrls] = useState({});
@@ -46,33 +46,61 @@ export default function ProductImageUpload({
     uploadProgress, setUploadProgress
   });
 
+  const imagesList = Array.isArray(form.images) ? form.images : [];
+
   return (
-    <div className="flex flex-col gap-3">
-      {/* 1. Main Dropzone & Large Preview */}
-      <div 
-        className={`w-full aspect-video rounded-[2px] border-2 border-dashed flex flex-col items-center justify-center overflow-hidden relative group transition-all cursor-pointer shadow-sm
-          ${isDragOver ? 'border-slate-900 bg-slate-200/50 dark:border-orange-500 dark:bg-orange-950/20' : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:border-slate-400'}
-        `}
-        onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}
+    <div className="bg-white dark:bg-slate-900 rounded-xl p-4 shadow-[0_4px_16px_-4px_rgba(15,23,42,0.1)] flex flex-col gap-3 h-full">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-sky-500" />
+          <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+            รูปภาพสินค้า ({imagesList.length})
+          </span>
+          {isImageHealing && (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-600 dark:text-sky-400">
+              <Loader2 size={10} className="animate-spin" /> กำลังดึงรูปเดิม...
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          disabled={isUploading}
+          onClick={() => !isUploading && fileInputRef.current?.click()}
+          className="text-xs font-bold text-sky-600 dark:text-sky-400 hover:underline cursor-pointer disabled:opacity-50"
+        >
+          + เพิ่มรูป
+        </button>
+      </div>
+
+      {/* 1. Gallery Wall Studio Stage */}
+      <div
+        className={`w-full aspect-video rounded-xl border-2 border-dashed flex flex-col items-center justify-center overflow-hidden relative group transition-all cursor-pointer ${
+          isDragOver
+            ? 'border-sky-500 bg-sky-50/80 dark:border-orange-500 dark:bg-orange-950/20'
+            : 'border-slate-300/90 dark:border-slate-700 bg-[#e2e8f2] dark:bg-slate-800/90 hover:border-sky-500'
+        }`}
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
         onClick={() => !isUploading && fileInputRef.current?.click()}
       >
-        <input 
-          type="file" 
-          multiple 
-          accept="image/*" 
-          className="hidden" 
-          ref={fileInputRef} 
-          onChange={e => handleFiles(e.target.files)} 
+        <input
+          type="file"
+          multiple
+          accept="image/*"
+          className="hidden"
+          ref={fileInputRef}
+          onChange={e => handleFiles(e.target.files)}
         />
-        
+
         {isUploading ? (
-          <div className="flex flex-col items-center text-slate-800 dark:text-orange-500">
-            <Loader2 size={36} className="animate-spin mb-2" />
+          <div className="flex flex-col items-center text-slate-800 dark:text-orange-400">
+            <Loader2 size={34} className="animate-spin mb-2" />
             <span className="font-bold text-xs">กำลังอัปโหลดขึ้น Firebase...</span>
-            <span className="text-[10px] font-mono mt-1">{uploadProgress}%</span>
+            <span className="text-[11px] font-mono mt-1">{uploadProgress}%</span>
           </div>
         ) : activeImageUrl ? (
-          <div className="w-full h-full relative bg-white dark:bg-slate-900 flex items-center justify-center">
+          <div className="w-full h-full relative flex items-center justify-center">
             {mainImageError ? (
               <div className="flex flex-col items-center justify-center text-center p-4 text-rose-600 dark:text-rose-400">
                 <ImageOff size={32} className="mb-2 opacity-80" />
@@ -83,86 +111,116 @@ export default function ProductImageUpload({
                 <button
                   type="button"
                   onClick={handleRetryImages}
-                  className="mt-2.5 px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 inline-flex items-center gap-1.5 cursor-pointer z-20"
+                  className="mt-2.5 px-3 py-1 rounded-lg text-[11px] font-bold bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-xs inline-flex items-center gap-1.5 cursor-pointer z-20"
                 >
                   <RefreshCw size={12} /> ลองโหลดใหม่
                 </button>
               </div>
             ) : (
-              <img 
+              <img
                 key={`${activeImageUrl}-${retryCounter}`}
-                src={getRenderableImageUrl(activeImageUrl)} 
-                alt="Active" 
-                className="w-full h-full object-contain" 
+                src={getRenderableImageUrl(activeImageUrl)}
+                alt="Active"
+                className="w-full h-full object-contain p-1"
                 referrerPolicy="no-referrer"
-                onError={() => setMainImageError(true)}  
-                loading="lazy" 
+                onError={() => setMainImageError(true)}
+                loading="lazy"
               />
             )}
-            
-            {activeImageUrl === form.images[0] && (
-              <div className="absolute top-2.5 left-2.5 bg-yellow-400 text-yellow-950 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-[2px] shadow-xs flex items-center gap-1 border border-yellow-500">
-                <Star size={11}/> ภาพปก
+
+            {activeImageUrl === imagesList[0] && (
+              <div className="absolute top-2.5 left-2.5 bg-amber-400 text-amber-950 text-[11px] font-extrabold px-2 py-0.5 rounded-md shadow-sm flex items-center gap-1">
+                <Star size={11} fill="currentColor" /> ภาพปก
               </div>
             )}
             {!mainImageError && (
-              <div className="absolute inset-0 bg-slate-900/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                <span className="text-white font-bold text-xs flex items-center gap-2 bg-black/60 px-3.5 py-2 rounded-xl backdrop-blur-xs border border-white/20">
-                  <UploadCloud size={16}/> ลากภาพวางเพิ่ม
+              <div className="absolute inset-0 bg-slate-900/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                <span className="text-white font-bold text-xs flex items-center gap-2 bg-slate-900/85 px-3.5 py-2 rounded-lg backdrop-blur-xs">
+                  <UploadCloud size={15} /> ลากหรือคลิกเพื่อเพิ่มรูป
                 </span>
               </div>
             )}
           </div>
         ) : (
           <div className="text-center p-4">
-            <div className="w-12 h-12 bg-slate-100 dark:bg-slate-700 shadow-xs border border-slate-300 dark:border-slate-600 rounded-full flex items-center justify-center mx-auto mb-2 text-slate-700 dark:text-slate-200">
+            <div className="w-12 h-12 bg-white dark:bg-slate-700 shadow-sm rounded-full flex items-center justify-center mx-auto mb-2 text-sky-600 dark:text-sky-400">
               <UploadCloud size={22} />
             </div>
-            <p className="font-bold text-sm text-slate-800 dark:text-slate-200">ลากไฟล์ภาพวางที่นี่</p>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 uppercase tracking-wide">หรือคลิกเพื่อเลือกไฟล์</p>
+            <p className="font-bold text-sm text-slate-700 dark:text-slate-200">ลากไฟล์ภาพวางที่นี่</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">คลิกเลือกไฟล์ได้หลายภาพพร้อมกัน</p>
           </div>
         )}
       </div>
-      
+
       {/* 2. Thumbnails Gallery Strip */}
-      {(form.images || []).length > 0 && (
+      {imagesList.length > 0 && (
         <div className="grid grid-cols-5 gap-2">
-          {(form.images || []).map((imgUrl, idx) => {
+          {imagesList.map((imgUrl, idx) => {
             const isHidden = form.hiddenImages?.includes(imgUrl);
+            const isActive = activeImageUrl === imgUrl;
             return (
-              <div key={idx} 
-                   onClick={() => setActiveImageUrl(imgUrl)}
-                   className={`aspect-square rounded-[2px] border-2 overflow-hidden relative group cursor-pointer transition-all bg-white dark:bg-slate-900 shadow-xs
-                   ${activeImageUrl === imgUrl ? 'border-slate-900 dark:border-orange-500 ring-2 ring-slate-900/10' : 'border-slate-300 dark:border-slate-600 hover:border-slate-400'}`}>
-                
+              <div
+                key={imgUrl || idx}
+                onClick={() => setActiveImageUrl(imgUrl)}
+                className={`aspect-square rounded-lg overflow-hidden relative group cursor-pointer transition-all bg-[#e2e8f2] dark:bg-slate-800 ${
+                  isActive ? 'ring-2 ring-sky-600 dark:ring-orange-500 shadow-sm' : 'hover:opacity-90'
+                }`}
+              >
                 {failedThumbUrls[imgUrl] ? (
                   <div className="w-full h-full flex flex-col items-center justify-center bg-rose-50 dark:bg-rose-950/30 text-rose-500 gap-0.5">
                     <ImageOff size={14} />
                     <span className="text-[9px] font-bold">เสีย</span>
                   </div>
                 ) : (
-                  <img 
+                  <img
                     key={`${imgUrl}-${retryCounter}`}
-                    src={getRenderableImageUrl(imgUrl)} 
-                    alt={`Thumb ${idx}`} 
-                    className={`w-full h-full object-cover ${isHidden ? 'opacity-40 grayscale' : ''}`} 
+                    src={getRenderableImageUrl(imgUrl)}
+                    alt={`Thumb ${idx + 1}`}
+                    className={`w-full h-full object-cover ${isHidden ? 'opacity-40 grayscale' : ''}`}
                     referrerPolicy="no-referrer"
-                    onError={() => setFailedThumbUrls(prev => ({ ...prev, [imgUrl]: true }))}  
-                    loading="lazy" 
+                    onError={() => setFailedThumbUrls(prev => ({ ...prev, [imgUrl]: true }))}
+                    loading="lazy"
                   />
                 )}
-                
-                {idx === 0 && <div className="absolute top-0 left-0 bg-yellow-400 text-white p-0.5 rounded-br-lg z-10"><Star size={10}/></div>}
-                {isHidden && <div className="absolute top-0 right-0 bg-slate-500 text-white p-0.5 rounded-bl-lg z-10"><EyeOff size={10}/></div>}
-                
-                <div className="absolute inset-0 bg-dh-main/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-wrap items-center justify-center gap-1.5 backdrop-blur-[1px] p-1">
+
+                {idx === 0 && (
+                  <div className="absolute top-1 left-1 bg-amber-400 text-amber-950 p-0.5 rounded z-10">
+                    <Star size={9} fill="currentColor" />
+                  </div>
+                )}
+                {isHidden && (
+                  <div className="absolute top-1 right-1 bg-slate-700 text-white p-0.5 rounded z-10">
+                    <EyeOff size={9} />
+                  </div>
+                )}
+
+                <div className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1 p-1">
                   {idx !== 0 && (
-                    <button type="button" onClick={(e) => { e.stopPropagation(); setCoverImage(idx); }} className="p-1.5 bg-dh-surface text-yellow-500 rounded-full hover:bg-yellow-50 hover:text-yellow-600 shadow-xs transition-colors" title="ตั้งเป็นภาพปก"><Star size={12}/></button>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setCoverImage(idx); }}
+                      className="p-1 bg-white text-amber-500 rounded-full hover:bg-amber-50 shadow-xs transition-colors cursor-pointer"
+                      title="ตั้งเป็นภาพปก"
+                    >
+                      <Star size={11} />
+                    </button>
                   )}
-                  <button type="button" onClick={(e) => { e.stopPropagation(); toggleVisibility(imgUrl); }} className="p-1.5 bg-dh-surface text-blue-500 rounded-full hover:bg-blue-50 hover:text-blue-600 shadow-xs transition-colors" title={isHidden ? "เปิดแสดงผล" : "ซ่อนภาพนี้"}>
-                    {isHidden ? <Eye size={12}/> : <EyeOff size={12}/>}
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); toggleVisibility(imgUrl); }}
+                    className="p-1 bg-white text-blue-600 rounded-full hover:bg-blue-50 shadow-xs transition-colors cursor-pointer"
+                    title={isHidden ? 'เปิดแสดงผล' : 'ซ่อนภาพนี้'}
+                  >
+                    {isHidden ? <Eye size={11} /> : <EyeOff size={11} />}
                   </button>
-                  <button type="button" onClick={(e) => { e.stopPropagation(); removeImage(idx, imgUrl); }} className="p-1.5 bg-dh-surface text-red-500 rounded-full hover:bg-red-50 hover:text-red-600 shadow-xs transition-colors" title="ลบภาพ"><Trash2 size={12}/></button>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); removeImage(idx, imgUrl); }}
+                    className="p-1 bg-white text-rose-600 rounded-full hover:bg-rose-50 shadow-xs transition-colors cursor-pointer"
+                    title="ลบภาพ"
+                  >
+                    <Trash2 size={11} />
+                  </button>
                 </div>
               </div>
             );

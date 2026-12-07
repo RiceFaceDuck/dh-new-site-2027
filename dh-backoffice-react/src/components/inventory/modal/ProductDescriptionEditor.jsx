@@ -1,23 +1,10 @@
 import React, { useState, useRef, useMemo } from 'react';
-import { 
-  Bold, 
-  Italic, 
-  Heading, 
-  List, 
-  ListOrdered, 
-  Quote, 
-  Minus, 
-  Eye, 
-  Edit3, 
-  Maximize2, 
-  Minimize2,
-  CornerDownLeft,
-  X
+import { createPortal } from 'react-dom';
+import {
+  Bold, Italic, Heading, List, ListOrdered, Quote, Minus,
+  Eye, Edit3, Maximize2, Minimize2, CornerDownLeft
 } from 'lucide-react';
 
-/**
- * Inline formatting renderer for Live Preview
- */
 function renderPreviewInline(text) {
   if (!text) return null;
   const tokens = text.split(/(\*\*.*?\*\*|\*.*?\*|`.*?`|<br\s*\/?>)/g);
@@ -44,13 +31,9 @@ function renderPreviewInline(text) {
   });
 }
 
-/**
- * Full Description Live Preview matching Storefront rendering
- */
 function DescriptionPreview({ text }) {
   const blocks = useMemo(() => {
     if (!text || typeof text !== 'string') return null;
-
     const normalized = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
     const rawChunks = normalized.split(/\n{2,}/);
 
@@ -102,9 +85,7 @@ function DescriptionPreview({ text }) {
       }
 
       const lines = trimmed.split('\n');
-
-      const isBulletList = lines.every(l => /^[-*•]\s+/.test(l.trim()));
-      if (isBulletList) {
+      if (lines.every(l => /^[-*•]\s+/.test(l.trim()))) {
         return (
           <ul key={chunkIdx} className="my-2.5 space-y-1 pl-5 list-disc text-slate-700 dark:text-slate-300 text-xs md:text-sm">
             {lines.map((line, lIdx) => (
@@ -116,8 +97,7 @@ function DescriptionPreview({ text }) {
         );
       }
 
-      const isNumberedList = lines.every(l => /^\d+\.\s+/.test(l.trim()));
-      if (isNumberedList) {
+      if (lines.every(l => /^\d+\.\s+/.test(l.trim()))) {
         return (
           <ol key={chunkIdx} className="my-2.5 space-y-1 pl-5 list-decimal text-slate-700 dark:text-slate-300 text-xs md:text-sm">
             {lines.map((line, lIdx) => (
@@ -153,12 +133,22 @@ function DescriptionPreview({ text }) {
   return <div className="space-y-1">{blocks}</div>;
 }
 
+const TOOLBAR_BUTTONS = [
+  { title: 'ตัวหนา (Bold)', icon: Bold, prefix: '**', suffix: '**', defaultText: 'ข้อความตัวหนา' },
+  { title: 'ตัวเอียง (Italic)', icon: Italic, prefix: '*', suffix: '*', defaultText: 'ข้อความตัวเอียง' },
+  { title: 'หัวข้อ (Heading 3)', icon: Heading, prefix: '### ', suffix: '', defaultText: 'หัวข้อย่อย' },
+  { title: 'รายการจุด (Bullet List)', icon: List, prefix: '- ', suffix: '', defaultText: 'รายการ' },
+  { title: 'รายการลำดับ (Numbered List)', icon: ListOrdered, prefix: '1. ', suffix: '', defaultText: 'ขั้นตอนที่ 1' },
+  { title: 'ข้อความเน้น (Quote)', icon: Quote, prefix: '> ', suffix: '', defaultText: 'ข้อความเน้น' },
+  { title: 'เส้นคั่น (Divider)', icon: Minus, prefix: '\n---\n', suffix: '', defaultText: '' },
+  { title: 'ขึ้นย่อหน้าใหม่ (Paragraph Break)', icon: CornerDownLeft, prefix: '\n\n', suffix: '', defaultText: '' }
+];
+
 export default function ProductDescriptionEditor({ value = '', onChange }) {
   const [activeTab, setActiveTab] = useState('edit'); // 'edit' | 'preview'
   const [isMaximized, setIsMaximized] = useState(false);
   const textareaRef = useRef(null);
 
-  // Helper to insert or wrap markdown at cursor position
   const handleInsert = (prefix, suffix = '', defaultText = '') => {
     const textarea = textareaRef.current;
     const currentVal = value || '';
@@ -175,11 +165,8 @@ export default function ProductDescriptionEditor({ value = '', onChange }) {
 
     const before = currentVal.substring(0, start);
     const after = currentVal.substring(end);
-    const newVal = `${before}${prefix}${content}${suffix}${after}`;
+    onChange(`${before}${prefix}${content}${suffix}${after}`);
 
-    onChange(newVal);
-
-    // Re-focus and position cursor
     setTimeout(() => {
       textarea.focus();
       const newCursorPos = start + prefix.length + content.length + suffix.length;
@@ -190,187 +177,130 @@ export default function ProductDescriptionEditor({ value = '', onChange }) {
     }, 10);
   };
 
-  const toolbarButtons = [
-    {
-      title: 'ตัวหนา (Bold)',
-      icon: <Bold size={13} strokeWidth={2.5} />,
-      action: () => handleInsert('**', '**', 'ข้อความตัวหนา')
-    },
-    {
-      title: 'ตัวเอียง (Italic)',
-      icon: <Italic size={13} strokeWidth={2.5} />,
-      action: () => handleInsert('*', '*', 'ข้อความตัวเอียง')
-    },
-    {
-      title: 'หัวข้อ (Heading 3)',
-      icon: <Heading size={13} strokeWidth={2.5} />,
-      action: () => handleInsert('### ', '', 'หัวข้อย่อย')
-    },
-    {
-      title: 'รายการจุด (Bullet List)',
-      icon: <List size={13} strokeWidth={2.5} />,
-      action: () => handleInsert('- ', '', 'รายการ')
-    },
-    {
-      title: 'รายการลำดับ (Numbered List)',
-      icon: <ListOrdered size={13} strokeWidth={2.5} />,
-      action: () => handleInsert('1. ', '', 'ขั้นตอนที่ 1')
-    },
-    {
-      title: 'ข้อความเน้น (Quote)',
-      icon: <Quote size={13} strokeWidth={2.5} />,
-      action: () => handleInsert('> ', '', 'ข้อความเน้น')
-    },
-    {
-      title: 'เส้นคั่น (Divider)',
-      icon: <Minus size={13} strokeWidth={2.5} />,
-      action: () => handleInsert('\n---\n', '', '')
-    },
-    {
-      title: 'ขึ้นย่อหน้าใหม่ (Paragraph Break)',
-      icon: <CornerDownLeft size={13} strokeWidth={2.5} />,
-      action: () => handleInsert('\n\n', '', '')
-    }
-  ];
-
   return (
-    <div className="flex flex-col">
-      {/* Header bar: Label + Toolbar + Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
-          Full Description (รายละเอียดเชิงลึก)
-        </label>
+    <div className="flex flex-col space-y-2.5">
+      {/* Sub-header controls */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-slate-500 dark:text-slate-400">
+          รองรับ ขึ้นบรรทัดใหม่ / ตัวหนา <code className="text-[11px]">**คำ**</code> / หัวข้อ <code className="text-[11px]">###</code> / รายการ <code className="text-[11px]">-</code>
+        </span>
 
-        <div className="flex items-center gap-1.5">
-          {/* Tab switcher: Edit vs Preview */}
-          <div className="flex items-center bg-slate-100 dark:bg-slate-700 p-0.5 rounded-[2px] border border-slate-300 dark:border-slate-600">
+        <div className="flex items-center gap-2">
+          <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg">
             <button
               type="button"
               onClick={() => setActiveTab('edit')}
-              className={`px-2 py-0.5 text-[11px] font-bold rounded-[2px] transition-all flex items-center gap-1 cursor-pointer ${
+              className={`px-2.5 py-1 text-xs font-bold rounded-md transition-all flex items-center gap-1 cursor-pointer ${
                 activeTab === 'edit'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
-              <Edit3 size={11} /> เขียน
+              <Edit3 size={12} /> เขียน
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('preview')}
-              className={`px-2 py-0.5 text-[11px] font-bold rounded-[2px] transition-all flex items-center gap-1 cursor-pointer ${
+              className={`px-2.5 py-1 text-xs font-bold rounded-md transition-all flex items-center gap-1 cursor-pointer ${
                 activeTab === 'preview'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
-              <Eye size={11} /> ดูตัวอย่าง
+              <Eye size={12} /> ดูตัวอย่าง
             </button>
           </div>
 
-          {/* Maximize / Zen mode button */}
           <button
             type="button"
-            onClick={() => setIsMaximized(!isMaximized)}
-            className="px-2 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-[2px] border border-slate-300 dark:border-slate-600 transition-colors flex items-center gap-1 cursor-pointer"
-            title={isMaximized ? 'ย่อขนาดกลับ' : 'ขยายเต็มตาเพื่อจัดหน้าง่ายขึ้น'}
+            onClick={() => setIsMaximized(true)}
+            className="px-2.5 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+            title="ขยายเต็มตาเพื่อจัดหน้าง่ายขึ้น"
           >
-            {isMaximized ? (
-              <>
-                <Minimize2 size={12} /> <span className="hidden sm:inline">ย่อลง</span>
-              </>
-            ) : (
-              <>
-                <Maximize2 size={12} /> <span className="hidden sm:inline">ขยายดูกว้างขึ้น</span>
-              </>
-            )}
+            <Maximize2 size={12} /> <span className="hidden sm:inline">ขยายดูกว้างขึ้น</span>
           </button>
         </div>
       </div>
 
       {/* Editor Box */}
-      <div className={`border border-slate-300 dark:border-slate-600 rounded-[2px] bg-white dark:bg-slate-900 transition-all flex flex-col ${
-        isMaximized ? 'fixed inset-4 z-50 shadow-2xl p-4 bg-white dark:bg-slate-900 border-2 border-slate-400' : ''
-      }`}>
-        {/* If maximized, show top bar with Close button */}
-        {isMaximized && (
-          <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200 dark:border-slate-700">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-sm text-slate-900 dark:text-slate-100">
-                ✏️ โหมดขยายพื้นที่: จัดระเบียบเนื้อหานำเสนอสินค้า (Full Description)
-              </span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                (ฝั่งซ้าย: พิมพ์จัดรูปแบบ / ฝั่งขวา: แสดงตัวอย่างทันที)
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsMaximized(false)}
-              className="p-1 rounded-[2px] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-              title="ปิดโหมดขยาย"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        )}
-
-        {/* Toolbar */}
-        <div className="flex flex-wrap items-center gap-1 p-1.5 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 rounded-t-[2px]">
-          {toolbarButtons.map((btn, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={btn.action}
-              className="p-1.5 rounded-[2px] hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer flex items-center justify-center active:scale-95"
-              title={btn.title}
-            >
-              {btn.icon}
-            </button>
-          ))}
-          <div className="h-4 w-px bg-slate-300 dark:bg-slate-600 mx-1" />
-          <span className="text-[10px] text-slate-500 dark:text-slate-400 select-none">
-            รองรับ ขึ้นบรรทัดใหม่ / ย่อหน้า / ตัวหนา **คำ** / หัวข้อ ### / รายการ -
-          </span>
+      <div className="rounded-lg overflow-hidden bg-slate-100/90 dark:bg-slate-800">
+        <div className="flex flex-wrap items-center gap-1 px-2.5 py-1.5 bg-slate-200/60 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
+          {TOOLBAR_BUTTONS.map((btn, idx) => {
+            const IconComp = btn.icon;
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => handleInsert(btn.prefix, btn.suffix, btn.defaultText)}
+                className="p-1.5 rounded-md hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer flex items-center justify-center active:scale-95"
+                title={btn.title}
+              >
+                <IconComp size={13} strokeWidth={2.5} />
+              </button>
+            );
+          })}
         </div>
 
-        {/* Body content: Normal mode vs Maximized Split View */}
-        {isMaximized ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 overflow-hidden p-2">
-            {/* Left: Textarea */}
-            <div className="flex flex-col h-full">
-              <div className="text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                ช่องพิมพ์ข้อความ (สามารถใช้ปุ่มเครื่องมือด้านบนช่วยจัดฟอร์แมต)
-              </div>
-              <textarea
-                ref={textareaRef}
-                value={value}
-                onChange={e => onChange(e.target.value)}
-                placeholder="ลงรายละเอียดเชิงลึก คุณสมบัติ จุดเด่น วิธีการใช้งาน การรับประกัน ฯลฯ..."
-                className="w-full flex-1 p-3 border border-slate-300 dark:border-slate-600 rounded-[2px] bg-slate-50/50 dark:bg-slate-950 focus:border-slate-800 dark:focus:border-orange-500 outline-hidden resize-none text-sm font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 transition-all font-mono custom-scrollbar"
-              />
-            </div>
-            {/* Right: Live Preview */}
-            <div className="flex flex-col h-full border border-slate-300 dark:border-slate-700 rounded-[2px] bg-white dark:bg-slate-950 p-4 overflow-y-auto custom-scrollbar">
-              <div className="text-[11px] font-bold text-cyan-600 dark:text-cyan-400 mb-2 border-b border-slate-200 dark:border-slate-800 pb-1">
-                🔍 ตัวอย่างการแสดงผลหน้าเว็บจริง (Live Preview)
-              </div>
-              <DescriptionPreview text={value} />
-            </div>
-          </div>
-        ) : activeTab === 'edit' ? (
+        {activeTab === 'edit' ? (
           <textarea
             ref={textareaRef}
             value={value}
             onChange={e => onChange(e.target.value)}
             placeholder="ลงรายละเอียดเชิงลึก คุณสมบัติ จุดเด่น วิธีการใช้งาน... (ลากมุมขวาล่างเพื่อขยายความสูงได้)"
-            className="w-full p-3 bg-white dark:bg-slate-900 focus:border-slate-800 dark:focus:border-orange-500 outline-hidden resize-y min-h-[140px] text-sm font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 transition-all custom-scrollbar"
+            className="w-full p-3.5 bg-transparent outline-none resize-y min-h-[140px] text-sm font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 transition-all custom-scrollbar"
           />
         ) : (
-          <div className="p-4 min-h-[140px] max-h-[300px] overflow-y-auto bg-slate-50/50 dark:bg-slate-950/50 border-t border-slate-100 dark:border-slate-800 custom-scrollbar">
+          <div className="p-4 min-h-[140px] max-h-[300px] overflow-y-auto bg-white/60 dark:bg-slate-900/50 custom-scrollbar">
             <DescriptionPreview text={value} />
           </div>
         )}
       </div>
+
+      {/* Portal-Safe Maximized Split-View (Never trapped by parent CSS transform) */}
+      {isMaximized && createPortal(
+        <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs p-4 flex items-center justify-center">
+          <div className="w-full max-w-6xl h-[88vh] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl flex flex-col overflow-hidden p-5">
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <span className="font-extrabold text-sm text-slate-900 dark:text-white">
+                  โหมดขยายพื้นที่: จัดระเบียบเนื้อหานำเสนอสินค้า (Full Description)
+                </span>
+                <span className="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">
+                  (ฝั่งซ้าย: พิมพ์จัดรูปแบบ / ฝั่งขวา: แสดงตัวอย่างทันที)
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMaximized(false)}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 cursor-pointer"
+              >
+                <Minimize2 size={14} /> ย่อลง
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 overflow-hidden">
+              <div className="flex flex-col h-full">
+                <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">
+                  ช่องพิมพ์ข้อความ
+                </div>
+                <textarea
+                  value={value}
+                  onChange={e => onChange(e.target.value)}
+                  placeholder="ลงรายละเอียดเชิงลึก คุณสมบัติ จุดเด่น วิธีการใช้งาน การรับประกัน ฯลฯ..."
+                  className="w-full flex-1 p-4 rounded-xl bg-slate-100/80 dark:bg-slate-800 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none resize-none custom-scrollbar"
+                />
+              </div>
+              <div className="flex flex-col h-full rounded-xl bg-slate-50 dark:bg-slate-950 p-4 overflow-y-auto custom-scrollbar">
+                <div className="text-[11px] font-bold text-cyan-600 dark:text-cyan-400 mb-2 border-b border-slate-200 dark:border-slate-800 pb-1">
+                  ตัวอย่างการแสดงผลหน้าเว็บจริง (Live Preview)
+                </div>
+                <DescriptionPreview text={value} />
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

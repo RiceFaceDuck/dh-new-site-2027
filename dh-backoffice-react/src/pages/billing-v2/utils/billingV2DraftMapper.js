@@ -120,6 +120,7 @@ export const createBlankDraft = (staffNickname, currentUserUid = null) => ({
   source: 'pos',
   fulfillmentType: 'Delivery',
   courier: 'KEX',
+  customCourier: '',
   shippingFee: '',
   autoShippingEnabled: false,
   vatType: 'exempt',
@@ -272,12 +273,20 @@ export function hydrateDraftFromOrder(
     channel: order.channel || (order.isWebOrder ? 'storefront' : 'pos'),
     source: order.source || (order.isWebOrder ? 'storefront' : 'pos'),
     fulfillmentType: order.fulfillmentType || 'Delivery',
-    courier:
-      order.fulfillmentType === 'StorePickup'
-        ? 'StorePickup'
-        : order.fulfillmentType === 'ZeerBranch'
-          ? 'ZeerBranch'
-          : order.courier || order.shippingMethod || 'KEX',
+    ...(() => {
+      if (order.fulfillmentType === 'StorePickup') {
+        return { courier: 'StorePickup', customCourier: '' };
+      }
+      if (order.fulfillmentType === 'ZeerBranch') {
+        return { courier: 'ZeerBranch', customCourier: '' };
+      }
+      const rawCourier = String(order.courier || order.shippingMethod || 'KEX').trim() || 'KEX';
+      const knownCodes = new Set(['KEX', 'FLASH', 'JT', 'SPX', 'EMS', 'GRAB', 'StorePickup', 'ZeerBranch', 'OTHER']);
+      if (knownCodes.has(rawCourier)) {
+        return { courier: rawCourier, customCourier: '' };
+      }
+      return { courier: 'OTHER', customCourier: rawCourier };
+    })(),
     shippingFee: sanitizeNum(order.shippingFee ?? order.shippingCost ?? 0),
     vatType: orderVatType,
     vatOnShipping: Boolean(order.vatOnShipping),
@@ -491,7 +500,12 @@ export function buildBillingV2OrderPayload({
       };
     })(),
     fulfillmentType: draft.fulfillmentType || 'Delivery',
-    courier: draft.fulfillmentType === 'Delivery' ? draft.courier || 'KEX' : null,
+    courier:
+      draft.fulfillmentType === 'Delivery'
+        ? draft.courier === 'OTHER'
+          ? String(draft.customCourier || '').trim() || 'อื่นๆ'
+          : draft.courier || 'KEX'
+        : null,
     receiptFormat: draft.receiptFormat || 'short',
     priceMode: draft.priceMode || 'wholesale',
     vatType: draft.vatType || 'exempt',

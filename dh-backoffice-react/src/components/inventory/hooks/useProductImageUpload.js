@@ -12,9 +12,7 @@ export default function useProductImageUpload({
   setForm,
   activeImageUrl,
   setActiveImageUrl,
-  isUploading,
   setIsUploading,
-  uploadProgress,
   setUploadProgress
 }) {
   const [isDragOver, setIsDragOver] = useState(false);
@@ -84,21 +82,23 @@ export default function useProductImageUpload({
   };
 
   const removeImage = async (indexToRemove, urlToRemove) => {
-    setForm(prev => {
-      const currentImages = Array.isArray(prev.images) ? prev.images : [];
-      const currentHidden = Array.isArray(prev.hiddenImages) ? prev.hiddenImages : [];
-      const newImages = currentImages.filter((_, idx) => idx !== indexToRemove);
-      const newHidden = urlToRemove ? currentHidden.filter(url => url !== urlToRemove) : currentHidden;
+    const currentImages = Array.isArray(form?.images) ? form.images : [];
+    const newImages = currentImages.filter((_, idx) => idx !== indexToRemove);
+    if (activeImageUrl === urlToRemove) {
+      setActiveImageUrl(newImages.length > 0 ? newImages[0] : '');
+    }
 
-      if (activeImageUrl === urlToRemove) {
-        setActiveImageUrl(newImages.length > 0 ? newImages[0] : '');
-      }
+    setForm(prev => {
+      const prevImages = Array.isArray(prev.images) ? prev.images : [];
+      const currentHidden = Array.isArray(prev.hiddenImages) ? prev.hiddenImages : [];
+      const filteredImages = prevImages.filter((_, idx) => idx !== indexToRemove);
+      const newHidden = urlToRemove ? currentHidden.filter(url => url !== urlToRemove) : currentHidden;
 
       return {
         ...prev,
-        images: newImages,
+        images: filteredImages,
         hiddenImages: newHidden,
-        image: newImages[0] || null
+        image: filteredImages[0] || null
       };
     });
 
@@ -115,13 +115,18 @@ export default function useProductImageUpload({
 
   const setCoverImage = (indexToCover) => {
     if (indexToCover === 0) return;
+    const currentImages = Array.isArray(form?.images) ? form.images : [];
+    const selectedUrl = currentImages[indexToCover];
+    if (selectedUrl) {
+      setActiveImageUrl(selectedUrl);
+    }
+
     setForm(prev => {
-      const currentImages = Array.isArray(prev.images) ? prev.images : [];
-      const newImages = [...currentImages];
+      const prevImages = Array.isArray(prev.images) ? prev.images : [];
+      const newImages = [...prevImages];
       const selected = newImages.splice(indexToCover, 1)[0];
       if (selected) {
         newImages.unshift(selected);
-        setActiveImageUrl(selected);
       }
       return {
         ...prev,

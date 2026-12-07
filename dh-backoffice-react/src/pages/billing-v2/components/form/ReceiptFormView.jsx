@@ -6,6 +6,7 @@ import FormHeaderSection from './FormHeaderSection';
 import LineItemsTable from './LineItemsTable';
 import SummarySlab from './SummarySlab';
 import PaymentAndSlipSection from './PaymentAndSlipSection';
+import { useQuickShippingRules } from '../../hooks/useQuickShippingRules';
 
 const ReceiptTemplate = lazy(() => import('../../../../components/billing/pos/ReceiptTemplate'));
 const QuickAddCustomerV2Modal = lazy(() => import('../modals/QuickAddCustomerV2Modal'));
@@ -14,6 +15,7 @@ const QuickCreateSkuV2Modal = lazy(() => import('../modals/QuickCreateSkuV2Modal
 const PromoV2Modal = lazy(() => import('../modals/PromoV2Modal'));
 const FreebieV2Modal = lazy(() => import('../modals/FreebieV2Modal'));
 const DefaultTermsV2Modal = lazy(() => import('../modals/DefaultTermsV2Modal'));
+const QuickShippingRulesModal = lazy(() => import('../modals/QuickShippingRulesModal'));
 
 export default function ReceiptFormView({
   form,
@@ -27,7 +29,14 @@ export default function ReceiptFormView({
   const [showPromoModal, setShowPromoModal] = useState(false);
   const [showFreebieModal, setShowFreebieModal] = useState(false);
   const [showDefaultTermsModal, setShowDefaultTermsModal] = useState(false);
+  const [showQuickShippingModal, setShowQuickShippingModal] = useState(false);
   const [showA5Preview, setShowA5Preview] = useState(false);
+
+  const quickShipping = useQuickShippingRules({
+    isOpen: showQuickShippingModal,
+    currentUserUid: form.currentUserUid,
+    onChanged: form.refreshShippingRules
+  });
   const [showEditCustomer, setShowEditCustomer] = useState(false);
   const [editCustomerTarget, setEditCustomerTarget] = useState(null);
   const [isLoadingEditProfile, setIsLoadingEditProfile] = useState(false);
@@ -161,6 +170,7 @@ export default function ReceiptFormView({
           onRemoveOtherFeeRow={form.removeOtherFeeRow}
           onAddOtherFeeRow={form.addOtherFeeRow}
           onOpenPromoModal={() => setShowPromoModal(true)}
+          onOpenQuickShippingModal={() => setShowQuickShippingModal(true)}
         />
 
         <PaymentAndSlipSection
@@ -295,6 +305,22 @@ export default function ReceiptFormView({
             hasManagerAccess={form.hasManagerAccess}
             onSave={form.handleSaveDefaultTerms}
             onClose={() => setShowDefaultTermsModal(false)}
+          />
+        </Suspense>
+      )}
+
+      {showQuickShippingModal && (
+        <Suspense fallback={null}>
+          <QuickShippingRulesModal
+            isOpen={showQuickShippingModal}
+            onClose={() => setShowQuickShippingModal(false)}
+            rules={quickShipping.rules}
+            defaultFee={quickShipping.defaultFee}
+            isSaving={quickShipping.isSaving}
+            onSaveDefaultFee={quickShipping.handleSaveDefaultFee}
+            onAddRule={quickShipping.handleAddRule}
+            onToggleRule={quickShipping.handleToggleRule}
+            onDeleteRule={quickShipping.handleDeleteRule}
           />
         </Suspense>
       )}

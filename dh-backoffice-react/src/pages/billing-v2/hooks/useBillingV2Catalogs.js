@@ -324,6 +324,26 @@ export function useBillingV2Catalogs() {
     }
   }, []);
 
+  const refreshShippingRules = useCallback(async () => {
+    try {
+      const [rules, cfg] = await Promise.all([
+        shippingService.getActiveShippingRules?.() || [],
+        shippingService.getShippingConfig?.() || { defaultShippingFee: 60 }
+      ]);
+      const safeRules = Array.isArray(rules) ? rules : [];
+      const parsedFee = Number(cfg?.defaultShippingFee);
+      const safeDefaultFee = Number.isFinite(parsedFee) && parsedFee >= 0 ? parsedFee : 60;
+      writeSessionCache(SHIPPING_CACHE_TIME_KEY, {
+        [SHIPPING_RULES_CACHE_KEY]: safeRules,
+        [SHIPPING_CONFIG_CACHE_KEY]: { defaultShippingFee: safeDefaultFee }
+      });
+      setShippingRules(safeRules);
+      setDefaultShippingFee(safeDefaultFee);
+    } catch (err) {
+      console.warn('[BillingV2] Refresh shipping rules warning:', err);
+    }
+  }, []);
+
   return {
     products,
     activePromotions,
@@ -331,6 +351,7 @@ export function useBillingV2Catalogs() {
     creditConfig,
     shippingRules,
     defaultShippingFee,
+    refreshShippingRules,
     defaultTermsConfig,
     saveDefaultTerms,
     upsertLocalProduct,
