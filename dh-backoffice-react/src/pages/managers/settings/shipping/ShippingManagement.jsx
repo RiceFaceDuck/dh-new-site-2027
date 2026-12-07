@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Truck, AlertCircle, ArrowLeft, Save, Sparkles } from 'lucide-react';
+import { Truck, BookOpen, ArrowLeft, Save } from 'lucide-react';
 import { useShippingManagement } from './hooks/useShippingManagement';
 import ShippingRuleForm from './components/ShippingRuleForm';
 import ShippingRuleList from './components/ShippingRuleList';
@@ -25,7 +25,6 @@ export default function ShippingManagement() {
     handleRemoveCondition,
     handleConditionChange,
     defaultShippingFee,
-    setDefaultShippingFee,
     isSavingDefaultFee,
     handleSaveDefaultFee
   } = useShippingManagement();
@@ -39,121 +38,121 @@ export default function ShippingManagement() {
   }, [defaultShippingFee]);
 
   return (
-    <div className="w-full p-4 sm:p-6 lg:p-8 space-y-6 animate-in fade-in duration-500">
-      <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-black text-slate-800 flex items-center gap-3">
-            <div className="w-10 h-10 bg-emerald-100 text-emerald-600 rounded-xl flex items-center justify-center">
-               <Truck size={20} />
-            </div>
-            จัดการเงื่อนไขค่าจัดส่ง (Shipping Rules)
-          </h2>
-          <p className="text-sm text-slate-500 mt-2 font-medium">
-            ตั้งค่าเรทราคาจัดส่งอัตโนมัติ เพื่อให้หน้าจอพนักงานขายประเมินราคาได้ทันที
-          </p>
-        </div>
-        
-        <div className="flex items-center gap-2.5 shrink-0 w-full sm:w-auto justify-end">
-          <button 
-              onClick={() => navigate('/managers')} 
-              className="flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-slate-600 bg-slate-50 hover:bg-slate-100 rounded-xl transition-colors border border-slate-200 shadow-xs dh-active-press shrink-0"
-          >
-              <ArrowLeft size={16} /> กลับไปแผงควบคุม
-          </button>
-          <button 
-              onClick={() => setIsGuideOpen(true)} 
-              className="flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-emerald-600 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition-colors border border-emerald-200 shadow-xs dh-active-press shrink-0"
-          >
-              <AlertCircle size={16} /> คู่มือการใช้งาน
-          </button>
-        </div>
-      </div>
-
-      {/* 📦 การตั้งค่าค่าจัดส่งเริ่มต้น (Default Fallback Fee) */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-            <Sparkles size={20} />
+    <div className="min-h-screen flex flex-col bg-[#f1f5f9]">
+      {/* Sticky Navy Topbar (Design System v2 Standard) */}
+      <header className="sticky top-0 z-30 bg-[#12263f] border-b border-slate-800 px-6 py-3 flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+            <Truck size={18} className="text-white" strokeWidth={1.85} />
           </div>
-          <div>
-            <h3 className="text-base font-bold text-slate-800">
-              ค่าจัดส่งเริ่มต้น (Default Shipping Fee)
-            </h3>
-            <p className="text-xs text-slate-500 font-medium">
-              หากสินค้าในบิลไม่ตรงกับเงื่อนไขจัดส่งใดๆ เลย ระบบ POS และหน้าเว็บจะคิดค่าส่งเริ่มต้นนี้ให้อัตโนมัติ (ค่าเริ่มต้นแนะนำ: 60 บาท)
+          <div className="min-w-0">
+            <h1 className="text-[16.5px] font-semibold text-white tracking-tight truncate">
+              จัดการเงื่อนไขค่าจัดส่ง (Shipping Rules)
+            </h1>
+            <p className="text-[11.5px] text-slate-300 truncate">
+              ตั้งค่าเรทราคาจัดส่งอัตโนมัติ เพื่อให้หน้าเปิดบิลและหน้าร้านประเมินราคาได้ทันที
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <div className="relative flex items-center">
-            <input 
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsGuideOpen(true)}
+            className="h-[32px] px-3 rounded text-[12.5px] font-medium bg-white/10 text-white border border-white/20 hover:bg-white/20 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <BookOpen size={14} /> คู่มือการใช้งาน
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/managers')}
+            className="h-[32px] px-3 rounded text-[12.5px] font-medium bg-white text-slate-800 hover:bg-slate-100 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <ArrowLeft size={14} /> กลับไปแผงควบคุม
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-[1320px] w-full mx-auto px-6 py-5 space-y-4">
+        {/* Compact Default Shipping Fee Strip */}
+        <section className="bg-white rounded-lg border border-slate-200 px-5 py-3.5 flex items-center justify-between gap-4 flex-wrap">
+          <div>
+            <h2 className="text-[13.5px] font-semibold text-slate-900">
+              ค่าจัดส่งเริ่มต้น (Default Shipping Fee)
+            </h2>
+            <p className="text-[12px] text-slate-500">
+              หากสินค้าในบิลไม่ตรงกับเงื่อนไขจัดส่งใดๆ เลย ระบบ POS และหน้าเว็บจะคิดค่าส่งเริ่มต้นนี้ให้อัตโนมัติ (แนะนำ: 60 บาท)
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
               type="number"
               min="0"
               value={localDefaultFee}
               onChange={(e) => setLocalDefaultFee(e.target.value)}
-              className="w-28 px-3 py-2 text-sm font-black text-right border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+              className="w-[92px] h-[34px] px-2.5 text-right text-[13.5px] font-semibold text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500"
               placeholder="60"
             />
-            <span className="ml-2 text-sm font-bold text-slate-600">บาท</span>
+            <span className="text-[13px] text-slate-600">บาท</span>
+            <button
+              type="button"
+              onClick={() => handleSaveDefaultFee(localDefaultFee)}
+              disabled={isSavingDefaultFee || Number(localDefaultFee) === defaultShippingFee}
+              className="h-[34px] px-4 rounded text-[12.5px] font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Save size={14} /> {isSavingDefaultFee ? 'กำลังบันทึก...' : 'บันทึก'}
+            </button>
           </div>
-          <button
-            onClick={() => handleSaveDefaultFee(localDefaultFee)}
-            disabled={isSavingDefaultFee || Number(localDefaultFee) === defaultShippingFee}
-            className="flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-all shadow-xs cursor-pointer"
-          >
-            <Save size={16} /> {isSavingDefaultFee ? 'กำลังบันทึก...' : 'บันทึก'}
-          </button>
+        </section>
+
+        {/* Split Workspace: Form (Left) + Rules List (Right) */}
+        <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-4 items-start">
+          <div>
+            <ShippingRuleForm
+              form={form}
+              setForm={setForm}
+              categories={categories}
+              editingRuleId={editingRuleId}
+              handleCancelEdit={handleCancelEdit}
+              handleSaveRule={handleSaveRule}
+              isProcessing={isProcessing}
+              handleAddCondition={handleAddCondition}
+              handleRemoveCondition={handleRemoveCondition}
+              handleConditionChange={handleConditionChange}
+            />
+          </div>
+
+          <div>
+            <ShippingRuleList
+              rules={rules}
+              loading={loading}
+              editingRuleId={editingRuleId}
+              handleEditRule={handleEditRule}
+              toggleActive={toggleActive}
+              deleteRule={deleteRule}
+            />
+          </div>
         </div>
-      </div>
+      </main>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        <div className="lg:col-span-1">
-          <ShippingRuleForm 
-            form={form} 
-            setForm={setForm} 
-            categories={categories}
-            editingRuleId={editingRuleId}
-            handleCancelEdit={handleCancelEdit}
-            handleSaveRule={handleSaveRule} 
-            isProcessing={isProcessing} 
-            handleAddCondition={handleAddCondition}
-            handleRemoveCondition={handleRemoveCondition}
-            handleConditionChange={handleConditionChange}
-          />
-        </div>
-
-        <div className="lg:col-span-2">
-          <ShippingRuleList 
-            rules={rules} 
-            loading={loading} 
-            editingRuleId={editingRuleId}
-            handleEditRule={handleEditRule}
-            toggleActive={toggleActive} 
-            deleteRule={deleteRule} 
-          />
-        </div>
-
-      </div>
-
-      <GuideModal 
+      <GuideModal
         isOpen={isGuideOpen}
         onClose={() => setIsGuideOpen(false)}
         title="คู่มือ: จัดการเงื่อนไขค่าจัดส่ง"
         icon={Truck}
         config={{
-            description: "หน้าจอนี้ใช้สำหรับกำหนดกฎเกณฑ์ค่าจัดส่งสินค้า โดยระบบจะนำไปคำนวณในหน้าตะกร้าสินค้า (Checkout) ให้อัตโนมัติ",
-            howTo: [
-                "<strong>เพิ่มเงื่อนไข:</strong> เลือกบริษัทขนส่ง, ประเภทสินค้า, จำนวนชิ้นขั้นต่ำ-สูงสุด, และระบุค่าส่ง จากนั้นกดบันทึก",
-                "<strong>เปิด/ปิด:</strong> สามารถใช้ปุ่ม ปิด/เปิดใช้ เพื่อระงับการใช้งานเงื่อนไขนั้นชั่วคราวได้โดยไม่ต้องลบ",
-                "<strong>การลบ:</strong> กดรูปถังขยะเพื่อลบเงื่อนไขทิ้งอย่างถาวร (จะถูกบันทึกลงใน History Log เพื่อตรวจสอบด้วย)"
-            ],
-            tips: [
-                "กฎจะถูกเรียงลำดับความสำคัญโดยอิงจาก จำนวนชิ้นที่น้อยกว่า จะถูกนำมาพิจารณาก่อน",
-                "หากต้องการตั้งค่าให้สินค้าชิ้นที่ 6 ขึ้นไปคิดราคาเหมา ให้ตั้งค่า จำนวนสูงสุด เป็นตัวเลขเยอะๆ (เช่น 9999)"
-            ],
-            expectedResults: "เมื่อลูกค้ากดสั่งซื้อหรือพนักงานสร้างบิล ระบบจะค้นหาบริษัทจัดส่งและจำนวนชิ้นที่ตรงตามเงื่อนไขนี้ และบวกค่าจัดส่งเข้าไปในบิลอัตโนมัติ"
+          description: 'หน้าจอนี้ใช้สำหรับกำหนดกฎเกณฑ์ค่าจัดส่งสินค้า โดยระบบจะนำไปคำนวณในหน้าตะกร้าสินค้า (Checkout) และหน้าเปิดบิลให้อัตโนมัติ',
+          howTo: [
+            '<strong>เพิ่มเงื่อนไข:</strong> เลือกบริษัทขนส่ง, ประเภทสินค้า, จำนวนชิ้นขั้นต่ำ-สูงสุด, และระบุค่าส่ง จากนั้นกดบันทึก',
+            '<strong>เปิด/ปิด:</strong> สามารถใช้ปุ่ม เปิดใช้งาน/ปิดไว้ เพื่อระงับการใช้งานเงื่อนไขนั้นชั่วคราวได้โดยไม่ต้องลบ',
+            '<strong>การลบ:</strong> กดรูปถังขยะเพื่อลบเงื่อนไขทิ้ง (จะถูกบันทึกลงใน History Log เพื่อตรวจสอบด้วย)'
+          ],
+          tips: [
+            'กฎจะถูกเรียงลำดับความสำคัญโดยอิงจาก จำนวนชิ้นที่น้อยกว่า จะถูกนำมาพิจารณาก่อน',
+            'หากต้องการตั้งค่าให้สินค้าชิ้นที่ 6 ขึ้นไปคิดราคาเหมา ให้ตั้งค่า จำนวนสูงสุด เป็นตัวเลขเยอะๆ (เช่น 9999)'
+          ],
+          expectedResults: 'เมื่อลูกค้ากดสั่งซื้อหรือพนักงานเปิดโหมดคำนวณอัตโนมัติในหน้าบิล ระบบจะค้นหาเงื่อนไขที่ตรงกันและบวกค่าจัดส่งให้อัตโนมัติ'
         }}
       />
     </div>
