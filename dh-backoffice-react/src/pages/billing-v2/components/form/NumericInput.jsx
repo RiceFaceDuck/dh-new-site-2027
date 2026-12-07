@@ -27,7 +27,7 @@ const NumericInput = forwardRef(function NumericInput(
   {
     value,
     onChange,
-    min = 0,
+    min,
     allowDecimal = true,
     allowNegative = false,
     emptyFallback = 0,
@@ -44,6 +44,8 @@ const NumericInput = forwardRef(function NumericInput(
 ) {
   const [isFocused, setIsFocused] = useState(false);
   const [draftText, setDraftText] = useState('');
+
+  const effectiveMin = min !== undefined ? min : (allowNegative ? undefined : 0);
 
   const externalText =
     value === '' || value === null || value === undefined ? '' : String(value);
@@ -89,7 +91,7 @@ const NumericInput = forwardRef(function NumericInput(
       return;
     }
 
-    const clamped = typeof min === 'number' ? Math.max(min, parsed) : parsed;
+    const clamped = typeof effectiveMin === 'number' ? Math.max(effectiveMin, parsed) : parsed;
     onChange?.(clamped);
   };
 
@@ -108,7 +110,7 @@ const NumericInput = forwardRef(function NumericInput(
         if (!Number.isFinite(parsed)) {
           onChange?.('');
         } else {
-          const clamped = typeof min === 'number' ? Math.max(min, parsed) : parsed;
+          const clamped = typeof effectiveMin === 'number' ? Math.max(effectiveMin, parsed) : parsed;
           onChange?.(String(clamped));
         }
       }
@@ -119,12 +121,12 @@ const NumericInput = forwardRef(function NumericInput(
       draftText === '-.'
     ) {
       const fallback =
-        typeof min === 'number' ? Math.max(min, emptyFallback) : emptyFallback;
+        typeof effectiveMin === 'number' ? Math.max(effectiveMin, emptyFallback) : emptyFallback;
       onChange?.(fallback);
     } else {
       const parsed = allowDecimal ? Number(draftText) : parseInt(draftText, 10);
       const valid = Number.isFinite(parsed) ? parsed : emptyFallback;
-      const clamped = typeof min === 'number' ? Math.max(min, valid) : valid;
+      const clamped = typeof effectiveMin === 'number' ? Math.max(effectiveMin, valid) : valid;
       onChange?.(clamped);
     }
     onBlur?.(e);
