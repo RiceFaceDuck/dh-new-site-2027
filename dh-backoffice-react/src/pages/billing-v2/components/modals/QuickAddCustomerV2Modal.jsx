@@ -191,8 +191,9 @@ export default function QuickAddCustomerV2Modal({
                     onChange={(e) => setRole(e.target.value)}
                     className="w-full h-9 px-2.5 text-[13.5px] bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
                   >
-                    <option value="ร้านช่าง (Wholesale)">ร้านช่าง (ราคาส่ง)</option>
-                    <option value="นิติบุคคล (VIP)">นิติบุคคล (VIP)</option>
+                    <option value="ร้านช่าง">ร้านช่าง (ราคาส่ง)</option>
+                    <option value="ลูกค้ารายใหญ่">ลูกค้ารายใหญ่</option>
+                    <option value="VIP Enterprise Partner">VIP Enterprise Partner</option>
                     <option value="Member / General">ลูกค้าทั่วไป</option>
                   </select>
                 </div>

@@ -89,6 +89,7 @@ export function resolveCustomerType(customer, priceMode = 'wholesale') {
   if (
     roleStr.includes('WHOLESALE') ||
     roleStr.includes('ช่าง') ||
+    roleStr.includes('รายใหญ่') ||
     roleStr.includes('PARTNER') ||
     roleStr.includes('ENTERPRISE') ||
     String(customer.accountName || '').includes('บริษัท')

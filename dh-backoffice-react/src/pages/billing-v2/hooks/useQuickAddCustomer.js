@@ -12,7 +12,7 @@ export function useQuickAddCustomer({ isOpen, initialQuery = '', existingCustome
 
   const [accountName, setAccountName] = useState('');
   const [phone, setPhone] = useState('');
-  const [role, setRole] = useState('ร้านช่าง (Wholesale)');
+  const [role, setRole] = useState('ร้านช่าง');
   const [addressLine, setAddressLine] = useState('');
   const [parsedMeta, setParsedMeta] = useState({});
 
@@ -46,7 +46,7 @@ export function useQuickAddCustomer({ isOpen, initialQuery = '', existingCustome
   useEffect(() => {
     if (!isOpen) return;
     setFormExpanded(false);
-    setRole('ร้านช่าง (Wholesale)');
+    setRole('ร้านช่าง');
     const seed = String(initialQuery || '').trim();
     if (seed) {
       handlePasteChange(seed);

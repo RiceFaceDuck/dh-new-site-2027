@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ImageOff, PackagePlus, PenLine } from 'lucide-react';
+import { Database, ImageOff, PackagePlus, PenLine } from 'lucide-react';
 import { getRenderableImageUrl, handleImageError } from 'dh-shared';
 import { formatMoney } from '../../utils/billingV2Formatters';
 import { resolveStockNum } from '../../utils/productSearchRanker';
@@ -228,8 +228,12 @@ export default function ProductSearchPortal({
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="bv2-num px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold border border-slate-200 shrink-0">
-                      {p.sku}
+                    <span
+                      title="สินค้าจากฐานข้อมูลคลัง"
+                      className="inline-flex items-center gap-1 bv2-num px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold border border-indigo-200 shrink-0"
+                    >
+                      <span>{p.sku}</span>
+                      <Database size={11} className="text-indigo-500 shrink-0" aria-hidden="true" />
                     </span>
                     <span className="text-[13px] font-medium text-slate-900 line-clamp-2 leading-snug">
                       {p.name}
@@ -257,27 +261,9 @@ export default function ProductSearchPortal({
             );
           })}
 
-          {/* Sticky Bottom Quick Actions (Custom Item + Quick SKU) */}
-          <div className="sticky bottom-0 z-10 flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-t border-slate-200 flex-wrap">
-            {trimmedQuery ? (
-              <button
-                type="button"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  onCommitCustomItem(openRowDropdown, activeRowQuery);
-                }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 cursor-pointer"
-              >
-                <PenLine size={13} />
-                ขาย &ldquo;{trimmedQuery}&rdquo; แบบพิมพ์เอง
-              </button>
-            ) : (
-              <span className="text-[11.5px] text-slate-400">
-                พิมพ์ชื่อเองได้เลยแม้ไม่มีในคลัง
-              </span>
-            )}
-
-            {onOpenQuickSku && (
+          {/* Sticky Bottom Quick Action (Quick SKU only when matches exist) */}
+          {onOpenQuickSku && (
+            <div className="sticky bottom-0 z-10 flex items-center justify-end gap-2 px-3 py-2 bg-slate-50 border-t border-slate-200 flex-wrap">
               <button
                 type="button"
                 onMouseDown={triggerQuickSku}
@@ -286,8 +272,8 @@ export default function ProductSearchPortal({
                 <PackagePlus size={13} />
                 + สร้าง / เปิดขาย SKU ด่วน
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </>
       )}
       </div>
