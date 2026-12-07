@@ -42,10 +42,10 @@ class BigSellerFullCatalogExportService {
           .map(item => {
             const sku = String(item.sku || item.id || '').trim().toUpperCase();
             const stock = Number(item.stockQuantity ?? item.qty ?? 0);
-            const rp = parsePrice(item.retailPrice ?? item.Price ?? item.price ?? item.wholesalePrice);
-            const wp = parsePrice(item.wholesalePrice ?? item.price ?? item.Price);
-            const price = wp > 0 ? wp : (rp > 0 ? rp : 0);
-            const retail = rp > 0 ? rp : price;
+            const rp = parsePrice(item.retailPrice ?? item.RetailPrice ?? 0);
+            const wp = parsePrice(item.wholesalePrice ?? item.Price ?? item.price ?? 0);
+            const price = wp > 0 ? wp : 0;
+            const retail = rp > 0 ? rp : 0;
             const effectiveBuffer = resolveEffectiveBuffer(item.bufferStock, bufferStock);
             const countStock = calculateAvailableStock(stock, effectiveBuffer);
             return {

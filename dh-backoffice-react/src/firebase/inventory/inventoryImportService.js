@@ -191,6 +191,7 @@ export const inventoryImportService = {
           delete productDataToSave._addStockAmount;
           delete productDataToSave._hasStockConflict;
           delete productDataToSave._status;
+          delete productDataToSave._retailMode;
           const adjustmentDiff = productDataToSave._adjustmentDiff;
           delete productDataToSave._adjustmentDiff;
 

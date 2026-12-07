@@ -39,8 +39,10 @@ export function sanitizeStorefrontProduct(item) {
   // ป้องกันสินค้าที่ถูกปิดการใช้งาน
   if (item.isActive === false) return null;
 
-  const price = Number(item.retailPrice ?? item.Price ?? item.price ?? item.wholesalePrice ?? 0) || 0;
+  const rawRetail = Number(item.retailPrice ?? item.RetailPrice ?? 0);
+  const price = Number.isFinite(rawRetail) && rawRetail > 0 ? rawRetail : 0;
   const stock = Number(item.stockQuantity ?? item.stock ?? 0) || 0;
+  const inStock = price > 0 && stock > 0;
   const image = (Array.isArray(item.images) && item.images[0]) || item.image || item.imageUrl || null;
 
   return {
@@ -55,7 +57,7 @@ export function sanitizeStorefrontProduct(item) {
     retailPrice: price,
     stockQuantity: stock,
     stock,
-    inStock: stock > 0,
+    inStock,
     images: Array.isArray(item.images) && item.images.length > 0 ? item.images : (image ? [image] : []),
     image,
     imageUrl: image,

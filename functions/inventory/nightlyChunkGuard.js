@@ -41,7 +41,7 @@ const rebuildAllChunksLogic = async (db) => {
           sku,
           name: String(data.name || data.productName || '').trim(),
           price: Number(data.Price ?? data.price ?? data.wholesalePrice ?? 0),
-          retailPrice: Number(data.retailPrice ?? data.price ?? data.Price ?? 0),
+          retailPrice: Number(data.retailPrice ?? data.RetailPrice ?? 0) || 0,
           stockQuantity: Number(data.stockQuantity ?? data.qty ?? 0),
           category: String(data.category || 'General').trim(),
           brand: String(data.brand || 'OEM').trim(),
@@ -72,13 +72,13 @@ const rebuildAllChunksLogic = async (db) => {
       items: sortedHomeItems.map(p => ({
         sku: p.sku,
         name: p.name,
-        price: p.price,
+        price: p.retailPrice,
         retailPrice: p.retailPrice,
         stockQuantity: p.stockQuantity,
         category: p.category,
         brand: p.brand,
         imageUrl: p.images[0] || null,
-        inStock: p.inStock
+        inStock: p.retailPrice > 0 && p.inStock
       }))
     };
 
@@ -127,12 +127,12 @@ const rebuildAllChunksLogic = async (db) => {
           items: sortedItems.slice(0, 50).map(p => ({
             sku: p.sku,
             name: p.name,
-            price: p.price,
+            price: p.retailPrice,
             retailPrice: p.retailPrice,
             stockQuantity: p.stockQuantity,
             brand: p.brand,
             imageUrl: p.images[0] || null,
-            inStock: p.inStock
+            inStock: p.retailPrice > 0 && p.inStock
           }))
         };
         await db.collection("catalogs").doc(`cat_${catName}`).set(catChunk, { merge: true });
@@ -197,13 +197,13 @@ const rebuildAllChunksLogic = async (db) => {
       id: p.sku,
       sku: p.sku,
       name: p.name,
-      price: p.retailPrice || p.price,
-      retailPrice: p.retailPrice || p.price,
+      price: p.retailPrice,
+      retailPrice: p.retailPrice,
       stockQuantity: p.stockQuantity,
       brand: p.brand,
       category: p.category,
       imageUrl: p.images[0] || null,
-      inStock: p.inStock,
+      inStock: p.retailPrice > 0 && p.inStock,
       isActive: true
     }));
 

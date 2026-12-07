@@ -56,8 +56,17 @@ export default function ImportPreviewTable({ headers, parsedData }) {
     return filteredAndSortedData.slice(start, start + pageSize);
   }, [filteredAndSortedData, activePage, pageSize]);
 
+  const hasVirtualRetailCol = useMemo(() => {
+    const hasExplicitRetailHeader = headers.some(h => isHeaderMatching(h, mappings.retailPrice));
+    if (hasExplicitRetailHeader) return false;
+    return parsedData.some(r => r._retailMode === 'auto_calc' || r._retailMode === 'manual_locked');
+  }, [headers, mappings, parsedData]);
+
   const sortedHeaders = useMemo(() => {
+    const VIRTUAL_RETAIL_COL = 'RetailPrice (คำนวณ/ล็อก)';
+    const baseHeaders = hasVirtualRetailCol ? [...headers, VIRTUAL_RETAIL_COL] : headers;
     const getRank = (h) => {
+      if (h === VIRTUAL_RETAIL_COL) return 6;
       if (isHeaderMatching(h, mappings.sku)) return 1;
       if (isHeaderMatching(h, mappings.name)) return 2;
       if (isHeaderMatching(h, mappings.stockQuantity)) return 3;
@@ -66,10 +75,46 @@ export default function ImportPreviewTable({ headers, parsedData }) {
       if (isHeaderMatching(h, mappings.retailPrice)) return 6;
       return 99;
     };
-    return [...headers].sort((a, b) => getRank(a) - getRank(b));
-  }, [headers, mappings]);
+    return [...baseHeaders].sort((a, b) => getRank(a) - getRank(b));
+  }, [headers, mappings, hasVirtualRetailCol]);
+
+  const renderRetailBadge = (row) => {
+    if (row._retailMode === 'manual_locked') {
+      return (
+        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px] font-bold">
+          🔒 ปิดคำนวณอัตโนมัติ
+        </span>
+      );
+    }
+    if (row._retailMode === 'auto_calc') {
+      return (
+        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-[10px] font-bold">
+          ⚡ คำนวณตามสูตร
+        </span>
+      );
+    }
+    return null;
+  };
 
   const renderCell = (row, h) => {
+    if (h === 'RetailPrice (คำนวณ/ล็อก)') {
+      const rpChange = row._changes?.find(c => c.field === 'RetailPrice');
+      const displayVal = row._computedRetailPrice !== undefined ? `฿${Number(row._computedRetailPrice).toLocaleString()}` : '-';
+      return (
+        <div className="flex flex-col">
+          {rpChange ? (
+            <>
+              <span className="text-[10px] text-red-400 line-through leading-tight">{rpChange.old ?? '-'}</span>
+              <span className="text-green-500 font-bold leading-tight">{rpChange.new ?? '-'}</span>
+            </>
+          ) : (
+            <span className="font-semibold">{displayVal}</span>
+          )}
+          {renderRetailBadge(row)}
+        </div>
+      );
+    }
+
     const val = String(row[h] || '').substring(0, 30);
     const suffix = String(row[h] || '').length > 30 ? '...' : '';
     
@@ -121,6 +166,7 @@ export default function ImportPreviewTable({ headers, parsedData }) {
            <div className="flex flex-col">
              <span className="text-[10px] text-red-400 line-through leading-tight">{changeInfo.old || '-'}</span>
              <span className="text-green-500 font-bold leading-tight">{changeInfo.new || '-'}</span>
+             {isHeaderMatching(h, mappings.retailPrice) && renderRetailBadge(row)}
            </div>
          );
        }
@@ -133,6 +179,15 @@ export default function ImportPreviewTable({ headers, parsedData }) {
           <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold leading-tight whitespace-normal mt-0.5">
             ⚠️ {row._duplicateWarning}
           </span>
+        </div>
+      );
+    }
+
+    if (isHeaderMatching(h, mappings.retailPrice) && row._retailMode) {
+      return (
+        <div className="flex flex-col">
+          <span className={row._status === 'ERROR' ? 'text-red-500 opacity-50' : ''}>{val}{suffix}</span>
+          {renderRetailBadge(row)}
         </div>
       );
     }

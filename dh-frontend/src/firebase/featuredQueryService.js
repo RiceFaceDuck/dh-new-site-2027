@@ -54,20 +54,22 @@ export const featuredQueryService = {
           if (data && Array.isArray(data.items) && data.items.length > 0) {
             const mappedShowcase = data.items.map(p => {
               const qty = Number(p.stockQuantity ?? p.stock ?? p.qty ?? 0);
+              const rawRetail = Number(p.retailPrice ?? p.RetailPrice ?? 0);
+              const retail = Number.isFinite(rawRetail) && rawRetail > 0 ? rawRetail : 0;
               return {
                 id: p.sku,
                 sku: p.sku,
                 name: p.name,
-                price: Number(p.retailPrice ?? p.price ?? 0),
-                retailPrice: Number(p.retailPrice ?? p.price ?? 0),
+                price: retail,
+                retailPrice: retail,
                 stockQuantity: qty,
                 stock: qty, // Explicit numeric stock
                 imageUrl: p.imageUrl || null,
                 category: p.category || '',
                 brand: p.brand || 'OEM',
                 isActive: true,
-                hasStock: qty > 0,
-                inStock: qty > 0
+                hasStock: retail > 0 && qty > 0,
+                inStock: retail > 0 && qty > 0
               };
             });
 
@@ -101,8 +103,20 @@ export const featuredQueryService = {
       );
 
       const [snap1, snap2] = await Promise.all([getDocs(q1), getDocs(q2)]);
-      const products1 = snap1.docs.map(doc => ({ ...doc.data(), id: doc.id }));
-      const products2 = snap2.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+      const products1 = snap1.docs.map(d => {
+        const raw = d.data();
+        const retail = Number(raw.retailPrice ?? raw.RetailPrice ?? 0);
+        const safeRetail = Number.isFinite(retail) && retail > 0 ? retail : 0;
+        const { Price: _w, wholesalePrice: _wp, ...rest } = raw;
+        return { ...rest, id: d.id, price: safeRetail, retailPrice: safeRetail };
+      });
+      const products2 = snap2.docs.map(d => {
+        const raw = d.data();
+        const retail = Number(raw.retailPrice ?? raw.RetailPrice ?? 0);
+        const safeRetail = Number.isFinite(retail) && retail > 0 ? retail : 0;
+        const { Price: _w, wholesalePrice: _wp, ...rest } = raw;
+        return { ...rest, id: d.id, price: safeRetail, retailPrice: safeRetail };
+      });
 
       let products = [...products1, ...products2];
 
@@ -126,7 +140,13 @@ export const featuredQueryService = {
         limit(limitCount * 2)
       );
       const fallbackSnap = await getDocs(fallbackQuery);
-      const fbProducts = fallbackSnap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+      const fbProducts = fallbackSnap.docs.map(d => {
+        const raw = d.data();
+        const retail = Number(raw.retailPrice ?? raw.RetailPrice ?? 0);
+        const safeRetail = Number.isFinite(retail) && retail > 0 ? retail : 0;
+        const { Price: _w, wholesalePrice: _wp, ...rest } = raw;
+        return { ...rest, id: d.id, price: safeRetail, retailPrice: safeRetail };
+      });
       return fbProducts.filter(p => p.isActive !== false).slice(0, limitCount);
     }
   }

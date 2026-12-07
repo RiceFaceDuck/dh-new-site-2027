@@ -34,7 +34,10 @@ export const verifyOrderIntegrity = (orderData, currentProductsInDb) => {
             return item;
         }
 
-        const realPrice = Number(dbProduct.retailPrice || dbProduct.Price || 0);
+        const isRetailOrder = Boolean(orderData.isWebOrder || orderData.channel === 'storefront' || orderData.priceMode === 'retail');
+        const realPrice = isRetailOrder
+            ? Number(dbProduct.retailPrice || 0)
+            : Number(dbProduct.Price || dbProduct.retailPrice || 0);
         const purchasePrice = Number(item.priceAtPurchase || item.retailPrice || item.price || 0);
 
         // Check for unrealistic price drops (e.g. bought a 25,000 laptop for 1 THB)
@@ -46,7 +49,7 @@ export const verifyOrderIntegrity = (orderData, currentProductsInDb) => {
             result.messages.push(`ราคาสินค้า ${item.sku} ต่ำผิดปกติ! (บันทึกมา ${purchasePrice} บ. | ราคาจริง ${realPrice} บ.)`);
         }
 
-        return { ...item, retailPrice: realPrice };
+        return { ...item, price: realPrice, priceAtPurchase: realPrice, retailPrice: realPrice };
     });
 
     // 2. Level 1 Check: Math Tampering (Net Total Forgery)

@@ -4,6 +4,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 import { db } from '../../../firebase/config';
 import { inventoryService } from '../../../firebase/inventoryService';
+import { pricingService } from '../../../firebase/pricingService';
 
 const DEFAULT_CATEGORIES = [
   'Other',
@@ -46,6 +47,7 @@ export function useQuickCreateSku({
 
   const [isChecking, setIsChecking] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [pricingConfig, setPricingConfig] = useState(null);
   // null | { status: 'inactive' | 'active', product: object }
   const [duplicateState, setDuplicateState] = useState(null);
   const lastCheckedSkuRef = useRef('');
@@ -86,7 +88,14 @@ export function useQuickCreateSku({
     setCategory('Other');
     setDuplicateState(null);
     lastCheckedSkuRef.current = '';
+    pricingService.getPricingConfig().then(setPricingConfig).catch(() => {});
   }, [isOpen, initialText, initialPrice, initialQty]);
+
+  const suggestedRetailPrice = useMemo(() => {
+    const numW = Number(wholesalePrice);
+    if (!pricingConfig || !Number.isFinite(numW) || numW <= 0) return 0;
+    return pricingService.calculateRetailPrice(numW, category, pricingConfig).calculatedPrice;
+  }, [wholesalePrice, category, pricingConfig]);
 
   const inspectSkuInFirestore = async (rawSku) => {
     const clean = normalizeSkuInput(rawSku);
@@ -174,10 +183,19 @@ export function useQuickCreateSku({
     const cleanSku = normalizeSkuInput(sku);
     const cleanName = String(name || '').trim();
     const numWholesale = Math.max(0, Number(wholesalePrice) || 0);
-    const numRetail =
-      retailPrice !== '' && retailPrice !== null
-        ? Math.max(0, Number(retailPrice) || 0)
+    const hasManualRetail = retailPrice !== '' && retailPrice !== null && Number(retailPrice) > 0;
+    let numRetail = 0;
+    let isAutoCalc = true;
+    if (hasManualRetail) {
+      numRetail = Math.max(0, Number(retailPrice) || 0);
+      isAutoCalc = false;
+    } else if (numWholesale > 0) {
+      const cfg = pricingConfig || (await pricingService.getPricingConfig().catch(() => null));
+      numRetail = cfg
+        ? pricingService.calculateRetailPrice(numWholesale, category, cfg).calculatedPrice
         : numWholesale;
+      isAutoCalc = true;
+    }
     const numStock = Math.max(0, parseInt(stockQuantity, 10) || 0);
 
     if (!cleanSku) {
@@ -223,6 +241,7 @@ export function useQuickCreateSku({
           Price: numWholesale,
           wholesalePrice: numWholesale,
           retailPrice: numRetail,
+          isAutoCalc,
           stockQuantity: numStock,
           inStock: numStock > 0,
           category: category || existing.category || 'Other',
@@ -239,6 +258,7 @@ export function useQuickCreateSku({
           Price: numWholesale,
           wholesalePrice: numWholesale,
           retailPrice: numRetail,
+          isAutoCalc,
           stockQuantity: numStock,
           inStock: numStock > 0,
           bufferStock: 0,
@@ -270,6 +290,7 @@ export function useQuickCreateSku({
     setWholesalePrice,
     retailPrice,
     setRetailPrice,
+    suggestedRetailPrice,
     stockQuantity,
     setStockQuantity,
     category,

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { inventoryService } from '../../../firebase/inventoryService';
+import { pricingService } from '../../../firebase/pricingService';
 import toast from 'react-hot-toast';
 import { detectRowChanges } from '../import/excelDiffService';
 import { 
@@ -48,7 +49,7 @@ export function useExcelImport(onSuccess) {
     XLSX.writeFile(wb, 'DH_Inventory_Import_Template.xlsx');
   };
 
-  const mapDataToSchema = (rawRow, isNew, existing = null, currentMappings = getColumnMappings()) => {
+  const mapDataToSchema = (rawRow, isNew, existing = null, currentMappings = getColumnMappings(), pricingConfig = null) => {
     const num = (val) => {
       if (val === undefined || val === '') return undefined;
       const n = Number(val);
@@ -90,7 +91,35 @@ export function useExcelImport(onSuccess) {
     setIfDef('Price', num(rawPrice), 0);
 
     const rawRetail = getValueByAliases(rawRow, currentMappings.retailPrice) ?? rawRow['RetailPrice'];
-    setIfDef('retailPrice', num(rawRetail), 0);
+    const rawRetailNum = num(rawRetail);
+    if (rawRetailNum !== undefined && rawRetailNum > 0) {
+      // 🔒 กฎเหล็ก: ถ้าไฟล์ Excel ระบุราคาปลีก (> 0) ให้ใช้ค่านั้นและปิดคำนวณอัตโนมัติ (isAutoCalc = false) ทันที
+      mapped.retailPrice = rawRetailNum;
+      mapped.isAutoCalc = false;
+      mapped._retailMode = 'manual_locked';
+    } else {
+      const existingLocked = !isNew && existing && existing.isAutoCalc === false;
+      if (!existingLocked) {
+        const effectiveCost = mapped.Price !== undefined ? mapped.Price : Number(existing?.Price || 0);
+        const effectiveCategory = mapped.category !== undefined ? mapped.category : (existing?.category || 'Other');
+        const priceOrCatProvided = mapped.Price !== undefined || mapped.category !== undefined;
+        const priceOrCatChanged = isNew
+          || (mapped.Price !== undefined && mapped.Price !== Number(existing?.Price || 0))
+          || (mapped.category !== undefined && mapped.category !== existing?.category);
+
+        if (pricingConfig && effectiveCost > 0 && priceOrCatProvided && priceOrCatChanged) {
+          const calc = pricingService.calculateRetailPrice(effectiveCost, effectiveCategory, pricingConfig);
+          mapped.retailPrice = calc.calculatedPrice;
+          if (isNew) {
+            mapped.isAutoCalc = true;
+          }
+          mapped._retailMode = 'auto_calc';
+        } else if (isNew) {
+          mapped.retailPrice = 0;
+          mapped.isAutoCalc = true;
+        }
+      }
+    }
     
     // --- Stock Logic ---
     // 📦 Smart Stock Recognition: รองรับ 'จำนวนการนับ', 'นับสต๊อค', 'นับสต๊อก', 'StockQuantity' หรือตามที่ตั้งค่า
@@ -272,6 +301,14 @@ export function useExcelImport(onSuccess) {
           });
           const fetchedExistingMap = await inventoryService.fetchExistingProducts(skus);
           setExistingMap(fetchedExistingMap);
+
+          // โหลดสูตรราคาปลีก 1 ครั้งต่อไฟล์ (0-1 Read ด้วย In-Memory Cache)
+          let pricingConfig = null;
+          try {
+            pricingConfig = await pricingService.getPricingConfig();
+          } catch (cfgErr) {
+            console.warn('⚠️ [useExcelImport] Could not load pricing config:', cfgErr);
+          }
           
           // 🔍 ตรวจจับ SKU ซ้ำในไฟล์ Excel (Duplicate In-File Detection)
           const skuFrequency = new Map();
@@ -294,7 +331,7 @@ export function useExcelImport(onSuccess) {
 
               const isNew = !fetchedExistingMap.has(sku);
               const existing = fetchedExistingMap.get(sku);
-              const item = mapDataToSchema(rawRow, isNew, existing, currentMappings);
+              const item = mapDataToSchema(rawRow, isNew, existing, currentMappings, pricingConfig);
               
               const isDuplicateInFile = (skuFrequency.get(sku) || 0) > 1;
 
@@ -308,6 +345,8 @@ export function useExcelImport(onSuccess) {
                 SKU: sku, // Ensure 'SKU' is always accessible
                 [actualSkuKey]: sku,
                 Name: rawRow['Name'] || rawName || existing?.name || (isNew ? sku : ''),
+                _retailMode: item._retailMode || null,
+                _computedRetailPrice: item.retailPrice,
                 _isDuplicateInFile: isDuplicateInFile,
                 _duplicateWarning: isDuplicateInFile ? `พบ SKU ${sku} ซ้ำอยู่ในไฟล์ กรุณาตรวจสอบ` : null
               };

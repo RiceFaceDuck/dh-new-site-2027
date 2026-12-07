@@ -133,7 +133,11 @@ export const submitOrder = async (user, cartItems, checkoutState, totals, slipUr
       const dbProduct = entry?.snap?.exists() ? entry.snap.data() : null;
       if (!dbProduct) throw new Error(`ไม่พบสินค้า ${item.name} ในระบบ`);
       
-      let resolvedPrice = dbProduct.retailPrice || dbProduct.Price || item.retailPrice || 0;
+      const rawRetail = Number(dbProduct.retailPrice ?? 0);
+      if (!Number.isFinite(rawRetail) || rawRetail <= 0) {
+        throw new Error(`สินค้า ${item.name || item.sku} ยังไม่ได้กำหนดราคาขายปลีก ไม่สามารถสั่งซื้อผ่านหน้าเว็บได้`);
+      }
+      let resolvedPrice = rawRetail;
       if (dbProduct.salePrice && Number(dbProduct.salePrice) > 0 && Number(dbProduct.salePrice) < resolvedPrice) {
         resolvedPrice = Number(dbProduct.salePrice);
       }
@@ -145,14 +149,14 @@ export const submitOrder = async (user, cartItems, checkoutState, totals, slipUr
            JSON.stringify(v.attributes) === JSON.stringify(item.variantAttributes))
         );
         if (matchedVariant) {
-          const varBasePrice = matchedVariant.retailPrice || matchedVariant.price || resolvedPrice;
+          const varBasePrice = Number(matchedVariant.retailPrice ?? matchedVariant.price ?? resolvedPrice) || resolvedPrice;
           resolvedPrice = (matchedVariant.salePrice && Number(matchedVariant.salePrice) > 0 && Number(matchedVariant.salePrice) < varBasePrice)
             ? Number(matchedVariant.salePrice)
             : varBasePrice;
         }
       }
-      const baseWholesale = Number(dbProduct.Price || dbProduct.retailPrice || resolvedPrice);
-      const baseRetail = Number(dbProduct.retailPrice || dbProduct.Price || resolvedPrice);
+      const baseWholesale = Number(dbProduct.Price || resolvedPrice);
+      const baseRetail = rawRetail;
       return { ...item, retailPrice: resolvedPrice, price: resolvedPrice, baseWholesale, baseRetail };
     });
 

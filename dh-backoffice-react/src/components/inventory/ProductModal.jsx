@@ -19,7 +19,7 @@ export default function ProductModal({ isOpen, onClose, onSave, productData, glo
     uploadProgress, setUploadProgress,
     activeImageUrl, setActiveImageUrl,
     categories,
-    isAutoCalc, setIsAutoCalc,
+    isAutoCalc, setIsAutoCalc, handleToggleAutoCalc,
     linkValidation,
     isManagerOrOwner,
     handlePriceChange,
@@ -90,6 +90,9 @@ export default function ProductModal({ isOpen, onClose, onSave, productData, glo
     delete dataToSave.stats;
     delete dataToSave.totalSold;
     delete dataToSave.id;
+
+    // 🛡️ Preserve explicit auto-calc lock flag
+    dataToSave.isAutoCalc = Boolean(isAutoCalc);
 
     // Create randomSeed only for new product (avoid breaking Smart Write diff on updates)
     if (!productData && !dataToSave.randomSeed) {
@@ -167,6 +170,7 @@ export default function ProductModal({ isOpen, onClose, onSave, productData, glo
             <ProductPricingStock
               form={form} setForm={setForm}
               isAutoCalc={isAutoCalc} setIsAutoCalc={setIsAutoCalc}
+              handleToggleAutoCalc={handleToggleAutoCalc}
               handlePriceChange={handlePriceChange}
               isManagerOrOwner={isManagerOrOwner}
               globalBufferStock={globalBufferStock}

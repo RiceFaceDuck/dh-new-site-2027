@@ -64,7 +64,7 @@ function sanitizeItemForShard(item) {
   if (!sku) return null;
 
   const wholesale = Number(item.Price !== undefined ? item.Price : (item.wholesalePrice !== undefined ? item.wholesalePrice : (item.price || 0))) || 0;
-  const retail = Number(item.retailPrice !== undefined ? item.retailPrice : (item.RetailPrice !== undefined ? item.RetailPrice : (item.Price || wholesale || 0))) || 0;
+  const retail = Number(item.retailPrice !== undefined ? item.retailPrice : (item.RetailPrice !== undefined ? item.RetailPrice : 0)) || 0;
   const stock = Number(item.stockQuantity !== undefined ? item.stockQuantity : (item.stock !== undefined ? item.stock : 0)) || 0;
   const image = item.image || item.imageUrl || (Array.isArray(item.images) && typeof item.images[0] === 'string' && item.images[0].startsWith('http') ? item.images[0] : null) || null;
   const barcode = item.barcode ? String(item.barcode).trim() : sku;
@@ -103,6 +103,7 @@ function sanitizeItemForShard(item) {
     substituteSkus: Array.isArray(item.substituteSkus) ? item.substituteSkus.filter(Boolean) : [],
     warehouseLocation: String(item.warehouseLocation || '').trim(),
     landingPageUrl: String(item.landingPageUrl || '').trim(),
+    isAutoCalc: item.isAutoCalc !== false,
     isActive: item.isActive !== false
   };
 

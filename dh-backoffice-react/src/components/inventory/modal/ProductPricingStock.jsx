@@ -4,7 +4,7 @@ const DEFAULT_UNITS = ['ชิ้น', 'คู่ (L+R)', 'เมตร', 'แ�
 
 export default function ProductPricingStock({
   form, setForm,
-  isAutoCalc, setIsAutoCalc,
+  isAutoCalc, setIsAutoCalc, handleToggleAutoCalc,
   handlePriceChange,
   isManagerOrOwner,
   globalBufferStock
@@ -14,7 +14,12 @@ export default function ProductPricingStock({
       <div className="flex justify-between items-center mb-4">
         <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-2">💰 ราคาและสต๊อก (Pricing & Stock)</h3>
         <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800 dark:text-slate-100 uppercase tracking-wider bg-slate-100 dark:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 shadow-xs hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors select-none">
-          <input type="checkbox" checked={isAutoCalc} onChange={e => setIsAutoCalc(e.target.checked)} className="rounded-[2px] text-slate-900 focus:ring-slate-900 bg-white border-slate-300 cursor-pointer w-4 h-4" />
+          <input
+            type="checkbox"
+            checked={isAutoCalc}
+            onChange={e => (handleToggleAutoCalc ? handleToggleAutoCalc(e.target.checked) : setIsAutoCalc(e.target.checked))}
+            className="rounded-[2px] text-slate-900 focus:ring-slate-900 bg-white border-slate-300 cursor-pointer w-4 h-4"
+          />
           คำนวณราคาปลีกอัตโนมัติ
         </label>
       </div>

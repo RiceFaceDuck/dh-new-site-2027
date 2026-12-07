@@ -19,6 +19,7 @@ export default function QuickCreateSkuV2Modal({
     setWholesalePrice,
     retailPrice,
     setRetailPrice,
+    suggestedRetailPrice,
     stockQuantity,
     setStockQuantity,
     category,
@@ -192,7 +193,7 @@ export default function QuickCreateSkuV2Modal({
                   step="any"
                   value={retailPrice}
                   onChange={(e) => setRetailPrice(e.target.value)}
-                  placeholder={wholesalePrice || 'เท่าราคาส่ง'}
+                  placeholder={suggestedRetailPrice > 0 ? `อัตโนมัติ: ฿${suggestedRetailPrice.toLocaleString()}` : 'คำนวณอัตโนมัติตามสูตร'}
                   className="bv2-num w-full h-9 px-2.5 text-right text-[13.5px] border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
                 />
               </div>

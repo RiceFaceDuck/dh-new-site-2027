@@ -64,8 +64,16 @@ const ProductList = ({ products, loading, error, title = "", showTitle = false, 
       let imageUrl = Array.isArray(rawImage) && rawImage.length > 0 ? rawImage[0] : (typeof rawImage === 'string' ? (rawImage.includes(',') ? rawImage.split(',')[0].trim() : rawImage) : '/logo.png');
       imageUrl = getRenderableImageUrl(imageUrl);
       
-      const rawPrice = getVal(product, ['retailprice', 'regularprice', 'ราคาปลีก', 'price', 'saleprice', 'ราคา', 'sellprice']);
-      const price = (rawPrice !== null && rawPrice !== undefined) ? Number(String(rawPrice).replace(/[^0-9.-]+/g,"")) : 0;
+      // 🛡️ Strict Retail Price Guard:
+      // - If retailPrice/RetailPrice/regularPrice exists on raw object -> use it strictly (never fallback to Price/wholesalePrice)
+      // - If already normalized by productService (no Price/wholesalePrice keys) -> use price
+      const rawRetailExplicit = getVal(product, ['retailprice', 'regularprice', 'ราคาปลีก']);
+      const hasWholesaleKey = product.Price !== undefined || product.wholesalePrice !== undefined;
+      const rawPrice = rawRetailExplicit !== null && rawRetailExplicit !== undefined
+        ? rawRetailExplicit
+        : (!hasWholesaleKey ? getVal(product, ['price', 'saleprice', 'ราคา', 'sellprice']) : 0);
+      const parsedPrice = (rawPrice !== null && rawPrice !== undefined) ? Number(String(rawPrice).replace(/[^0-9.-]+/g,"")) : 0;
+      const price = Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0;
       
       // 📦 การแปลงค่าสต็อกอย่างแม่นยำ: จัดลำดับฟิลด์ตัวเลขก่อน และดักจับค่า boolean ไม่ให้กลายเป็น 0
       const rawStock = getVal(product, ['stock', 'stockquantity', 'quantity', 'qty', 'amount', 'คงเหลือ', 'สต๊อก', 'inventory', 'available', 'จำนวน', 'จำนวนสินค้า', 'instock', 'instock_status']);
@@ -141,7 +149,7 @@ const ProductList = ({ products, loading, error, title = "", showTitle = false, 
     if (item.isSponsoredAd) {
       return <ProductAdCard ad={item} />;
     }
-    const hasStock = item.stock > 0;
+    const hasStock = item.stock > 0 && item.price > 0 && !item.isOutOfStock;
     return (
       <ProductCard 
         product={item} 

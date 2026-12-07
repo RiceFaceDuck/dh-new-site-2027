@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, createElement } from 'react';
+import toast from 'react-hot-toast';
 import { collection, getDocs, query, orderBy, limit } from 'firebase/firestore';
 import { db } from '../../../../firebase/config';
 import { pricingService } from '../../../../firebase/pricingService';
@@ -173,10 +174,10 @@ export function usePricingSettings() {
       setIsDirty(false);
       trackPricingSave(config);
       fetchPricingLogs(true); // บังคับรีเฟรชประวัติหลังเซฟสำเร็จ
-      alert('บันทึกโครงสร้างราคาเรียบร้อยแล้ว');
+      toast.success('บันทึกโครงสร้างราคาเรียบร้อยแล้ว');
     } catch (error) {
       console.error("🔥 Error:", error);
-      alert(error.message || 'เกิดข้อผิดพลาดในการบันทึก');
+      toast.error(error.message || 'เกิดข้อผิดพลาดในการบันทึก');
     } finally {
       setSaving(false);
     }
@@ -213,11 +214,42 @@ export function usePricingSettings() {
   };
 
   const removeRule = (index) => {
-    const confirm = window.confirm('ต้องการลบเงื่อนไขนี้ใช่หรือไม่?');
-    if (!confirm) return;
-    const newRules = [...config.rules];
-    newRules.splice(index, 1);
-    setConfig({ ...config, rules: newRules });
+    const targetRule = config?.rules?.[index];
+    toast((t) => createElement(
+      'div',
+      { className: 'flex flex-col gap-2 p-1 text-slate-800' },
+      createElement('div', { className: 'text-sm font-bold' }, `ยืนยันลบเงื่อนไข #${index + 1} (${targetRule?.category || 'ไม่ระบุ'})?`),
+      createElement(
+        'div',
+        { className: 'flex gap-2 justify-end mt-1' },
+        createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: () => toast.dismiss(t.id),
+            className: 'px-2.5 py-1 text-xs font-semibold rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer'
+          },
+          'ยกเลิก'
+        ),
+        createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: () => {
+              toast.dismiss(t.id);
+              setConfig((prev) => {
+                if (!prev || !Array.isArray(prev.rules)) return prev;
+                const newRules = [...prev.rules];
+                newRules.splice(index, 1);
+                return { ...prev, rules: newRules };
+              });
+            },
+            className: 'px-2.5 py-1 text-xs font-semibold rounded bg-rose-600 hover:bg-rose-700 text-white cursor-pointer'
+          },
+          'ยืนยันลบ'
+        )
+      )
+    ), { duration: 6000 });
   };
 
   const handleRoundingChange = (field, value) => {

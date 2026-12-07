@@ -17,6 +17,15 @@ export function detectRowChanges(item, existing) {
   if (item.retailPrice !== undefined && item.retailPrice !== existing.retailPrice) {
     changes.push({ field: 'RetailPrice', old: existing.retailPrice, new: item.retailPrice });
   }
+  // 🛡️ Safe isAutoCalc diff check: legacy docs with undefined are treated as true (zero phantom write)
+  const existAutoCalc = existing.isAutoCalc !== false;
+  if (item.isAutoCalc !== undefined && item.isAutoCalc !== existAutoCalc) {
+    changes.push({
+      field: 'AutoCalc',
+      old: existAutoCalc ? 'เปิดอัตโนมัติ' : 'ปิด (ตั้งมือ)',
+      new: item.isAutoCalc ? 'เปิดอัตโนมัติ' : 'ปิด (ตั้งมือ)'
+    });
+  }
 
   if (item.stockQuantity !== undefined && item.stockQuantity !== existing.stockQuantity) {
     if (item._addStockAmount !== undefined) {

@@ -10,7 +10,7 @@ import toast from 'react-hot-toast';
 
 export const INITIAL_FORM = {
   sku: '', name: '', brand: '', category: 'Screen', unit: 'ชิ้น',
-  Price: 0, retailPrice: 0,
+  Price: 0, retailPrice: 0, isAutoCalc: true,
   stockQuantity: 0, bufferStock: '', warehouseLocation: '',
   images: [], hiddenImages: [],
   compatibleModels: [], compatiblePartNumbers: [], 
@@ -133,6 +133,9 @@ export default function useProductForm(productData, isOpen, categoriesData = [])
       if (!initData.sellingModel) initData.sellingModel = '';
       if (!initData.landingPageUrl) initData.landingPageUrl = '';
       initData._initialStock = Number(initData.stockQuantity || 0);
+      const initialAutoCalc = initData.isAutoCalc !== false;
+      initData.isAutoCalc = initialAutoCalc;
+      setIsAutoCalc(initialAutoCalc);
 
       // 🛡️ Aggregate ALL categories & normalize initData.category case-insensitively BEFORE setForm
       const { resolvedCategories, resolvedCategory } = resolveCategoryOptionsAndValue(
@@ -176,6 +179,11 @@ export default function useProductForm(productData, isOpen, categoriesData = [])
                 updates.fullDescription = freshDoc.fullDescription;
                 updates.description = freshDoc.fullDescription;
               }
+              if (freshDoc.isAutoCalc !== undefined) {
+                const liveAutoCalc = freshDoc.isAutoCalc !== false;
+                updates.isAutoCalc = liveAutoCalc;
+                setIsAutoCalc(liveAutoCalc);
+              }
               return { ...prev, ...updates };
             });
           }
@@ -211,11 +219,27 @@ export default function useProductForm(productData, isOpen, categoriesData = [])
 
   const isManagerOrOwner = ['Manager', 'Owner', 'manager', 'owner', 'admin', 'Admin', 'ผู้จัดการ', 'เจ้าของ', 'แอดมิน'].includes(userRole);
 
+  const handleToggleAutoCalc = (checked) => {
+    const nextChecked = Boolean(checked);
+    setIsAutoCalc(nextChecked);
+    setForm(prev => {
+      const next = { ...prev, isAutoCalc: nextChecked };
+      if (nextChecked && pricingConfig && Number(prev.Price) > 0) {
+        const calc = pricingService.calculateRetailPrice(prev.Price, prev.category, pricingConfig);
+        next.retailPrice = calc.calculatedPrice;
+      }
+      return next;
+    });
+  };
+
   const handlePriceChange = (val, field) => {
     const numVal = Number(val);
     let newForm = { ...form, [field]: numVal };
 
-    if (field === 'Price' && isAutoCalc && pricingConfig) {
+    if (field === 'retailPrice') {
+      setIsAutoCalc(false);
+      newForm.isAutoCalc = false;
+    } else if (field === 'Price' && isAutoCalc && pricingConfig) {
       const calc = pricingService.calculateRetailPrice(numVal, form.category, pricingConfig);
       newForm.retailPrice = calc.calculatedPrice;
     }
@@ -319,7 +343,7 @@ export default function useProductForm(productData, isOpen, categoriesData = [])
     activeImageUrl, setActiveImageUrl,
     userRole,
     categories,
-    isAutoCalc, setIsAutoCalc,
+    isAutoCalc, setIsAutoCalc, handleToggleAutoCalc,
     linkValidation,
     isManagerOrOwner,
     handlePriceChange,

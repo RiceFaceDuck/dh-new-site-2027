@@ -225,9 +225,15 @@ export function useBillingV2Form({
   }, [customers, editingOrder]);
 
   const selectCustomer = useCallback(
-    (cust) => {
+    (cust, options = {}) => {
       if (!cust) {
-        updateDraft({ customer: null, useWallet: false, walkInName: '', walkInPhone: '' });
+        updateDraft({
+          customer: null,
+          useWallet: false,
+          priceMode: 'wholesale',
+          walkInName: options.walkInName !== undefined ? options.walkInName : '',
+          walkInPhone: ''
+        });
         return;
       }
       const uid = cust.uid || cust.id || '';
@@ -238,7 +244,8 @@ export function useBillingV2Form({
         // Ignore storage read errors
       }
       const pref = { ...(cust.preferences || {}), ...mem };
-      const targetPriceMode = pref.priceMode || (isWholesaleCustomer(cust) ? 'wholesale' : 'retail');
+      // 🔒 Policy: ประคองหน้าเปิดบิลให้ตั้งค่า default เป็นราคาส่งไว้ก่อนทุกกรณี
+      const targetPriceMode = 'wholesale';
       const targetVat =
         pref.vatType || (String(cust.accountName || '').includes('บริษัท') ? 'included' : 'exempt');
       const targetCourier = pref.courier || cust.logisticProvider || cust.preferredCourier || 'KEX';
@@ -264,10 +271,7 @@ export function useBillingV2Form({
             if (!item.sku) {
               return switchedFromExemptToVat ? { ...item, taxRate: nextTaxRate } : item;
             }
-            const nextPrice =
-              targetPriceMode === 'wholesale'
-                ? item.baseWholesale || item.price
-                : item.baseRetail || item.price;
+            const nextPrice = item.baseWholesale || item.price;
             return { ...item, price: Number(nextPrice || item.price || 0), taxRate: nextTaxRate };
           })
         };
@@ -659,7 +663,8 @@ export function useBillingV2Form({
       const prevCustomer = currentCustomer;
       const prevPriceMode = draft.priceMode;
       const updatedCustomer = { ...currentCustomer, role: targetRole, rank: targetRole };
-      const targetPriceMode = isWholesaleCustomer(updatedCustomer) ? 'wholesale' : 'retail';
+      // 🔒 Policy: ประคองหน้าเปิดบิลให้ตั้งค่า default เป็นราคาส่งไว้ก่อนทุกกรณี
+      const targetPriceMode = 'wholesale';
 
       // Optimistically update bill customer, priceMode, and item unit prices
       setDraft((prev) => ({
@@ -668,10 +673,7 @@ export function useBillingV2Form({
         priceMode: targetPriceMode,
         items: (prev.items || []).map((item) => {
           if (item.isFreebie || !item.sku) return item;
-          const nextPrice =
-            targetPriceMode === 'wholesale'
-              ? item.baseWholesale || item.price
-              : item.baseRetail || item.price;
+          const nextPrice = item.baseWholesale || item.price;
           return { ...item, price: Number(nextPrice || item.price || 0) };
         })
       }));
@@ -680,9 +682,7 @@ export function useBillingV2Form({
       try {
         await userService.updateCustomerProfile(uid, { role: targetRole, rank: targetRole });
         onCustomerUpdatedLocally?.(updatedCustomer);
-        toast.success(
-          `เปลี่ยนประเภทลูกค้าเป็น "${targetRole}" แล้ว (${targetPriceMode === 'wholesale' ? 'ราคาส่ง' : 'ราคาปลีก'})`
-        );
+        toast.success(`เปลี่ยนประเภทลูกค้าเป็น "${targetRole}" แล้ว (คงโหมดราคาส่งตามค่าเริ่มต้น)`);
       } catch (err) {
         console.error('[BillingV2] Update customer role error:', err);
         setDraft((prev) => ({

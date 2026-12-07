@@ -329,10 +329,10 @@ class BigSellerQueryService {
           const data = docSnap.data();
           const sku = String(docSnap.id || data.sku || '').trim().toUpperCase();
           if (sku && !isTestProduct(sku, data.name)) {
-            const rp = parsePrice(data.retailPrice ?? data.Price ?? data.price ?? data.wholesalePrice);
-            const wp = parsePrice(data.wholesalePrice ?? data.price ?? data.Price);
-            const retail = rp > 0 ? rp : (wp > 0 ? wp : 0);
-            const wholesale = wp > 0 ? wp : (rp > 0 ? rp : 0);
+            const rp = parsePrice(data.retailPrice ?? data.RetailPrice ?? 0);
+            const wp = parsePrice(data.wholesalePrice ?? data.price ?? data.Price ?? 0);
+            const retail = rp > 0 ? rp : 0;
+            const wholesale = wp > 0 ? wp : 0;
             updatedMap.set(sku, {
               sku,
               name: data.name || '',
@@ -367,10 +367,10 @@ class BigSellerQueryService {
         // Cold Start / ไม่มี Reset Timestamp: ดึงจาก 3-Tier Cache (IndexedDB 0 Reads!)
         const catalogData = await inventorySyncMetaService.getOrFetchCatalog();
         currentInventory = (catalogData?.products || []).map(p => {
-          const rp = parsePrice(p.retailPrice ?? p.Price ?? p.price ?? p.wholesalePrice);
-          const wp = parsePrice(p.wholesalePrice ?? p.price ?? p.Price);
-          const retail = rp > 0 ? rp : (wp > 0 ? wp : 0);
-          const wholesale = wp > 0 ? wp : (rp > 0 ? rp : 0);
+          const rp = parsePrice(p.retailPrice ?? p.RetailPrice ?? 0);
+          const wp = parsePrice(p.wholesalePrice ?? p.price ?? p.Price ?? 0);
+          const retail = rp > 0 ? rp : 0;
+          const wholesale = wp > 0 ? wp : 0;
           return {
             sku: String(p.sku || p.id || '').trim().toUpperCase(),
             name: p.name || '',
@@ -407,10 +407,10 @@ class BigSellerQueryService {
     await gasStockService.forceSync();
     const catalogData = await inventorySyncMetaService.getOrFetchCatalog();
     const currentInventory = (catalogData?.products || []).map(p => {
-      const rp = parsePrice(p.retailPrice ?? p.Price ?? p.price ?? p.wholesalePrice);
-      const wp = parsePrice(p.wholesalePrice ?? p.price ?? p.Price);
-      const retail = rp > 0 ? rp : (wp > 0 ? wp : 0);
-      const wholesale = wp > 0 ? wp : (rp > 0 ? rp : 0);
+      const rp = parsePrice(p.retailPrice ?? p.RetailPrice ?? 0);
+      const wp = parsePrice(p.wholesalePrice ?? p.price ?? p.Price ?? 0);
+      const retail = rp > 0 ? rp : 0;
+      const wholesale = wp > 0 ? wp : 0;
       return {
         sku: String(p.sku || p.id || '').trim().toUpperCase(),
         name: p.name || '',

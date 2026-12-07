@@ -57,7 +57,7 @@ export function normalizeProduct(item) {
   if (!sku) return null;
 
   const wholesale = Number(item.Price !== undefined ? item.Price : (item.wholesalePrice !== undefined ? item.wholesalePrice : (item.price || 0))) || 0;
-  const retail = Number(item.retailPrice !== undefined ? item.retailPrice : (item.Price || wholesale || 0)) || 0;
+  const retail = Number(item.retailPrice !== undefined ? item.retailPrice : (item.RetailPrice !== undefined ? item.RetailPrice : 0)) || 0;
   const stock = Number(item.stockQuantity !== undefined ? item.stockQuantity : (item.stock !== undefined ? item.stock : 0)) || 0;
   const buffer = Number(item.bufferStock !== undefined ? item.bufferStock : 2) || 2;
   const image = item.image || item.imageUrl || (Array.isArray(item.images) && item.images[0]) || null;
@@ -83,6 +83,7 @@ export function normalizeProduct(item) {
     brand: item.brand || '',
     type: item.type || '',
     tags: Array.isArray(item.tags) ? item.tags : [],
+    isAutoCalc: item.isAutoCalc !== false,
     isActive: item.isActive !== false
   };
 }

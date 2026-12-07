@@ -32,6 +32,30 @@ export default function PricingRulesTable({
     return result;
   }, [categories]);
 
+  // ตรวจจับแถวที่โดนกฎ "ทั้งหมด" (all) ด้านบนบังจนไม่ทำงาน (Static Calm UI)
+  const shadowedRuleIds = useMemo(() => {
+    const shadowed = new Set();
+    const activeAllNormCats = new Set();
+    let hasGlobalAll = false;
+    (config?.rules || []).forEach(r => {
+      if (!r || !r.isActive) return;
+      const rCatLower = String(r.category || '').trim().toLowerCase();
+      if (!rCatLower) return;
+      const isGlobalAll = rCatLower === 'all' || rCatLower === 'ทั้งหมด';
+      const normCat = isGlobalAll ? '__ALL__' : normalizeCategory(r.category);
+      if (hasGlobalAll || activeAllNormCats.has(normCat)) {
+        shadowed.add(r.id);
+      } else if (r.operator === 'all') {
+        if (isGlobalAll) {
+          hasGlobalAll = true;
+        } else {
+          activeAllNormCats.add(normCat);
+        }
+      }
+    });
+    return shadowed;
+  }, [config?.rules]);
+
   useEffect(() => {
     if (matchedRuleId && rowRefs.current[matchedRuleId]) {
       rowRefs.current[matchedRuleId].scrollIntoView({
@@ -56,7 +80,7 @@ export default function PricingRulesTable({
             เงื่อนไขราคา (Pricing Rules)
           </span>
           {matchedRuleId && (
-            <span className="text-[10px] bg-amber-400/20 text-amber-300 border border-amber-400/40 px-2.5 py-0.5 rounded-full font-black flex items-center gap-1 animate-pulse backdrop-blur-xs">
+            <span className="text-[10px] bg-amber-400/20 text-amber-300 border border-amber-400/40 px-2.5 py-0.5 rounded-full font-black flex items-center gap-1 backdrop-blur-xs">
               <Sparkles size={11} className="text-amber-400" /> ไฮไลต์กฎที่ตรงกับสินค้า
             </span>
           )}
@@ -90,6 +114,8 @@ export default function PricingRulesTable({
           <tbody className="divide-y divide-(--dh-border)">
             {config.rules.map((rule, index) => {
               const isMatched = matchedRuleId === rule.id;
+              const isShadowed = shadowedRuleIds.has(rule.id);
+              const hasExactCategoryOption = formattedCategories.some(cat => cat.value === rule.category);
               return (
                 <tr 
                   key={rule.id} 
@@ -139,8 +165,10 @@ export default function PricingRulesTable({
                       className="w-full bg-(--dh-bg-base) border border-(--dh-border) rounded-md px-2.5 py-1.5 text-xs font-bold text-(--dh-text-main) outline-hidden focus:border-(--dh-accent) focus:ring-1 focus:ring-(--dh-accent-light) transition-all cursor-pointer appearance-none"
                     >
                       <option value="" disabled>-- เลือกหมวดหมู่ --</option>
-                      {rule.category && !formattedCategories.some(cat => normalizeCategory(cat.value) === normalizeCategory(rule.category)) && (
-                        <option value={rule.category}>{rule.category}</option>
+                      {rule.category && !hasExactCategoryOption && (
+                        <option value={rule.category}>
+                          {rule.category} ({normalizeCategory(rule.category)})
+                        </option>
                       )}
                       {formattedCategories.map(cat => (
                         <option key={cat.id || cat.value} value={cat.value}>
@@ -148,6 +176,12 @@ export default function PricingRulesTable({
                         </option>
                       ))}
                     </select>
+                    {isShadowed && (
+                      <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px] font-bold">
+                        <AlertTriangle size={10} className="shrink-0" />
+                        <span>ถูกแถวบนบัง (ไม่ทำงาน)</span>
+                      </div>
+                    )}
                   </td>
 
                   <td className="px-3 py-2.5 text-center">

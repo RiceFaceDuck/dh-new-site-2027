@@ -4,6 +4,12 @@ import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { formatMoney, SHIPPING_METHOD_OPTIONS } from '../../utils/billingV2Formatters';
 import CustomerBadgeCard from './CustomerBadgeCard';
 
+const formatRoleOptionLabel = (name) => {
+  const clean = String(name || '').trim();
+  if (!clean || clean.toLowerCase() === 'member / general') return 'ลูกค้าทั่วไป';
+  return clean;
+};
+
 export default function FormHeaderSection({
   draft,
   customers,
@@ -171,6 +177,23 @@ export default function FormHeaderSection({
 
           {dropdownOpen && (
             <div className="bv2-combo-dropdown">
+              <div
+                className="bv2-combo-option border-b border-slate-100 bg-slate-50/70"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onSelectCustomer(null, { walkInName: 'ลูกค้าทั่วไป' });
+                  setDropdownOpen(false);
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-blue-700 truncate">
+                    ลูกค้าทั่วไป (ไม่ระบุร้าน / Walk-in)
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    เปิดบิลโดยไม่ผูกบัญชีร้านค้า (คงราคาส่งเริ่มต้น)
+                  </div>
+                </div>
+              </div>
               {filteredCustomers.length === 0 ? (
                 <div className="px-3 py-2.5 text-[12.5px] text-slate-500 flex items-center justify-between gap-2 flex-wrap">
                   <span>ไม่พบลูกค้าในแคช — กด &quot;+ เพิ่มลูกค้าใหม่&quot; ด้านขวา</span>
@@ -222,32 +245,49 @@ export default function FormHeaderSection({
           )}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-nowrap min-w-0">
           <button
             type="button"
-            className="bv2-btn bv2-btn-soft-blue bv2-btn-sm"
+            className="bv2-btn bv2-btn-soft-blue bv2-btn-sm !h-[36px] shrink-0 whitespace-nowrap"
             onClick={() => onOpenQuickAddCustomer?.(dropdownOpen ? custQuery : '')}
           >
             <UserPlus size={14} /> + เพิ่มลูกค้าใหม่
           </button>
 
-          {draft.customer && (draft.customer.uid || draft.customer.id) && (draft.customer.uid || draft.customer.id) !== 'WALK-IN' && (
+          {draft.customer && (draft.customer.uid || draft.customer.id) && (draft.customer.uid || draft.customer.id) !== 'WALK-IN' ? (
             <select
               aria-label="ประเภทลูกค้า"
-              title="กดเพื่อเปลี่ยนประเภทลูกค้า (บันทึกและปรับราคาในบิลทันที)"
+              title="กดเพื่อเปลี่ยนประเภทลูกค้า หรือสลับเป็นลูกค้าขาจร"
               disabled={isUpdatingCustomerRole}
               value={currentCustomerRole || 'Member / General'}
-              onChange={(e) => onChangeCustomerRole?.(e.target.value)}
-              className="h-[30px] max-w-[210px] px-2 pr-6 rounded bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-[11.5px] font-medium border border-slate-300 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 cursor-pointer"
+              onChange={(e) => {
+                if (e.target.value === '__SWITCH_WALKIN__') {
+                  onSelectCustomer(null, { walkInName: 'ลูกค้าทั่วไป' });
+                  return;
+                }
+                onChangeCustomerRole?.(e.target.value);
+              }}
+              className="h-[36px] w-[150px] min-w-[120px] max-w-[165px] shrink truncate px-2 pr-6 rounded bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-[12px] font-medium border border-slate-300 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 cursor-pointer"
             >
               {!hasCurrentRoleInOptions && currentCustomerRole && (
-                <option value={currentCustomerRole}>{currentCustomerRole}</option>
+                <option value={currentCustomerRole}>{formatRoleOptionLabel(currentCustomerRole)}</option>
               )}
               {(roleOptions || []).map((r) => (
                 <option key={r.id || r.name} value={r.name || r.id}>
-                  {r.name}
+                  {formatRoleOptionLabel(r.name)}
                 </option>
               ))}
+              <option value="__SWITCH_WALKIN__">เปลี่ยนเป็นลูกค้าขาจร (ล้างข้อมูล ลูกค้า)</option>
+            </select>
+          ) : (
+            <select
+              aria-label="ประเภทลูกค้า"
+              title="บิลลูกค้าทั่วไป (ไม่ระบุร้าน — คงโหมดราคาส่งเริ่มต้น)"
+              value="WALK-IN"
+              onChange={() => onSelectCustomer(null, { walkInName: 'ลูกค้าทั่วไป' })}
+              className="h-[36px] w-[150px] min-w-[120px] max-w-[165px] shrink truncate px-2 pr-6 rounded bg-slate-100 text-slate-700 text-[12px] font-medium border border-slate-300 focus:outline-none focus:border-blue-500 cursor-pointer"
+            >
+              <option value="WALK-IN">ลูกค้าทั่วไป</option>
             </select>
           )}
         </div>

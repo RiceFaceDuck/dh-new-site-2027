@@ -73,7 +73,7 @@ export default function PricingSettings() {
           className={`px-6 py-2.5 rounded-xl font-black text-sm transition-all duration-300 flex items-center gap-2 shadow-xs active:scale-95 cursor-pointer
             ${
               isDirty && !saving
-                ? 'bg-(--dh-accent) hover:bg-(--dh-accent-hover) text-white shadow-[0_0_15px_var(--dh-accent-light)] animate-pulse border border-transparent'
+                ? 'bg-(--dh-accent) hover:bg-(--dh-accent-hover) text-white shadow-[0_0_15px_var(--dh-accent-light)] border border-transparent'
                 : 'bg-(--dh-bg-base) text-(--dh-text-muted) border border-(--dh-border) cursor-not-allowed opacity-60'
             }
           `}
@@ -145,13 +145,13 @@ export default function PricingSettings() {
         title="คู่มือตั้งราคาอัตโนมัติ (Pricing Engine)"
         manualText="หน้านี้ใช้สำหรับตั้งค่าสูตรคำนวณราคาขายปลีกแบบอัตโนมัติ เมื่อเรานำเข้าสินค้าใหม่และใส่ราคาทุน ระบบจะคำนวณราคาขายปลีกให้ทันทีตามกฎที่เราตั้งไว้"
         howTo={[
-          "1. เลือกหมวดหมู่ (Category) ที่ต้องการตั้งกฎ",
-          "2. กำหนดช่วงราคาทุน (Min - Max)",
-          "3. เลือกรูปแบบการบวกกำไร (Percent % หรือ บวกเงินสดตรงๆ)",
+          "1. เลือกหมวดหมู่ (Category) ที่ต้องการตั้งกฎ (ระบบเรียงตรวจจากบนลงล่าง)",
+          "2. กำหนดเงื่อนไขราคาทุน (<, <=, >, >= หรือ ทั้งหมด)",
+          "3. เลือกสูตรคำนวณ (* คูณ หรือ / หาร) พร้อมตัวเลข",
           "4. ตรวจสอบการปัดเศษ (Rounding) เช่น ปัดเศษให้ลงท้ายด้วย 90",
           "5. ลองจำลองราคา (Simulation) ทางขวามือเพื่อความมั่นใจก่อนกด Save"
         ]}
-        tips="การเปลี่ยนกฎตรงนี้ จะไม่มีผลกระทบกับสินค้าที่ตั้งราคาขายไปแล้ว (เพื่อป้องกันราคาเพี้ยนย้อนหลัง) จะมีผลเฉพาะกับสินค้าใหม่ หรือการอัปเดตราคาใหม่เท่านั้น"
+        tips="การเปลี่ยนกฎตรงนี้ จะไม่มีผลกระทบย้อนหลังกับสินค้าเดิมที่ตั้งราคาไว้แล้ว (และสินค้าที่นำเข้า Excel พร้อมระบุ RetailPrice จะถูกปิดคำนวณอัตโนมัติให้อัตโนมัติเพื่อกันราคาถูกทับ)"
         expectedResult="เมื่อตั้งค่าถูกต้อง ทุกครั้งที่มีการแก้ไขต้นทุนสินค้า ระบบจะเด้งแนะนำราคาขายปลีกใหม่ที่สวยงามและได้กำไรตามเป้าให้เราอัตโนมัติ"
       />
     </div>

@@ -48,6 +48,12 @@ export const cartService = {
         // มีอยู่แล้ว -> บวกจำนวนเพิ่ม
         currentItems[existingItemIndex].qty += qty;
       } else {
+        const unitPrice = product.retailPrice !== undefined
+          ? Number(product.retailPrice || 0)
+          : (product.Price === undefined && product.wholesalePrice === undefined ? Number(product.price || 0) : 0);
+        if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+          throw new Error("สินค้านี้ยังไม่ได้กำหนดราคาขายปลีก ไม่สามารถเพิ่มลงตะกร้าได้");
+        }
         // ยังไม่มี -> เพิ่มรายการใหม่
         currentItems.push({
           id: productId,
@@ -56,7 +62,7 @@ export const cartService = {
           variantAttributes: product.variantAttributes || null,
           salePrice: product.salePrice || null,
           name: product.name,
-          price: product.retailPrice || product.price || 0, // ใช้ราคาขายปลีกเป็นหลัก (เตรียมต่อยอดราคาส่ง B2B ในอนาคต)
+          price: unitPrice, // ใช้ราคาขายปลีกเท่านั้น ห้าม fallback ไปใช้ราคาส่ง
           image: product.images?.[0] || product.image || product.imageUrl || '',
           category: product.category || product.type || '',
           type: product.type || product.category || '',
@@ -114,14 +120,18 @@ export const cartService = {
         if (existingItemIndex > -1) {
           currentItems[existingItemIndex].qty += (guestItem.qty || guestItem.quantity || 1);
         } else {
-          currentItems.push({
-            id: productId,
-            sku: guestItem.sku || '-',
-            parentId: guestItem.parentId || null,
-            variantAttributes: guestItem.variantAttributes || null,
-            salePrice: guestItem.salePrice || null,
-            name: guestItem.name,
-            price: guestItem.retailPrice || guestItem.price || 0,
+            const guestUnitPrice = guestItem.retailPrice !== undefined
+              ? Number(guestItem.retailPrice || 0)
+              : (guestItem.Price === undefined && guestItem.wholesalePrice === undefined ? Number(guestItem.price || 0) : 0);
+            if (!Number.isFinite(guestUnitPrice) || guestUnitPrice <= 0) return;
+            currentItems.push({
+              id: productId,
+              sku: guestItem.sku || '-',
+              parentId: guestItem.parentId || null,
+              variantAttributes: guestItem.variantAttributes || null,
+              salePrice: guestItem.salePrice || null,
+              name: guestItem.name,
+              price: guestUnitPrice,
             image: guestItem.image || guestItem.images?.[0] || guestItem.imageUrl || '',
             category: guestItem.category || guestItem.type || '',
             type: guestItem.type || guestItem.category || '',

@@ -19,6 +19,10 @@ export {
 
 const SETTINGS_DOC_ID = 'pricing';
 const COLLECTION_NAME = 'settings';
+const PRICING_CACHE_TTL = 5 * 60 * 1000; // 5 นาที In-Memory Cache
+
+let cachedPricingConfig = null;
+let lastPricingFetch = 0;
 
 export const pricingService = {
   defaultPricingConfig,
@@ -27,8 +31,17 @@ export const pricingService = {
   calculateRetailPrice,
   sanitizeCost,
 
-  // ดึงข้อมูลการตั้งค่า (ประหยัด Reads: ใช้แค่ 1 Document)
-  getPricingConfig: async () => {
+  clearPricingCache: () => {
+    cachedPricingConfig = null;
+    lastPricingFetch = 0;
+  },
+
+  // ดึงข้อมูลการตั้งค่า (ประหยัด Reads: ใช้แค่ 1 Document + In-Memory Cache 5 นาที)
+  getPricingConfig: async (forceRefresh = false) => {
+    const now = Date.now();
+    if (!forceRefresh && cachedPricingConfig && (now - lastPricingFetch < PRICING_CACHE_TTL)) {
+      return cachedPricingConfig;
+    }
     try {
       const docRef = doc(db, COLLECTION_NAME, SETTINGS_DOC_ID);
       const docSnap = await getDoc(docRef);
@@ -38,13 +51,17 @@ export const pricingService = {
         if (!data.rounding) {
           data.rounding = defaultPricingConfig.rounding;
         }
+        cachedPricingConfig = data;
+        lastPricingFetch = now;
         return data;
       } else {
+        cachedPricingConfig = defaultPricingConfig;
+        lastPricingFetch = now;
         return defaultPricingConfig;
       }
     } catch (error) {
       console.error("Error fetching pricing config:", error);
-      return defaultPricingConfig;
+      return cachedPricingConfig || defaultPricingConfig;
     }
   },
 
@@ -95,6 +112,13 @@ export const pricingService = {
         updatedByEmail: auth.currentUser?.email || '',
         updatedAt: serverTimestamp()
       });
+
+      cachedPricingConfig = {
+        ...newConfig,
+        rules: sanitizedRules,
+        version: nextVersion
+      };
+      lastPricingFetch = Date.now();
       
       const rText = newConfig.rounding?.type === 'custom' 
         ? `เป้าหมายลงท้าย ${newConfig.rounding.primaryTarget} ${newConfig.rounding.enableFallback ? '(สำรอง ' + newConfig.rounding.fallbackTarget + ')' : ''}`

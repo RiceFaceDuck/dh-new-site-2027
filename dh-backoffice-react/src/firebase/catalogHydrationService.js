@@ -25,7 +25,7 @@ export const normalizeProduct = (p) => {
   if (!sku) return null;
 
   const wholesale = Number(p.Price !== undefined ? p.Price : (p.wholesalePrice !== undefined ? p.wholesalePrice : (p.retailPrice || 0))) || 0;
-  const retail = Number(p.retailPrice !== undefined ? p.retailPrice : (p.Price || wholesale || 0)) || 0;
+  const retail = Number(p.retailPrice !== undefined ? p.retailPrice : (p.RetailPrice !== undefined ? p.RetailPrice : 0)) || 0;
   const rawStock = p.stockQuantity ?? p.stock ?? p.availableStock ?? p.quantity ?? 0;
   const stock = Number(rawStock) || 0;
   const image = p.image || p.imageUrl || (Array.isArray(p.images) && p.images[0]) || null;
@@ -48,7 +48,8 @@ export const normalizeProduct = (p) => {
     category: p.category || '',
     brand: p.brand || '',
     type: p.type || '',
-    tags: Array.isArray(p.tags) ? p.tags : []
+    tags: Array.isArray(p.tags) ? p.tags : [],
+    isAutoCalc: p.isAutoCalc !== false
   };
 };
 
@@ -357,6 +358,9 @@ export const updateCatalogCacheWithProducts = async (updatedProducts = [], optio
         }
         if (rawP.RetailPrice !== undefined || rawP.retailPrice !== undefined) {
           mergedObj.retailPrice = norm.retailPrice;
+        }
+        if (rawP.isAutoCalc !== undefined) {
+          mergedObj.isAutoCalc = Boolean(rawP.isAutoCalc);
         }
         if (rawP.stockQuantity !== undefined || rawP.stock !== undefined) {
           mergedObj.stockQuantity = norm.stockQuantity;
