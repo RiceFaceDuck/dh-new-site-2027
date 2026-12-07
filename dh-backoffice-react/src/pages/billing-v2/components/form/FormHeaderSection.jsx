@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, Lock, RefreshCw, RotateCcw, Search, UserPlus } from 'lucide-react';
+import { ArrowLeftRight, Check, Lock, RefreshCw, RotateCcw, Search, Settings, UserPlus } from 'lucide-react';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { formatMoney, SHIPPING_METHOD_OPTIONS } from '../../utils/billingV2Formatters';
 import CustomerBadgeCard from './CustomerBadgeCard';
@@ -7,6 +7,34 @@ import CustomerBadgeCard from './CustomerBadgeCard';
 const formatRoleOptionLabel = (name) => {
   const clean = String(name || '').trim();
   if (!clean || clean.toLowerCase() === 'member / general') return 'ลูกค้าทั่วไป';
+  return clean;
+};
+
+const resolveCanonicalRoleValue = (rawRole, roleOptions = []) => {
+  const clean = String(rawRole || '').trim();
+  if (!clean) return '';
+  const directMatch = (roleOptions || []).find((r) => r.name === clean || r.id === clean);
+  if (directMatch) return directMatch.name || directMatch.id;
+
+  const lower = clean.toLowerCase();
+  const findOpt = (pred) => (roleOptions || []).find(pred);
+
+  if (['customer', 'general', 'member', 'member / general', 'ลูกค้าทั่วไป'].includes(lower)) {
+    const m = findOpt((r) => r.id === 'member' || String(r.name || '').toLowerCase() === 'member / general');
+    return m ? (m.name || m.id) : 'Member / General';
+  }
+  if (['ร้านช่าง (wholesale)', 'wholesale / mechanic', 'wholesale', 'ร้านช่าง'].includes(lower) || lower.includes('ช่าง')) {
+    const m = findOpt((r) => r.id === 'wholesale' || String(r.name || '').includes('ช่าง'));
+    return m ? (m.name || m.id) : clean;
+  }
+  if (['นิติบุคคล (vip)', 'vip', 'vip enterprise partner'].includes(lower) || lower.includes('vip')) {
+    const m = findOpt((r) => r.id === 'enterprise' || String(r.name || '').toLowerCase().includes('vip'));
+    return m ? (m.name || m.id) : clean;
+  }
+  if (['ลูกค้ารายใหญ่', 'partner'].includes(lower) || lower.includes('รายใหญ่')) {
+    const m = findOpt((r) => r.id === 'partner' || String(r.name || '').includes('รายใหญ่'));
+    return m ? (m.name || m.id) : clean;
+  }
   return clean;
 };
 
@@ -21,6 +49,7 @@ export default function FormHeaderSection({
   roleOptions = [],
   isUpdatingCustomerRole = false,
   onChangeCustomerRole,
+  onOpenEditCustomer,
   onUpdateDraft,
   onShippingChange,
   canTransferSalesperson = false,
@@ -131,12 +160,16 @@ export default function FormHeaderSection({
   }, [custQuery, customers, indexedCustomers]);
 
   const currentCustomerRole = draft.customer?.role || draft.customer?.rank || '';
+  const resolvedCustomerRole = useMemo(
+    () => resolveCanonicalRoleValue(currentCustomerRole, roleOptions),
+    [currentCustomerRole, roleOptions]
+  );
   const hasCurrentRoleInOptions = useMemo(() => {
-    if (!currentCustomerRole) return true;
+    if (!resolvedCustomerRole) return true;
     return (roleOptions || []).some(
-      (r) => r.name === currentCustomerRole || r.id === currentCustomerRole
+      (r) => r.name === resolvedCustomerRole || r.id === resolvedCustomerRole
     );
-  }, [currentCustomerRole, roleOptions]);
+  }, [resolvedCustomerRole, roleOptions]);
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_390px] gap-6 items-start">
@@ -259,7 +292,7 @@ export default function FormHeaderSection({
               aria-label="ประเภทลูกค้า"
               title="กดเพื่อเปลี่ยนประเภทลูกค้า หรือสลับเป็นลูกค้าขาจร"
               disabled={isUpdatingCustomerRole}
-              value={currentCustomerRole || 'Member / General'}
+              value={resolvedCustomerRole || 'Member / General'}
               onChange={(e) => {
                 if (e.target.value === '__SWITCH_WALKIN__') {
                   onSelectCustomer(null, { walkInName: 'ลูกค้าทั่วไป' });
@@ -269,8 +302,8 @@ export default function FormHeaderSection({
               }}
               className="h-[36px] w-[150px] min-w-[120px] max-w-[165px] shrink truncate px-2 pr-6 rounded bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-[12px] font-medium border border-slate-300 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 cursor-pointer"
             >
-              {!hasCurrentRoleInOptions && currentCustomerRole && (
-                <option value={currentCustomerRole}>{formatRoleOptionLabel(currentCustomerRole)}</option>
+              {!hasCurrentRoleInOptions && resolvedCustomerRole && (
+                <option value={resolvedCustomerRole}>{formatRoleOptionLabel(resolvedCustomerRole)}</option>
               )}
               {(roleOptions || []).map((r) => (
                 <option key={r.id || r.name} value={r.name || r.id}>
@@ -497,6 +530,18 @@ export default function FormHeaderSection({
       {draft.customer && (
         <div className="w-full">
           <CustomerBadgeCard customer={draft.customer} />
+          {onOpenEditCustomer && (
+            <div className="mt-1.5 flex justify-end">
+              <button
+                type="button"
+                onClick={onOpenEditCustomer}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-[5px] text-[12px] font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors cursor-pointer"
+              >
+                <Settings size={13} className="shrink-0" />
+                <span>แก้ไข</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

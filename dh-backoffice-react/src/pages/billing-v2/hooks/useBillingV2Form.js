@@ -54,6 +54,7 @@ export function useBillingV2Form({
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [roleOptions, setRoleOptions] = useState(() => DEFAULT_ROLE_TIER_SETTINGS.roles);
   const [isUpdatingCustomerRole, setIsUpdatingCustomerRole] = useState(false);
+  const [isSavingCustomerEdit, setIsSavingCustomerEdit] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -698,6 +699,48 @@ export function useBillingV2Form({
     [draft.customer, draft.priceMode, onCustomerUpdatedLocally]
   );
 
+  const fetchFullCustomerForEdit = useCallback(async (customer) => {
+    const uid = customer?.uid || customer?.id;
+    if (!uid || uid === 'WALK-IN') return customer;
+    try {
+      const fetched = await userService.getUserProfile(uid);
+      if (fetched) {
+        return { ...customer, ...fetched, id: uid, uid };
+      }
+    } catch (err) {
+      console.warn('[BillingV2] Pre-edit fetch full customer profile warning:', err);
+    }
+    return customer;
+  }, []);
+
+  const handleSaveEditedCustomer = useCallback(
+    async (normalizedPayload) => {
+      const currentCustomer = draft.customer;
+      const uid = currentCustomer?.uid || currentCustomer?.id;
+      if (!currentCustomer || !uid || uid === 'WALK-IN') {
+        toast.error('ไม่พบรหัสลูกค้าในระบบ ไม่สามารถบันทึกได้');
+        return false;
+      }
+
+      setIsSavingCustomerEdit(true);
+      try {
+        await userService.updateCustomerProfile(uid, normalizedPayload);
+        const updatedCustomer = { ...currentCustomer, ...normalizedPayload, id: uid, uid };
+        setDraft((prev) => ({ ...prev, customer: updatedCustomer }));
+        onCustomerUpdatedLocally?.(updatedCustomer);
+        toast.success('บันทึกข้อมูลลูกค้าเรียบร้อยแล้ว');
+        return true;
+      } catch (err) {
+        console.error('[BillingV2] Save edited customer error:', err);
+        toast.error(`บันทึกข้อมูลลูกค้าไม่สำเร็จ: ${err?.message || 'กรุณาลองใหม่'}`);
+        return false;
+      } finally {
+        setIsSavingCustomerEdit(false);
+      }
+    },
+    [draft.customer, onCustomerUpdatedLocally]
+  );
+
   const canTransferSalesperson = useMemo(() => {
     if (hasManagerAccess) return true;
     if (!draft.isEditing) return true;
@@ -785,6 +828,9 @@ export function useBillingV2Form({
     roleOptions,
     isUpdatingCustomerRole,
     handleCustomerRoleChange,
+    isSavingCustomerEdit,
+    fetchFullCustomerForEdit,
+    handleSaveEditedCustomer,
     pickProductForRow,
     upsertLocalProduct,
     handleQuickSkuReady,

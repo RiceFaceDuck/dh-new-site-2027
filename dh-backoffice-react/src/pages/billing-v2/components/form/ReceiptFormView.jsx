@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Eye, ReceiptText, X } from 'lucide-react';
 import { convertToThaiBahtText } from 'dh-shared';
@@ -9,6 +9,7 @@ import PaymentAndSlipSection from './PaymentAndSlipSection';
 
 const ReceiptTemplate = lazy(() => import('../../../../components/billing/pos/ReceiptTemplate'));
 const QuickAddCustomerV2Modal = lazy(() => import('../modals/QuickAddCustomerV2Modal'));
+const EditCustomerV2Modal = lazy(() => import('../modals/EditCustomerV2Modal'));
 const QuickCreateSkuV2Modal = lazy(() => import('../modals/QuickCreateSkuV2Modal'));
 const PromoV2Modal = lazy(() => import('../modals/PromoV2Modal'));
 const FreebieV2Modal = lazy(() => import('../modals/FreebieV2Modal'));
@@ -27,6 +28,29 @@ export default function ReceiptFormView({
   const [showFreebieModal, setShowFreebieModal] = useState(false);
   const [showDefaultTermsModal, setShowDefaultTermsModal] = useState(false);
   const [showA5Preview, setShowA5Preview] = useState(false);
+  const [showEditCustomer, setShowEditCustomer] = useState(false);
+  const [editCustomerTarget, setEditCustomerTarget] = useState(null);
+  const [isLoadingEditProfile, setIsLoadingEditProfile] = useState(false);
+  const editModalOpenRef = useRef(false);
+
+  const handleOpenEditCustomer = async () => {
+    const target = draft.customer;
+    if (!target) return;
+    editModalOpenRef.current = true;
+    setEditCustomerTarget(target);
+    setShowEditCustomer(true);
+    setIsLoadingEditProfile(true);
+    try {
+      const fullProfile = await form.fetchFullCustomerForEdit(target);
+      if (editModalOpenRef.current) {
+        setEditCustomerTarget(fullProfile);
+      }
+    } finally {
+      if (editModalOpenRef.current) {
+        setIsLoadingEditProfile(false);
+      }
+    }
+  };
 
   const {
     draft,
@@ -99,6 +123,7 @@ export default function ReceiptFormView({
               roleOptions={form.roleOptions}
               isUpdatingCustomerRole={form.isUpdatingCustomerRole}
               onChangeCustomerRole={form.handleCustomerRoleChange}
+              onOpenEditCustomer={handleOpenEditCustomer}
               onUpdateDraft={form.updateDraft}
               onShippingChange={form.handleShippingChange}
               canTransferSalesperson={form.canTransferSalesperson}
@@ -270,6 +295,29 @@ export default function ReceiptFormView({
             hasManagerAccess={form.hasManagerAccess}
             onSave={form.handleSaveDefaultTerms}
             onClose={() => setShowDefaultTermsModal(false)}
+          />
+        </Suspense>
+      )}
+
+      {showEditCustomer && (
+        <Suspense fallback={null}>
+          <EditCustomerV2Modal
+            isOpen={showEditCustomer}
+            customer={editCustomerTarget || draft.customer}
+            isLoadingProfile={isLoadingEditProfile}
+            isSaving={form.isSavingCustomerEdit}
+            onClose={() => {
+              if (form.isSavingCustomerEdit) return;
+              editModalOpenRef.current = false;
+              setShowEditCustomer(false);
+            }}
+            onSave={async (payload) => {
+              const ok = await form.handleSaveEditedCustomer(payload);
+              if (ok) {
+                editModalOpenRef.current = false;
+                setShowEditCustomer(false);
+              }
+            }}
           />
         </Suspense>
       )}
