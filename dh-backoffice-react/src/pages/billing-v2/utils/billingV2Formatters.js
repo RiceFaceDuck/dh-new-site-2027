@@ -176,6 +176,19 @@ export const isWebOrderUnassigned = (order) => {
 
 export const isOrderTaxInvoice = (order) => {
   if (!order) return false;
+  const rawVat =
+    order.vatAmount ??
+    order.totals?.vatAmount ??
+    order.totals?.vat ??
+    order.summary?.vatAmount ??
+    order.summary?.vat;
+  const vatAmount = Number(rawVat || 0);
+  if (vatAmount > 0) {
+    return true;
+  }
+  if (rawVat !== undefined && rawVat !== null && vatAmount <= 0) {
+    return false;
+  }
   const rawVatType = String(order.vatType || order.summary?.vatType || '').trim().toLowerCase();
   if (
     rawVatType === 'include' ||
@@ -185,9 +198,6 @@ export const isOrderTaxInvoice = (order) => {
     rawVatType === 'รวม vat' ||
     rawVatType === 'แยก vat'
   ) {
-    return true;
-  }
-  if (Number(order.vatAmount || order.totals?.vatAmount || order.summary?.vatAmount || 0) > 0) {
     return true;
   }
   const taxStat = String(order.taxInvoiceStatus || '').toLowerCase();

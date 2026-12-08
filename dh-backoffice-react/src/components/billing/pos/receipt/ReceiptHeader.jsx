@@ -33,12 +33,28 @@ export default function ReceiptHeader({
 
     const rawVatType = String(data?.vatType || orderData?.vatType || '').trim().toLowerCase();
     const isExplicitExempt = rawVatType === 'exempt' || rawVatType === 'none' || rawVatType === 'ไม่มี vat';
+    const rawVatAmount =
+        data?.vatAmount ??
+        data?.totals?.vatAmount ??
+        data?.totals?.vat ??
+        data?.summary?.vatAmount ??
+        data?.summary?.vat ??
+        orderData?.vatAmount ??
+        orderData?.totals?.vatAmount ??
+        orderData?.totals?.vat ??
+        orderData?.summary?.vatAmount ??
+        orderData?.summary?.vat;
+    const vatAmount = Number(rawVatAmount || 0);
+    const hasExplicitZeroVat = rawVatAmount !== undefined && rawVatAmount !== null && vatAmount <= 0;
     const isTaxInvoice =
-        rawVatType === 'included' ||
-        rawVatType === 'excluded' ||
-        rawVatType === 'รวม vat' ||
-        rawVatType === 'แยก vat' ||
-        (!isExplicitExempt && Boolean(data?.isTaxInvoice || orderData?.isTaxInvoice || customer?.taxInvoiceNeeded));
+        vatAmount > 0 ||
+        (!hasExplicitZeroVat &&
+            !isExplicitExempt &&
+            (rawVatType === 'included' ||
+                rawVatType === 'excluded' ||
+                rawVatType === 'รวม vat' ||
+                rawVatType === 'แยก vat' ||
+                Boolean(data?.isTaxInvoice || orderData?.isTaxInvoice || customer?.taxInvoiceNeeded)));
     const trackingNumber = data?.trackingNumber || data?.trackingNo || data?.shippingTracking || data?.shippingDetails?.trackingNumber || orderData?.trackingNumber || orderData?.trackingNo || orderData?.shippingTracking || orderData?.shippingDetails?.trackingNumber;
     const courierName = data?.courier || data?.shippingMethod || orderData?.courier || orderData?.shippingMethod;
     const resolveSafeText = (val) => {
