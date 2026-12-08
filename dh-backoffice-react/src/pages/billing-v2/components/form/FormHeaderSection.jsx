@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, Check, Lock, RefreshCw, RotateCcw, Search, Settings, UserPlus } from 'lucide-react';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { formatMoney, SHIPPING_METHOD_OPTIONS } from '../../utils/billingV2Formatters';
+import { buildCustomerSearchIndex, filterCustomersSmart } from '../../utils/customerSearchMatcher';
 import CustomerBadgeCard from './CustomerBadgeCard';
 
 const formatRoleOptionLabel = (name) => {
@@ -114,50 +115,15 @@ export default function FormHeaderSection({
     : draft.walkInName || '';
 
   // Pre-build multi-field customer search index once per directory load
-  const indexedCustomers = useMemo(() => {
-    return (customers || []).map((c) => {
-      const searchBlob = [
-        getCustomerDisplayName(c, ''),
-        c.storeName,
-        c.accountName,
-        c.displayName,
-        c.contactName,
-        c.firstName,
-        c.accountId,
-        c.customerCode
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      const rawPhoneDigits = String(c.phone || c.phoneNumber || '').replace(/\D/g, '');
-      return {
-        customer: c,
-        searchBlob,
-        phoneDigits: rawPhoneDigits.length >= 9 ? rawPhoneDigits : ''
-      };
-    });
-  }, [customers]);
+  const indexedCustomers = useMemo(
+    () => buildCustomerSearchIndex(customers),
+    [customers]
+  );
 
-  const filteredCustomers = useMemo(() => {
-    const q = (custQuery || '').trim().toLowerCase();
-    if (!q) return (customers || []).slice(0, 12);
-    const tokens = q.split(/\s+/).filter(Boolean);
-    const qDigits = q.replace(/\D/g, '');
-    const out = [];
-    for (let i = 0; i < indexedCustomers.length; i += 1) {
-      const item = indexedCustomers[i];
-      const matchesAllTokens = tokens.every((tok) => {
-        if (item.searchBlob.includes(tok)) return true;
-        const tokDigits = tok.replace(/\D/g, '');
-        return tokDigits.length >= 3 && item.phoneDigits.includes(tokDigits);
-      });
-      if (matchesAllTokens || (qDigits.length >= 3 && item.phoneDigits.includes(qDigits))) {
-        out.push(item.customer);
-        if (out.length >= 15) break;
-      }
-    }
-    return out;
-  }, [custQuery, customers, indexedCustomers]);
+  const filteredCustomers = useMemo(
+    () => filterCustomersSmart(indexedCustomers, custQuery, 15),
+    [indexedCustomers, custQuery]
+  );
 
   const currentCustomerRole = draft.customer?.role || draft.customer?.rank || '';
   const resolvedCustomerRole = useMemo(
