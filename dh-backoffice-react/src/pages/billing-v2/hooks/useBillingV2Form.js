@@ -248,9 +248,8 @@ export function useBillingV2Form({
       const pref = { ...(cust.preferences || {}), ...mem };
       // 🔒 Policy: ประคองหน้าเปิดบิลให้ตั้งค่า default เป็นราคาส่งไว้ก่อนทุกกรณี
       const targetPriceMode = 'wholesale';
-      const rawTargetVat =
-        pref.vatType || (String(cust.accountName || '').includes('บริษัท') ? 'included' : 'excluded');
-      const targetVat = rawTargetVat === 'included' ? 'included' : 'excluded';
+      // 🔒 Policy: ค่าเริ่มต้นรูปแบบภาษีต้องเป็น "ไม่รวมภาษี" (excluded) เสมอสำหรับทุกลูกค้า ห้ามล็อคหรือเปลี่ยนตามชื่อลูกค้า/localStorage
+      const targetVat = 'excluded';
       const targetCourier = pref.courier || cust.logisticProvider || cust.preferredCourier || 'KEX';
       const shipOpt = SHIPPING_METHOD_OPTIONS.find((s) => s.value === targetCourier);
 
@@ -542,7 +541,6 @@ export function useBillingV2Form({
               `dh_cust_pref_${custUid}`,
               JSON.stringify({
                 priceMode: draft.priceMode,
-                vatType: draft.vatType,
                 fulfillmentType: draft.fulfillmentType,
                 courier: draft.courier,
                 receiptFormat: draft.receiptFormat
