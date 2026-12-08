@@ -249,10 +249,6 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
         const targetUid = targetDoc.id;
         const targetDocRef = targetDoc.ref;
 
-        if (!targetData.email) {
-            throw new Error(`บัญชีปลายทางยังไม่ได้ยืนยัน Email ไม่สามารถควบรวมได้`);
-        }
-
         if (manualUid === targetUid) {
             throw new Error(`ไม่สามารถซิงค์ข้อมูลเข้าตัวเองได้`);
         }
@@ -283,11 +279,6 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
         const partnersQ = query(partnersRef, where('ownerId', '==', manualUid), limit(300));
         const partnersSnap = await getDocs(partnersQ);
         
-        // --- F. ย้ายรายการ Credit Transactions ---
-        const creditsRef = collection(db, getCollectionPath('credit_transactions'));
-        const creditsQ = query(creditsRef, where('uid', '==', manualUid), limit(300));
-        const creditsSnap = await getDocs(creditsQ);
-
         // --- F.2 ย้ายรายการ Wallet Transactions ---
         const oldWalletTxRef = collection(db, getCollectionPath('users'), manualUid, 'wallet_transactions');
         const walletTxSnap = await getDocs(oldWalletTxRef);
@@ -310,8 +301,9 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
             logManualData = tManualData;
 
             // คำนวณเงินและพ้อยท์แบบสดๆ ณ วินาทีนั้น
+            const sourcePoints = Number(tManualData.creditPoints || tManualData.stats?.rewardPoints || 0);
             const combinedWallet = Number(tTargetData.walletBalance || 0) + Number(tManualData.walletBalance || 0);
-            const combinedPoints = Number(tTargetData.creditPoints || tTargetData.stats?.rewardPoints || 0) + Number(tManualData.creditPoints || tManualData.stats?.rewardPoints || 0);
+            const combinedPoints = Number(tTargetData.creditPoints || tTargetData.stats?.rewardPoints || 0) + sourcePoints;
             const combinedAccumulated = Number(tTargetData.totalAccumulatedPoints || tTargetData.creditPoints || 0) + Number(tManualData.totalAccumulatedPoints || tManualData.creditPoints || 0);
             
             const updatePayload = {
@@ -322,6 +314,7 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
             };
 
             // โอนย้ายข้อมูลติดต่อ (ถ้าปลายทางยังไม่มี)
+            if (!tTargetData.email && tManualData.email) updatePayload.email = tManualData.email;
             if (!tTargetData.phone && tManualData.phone) updatePayload.phone = tManualData.phone;
             if (!tTargetData.address && tManualData.address) updatePayload.address = tManualData.address;
             if ((!tTargetData.accountName || tTargetData.accountName === tTargetData.displayName) && tManualData.accountName) updatePayload.accountName = tManualData.accountName;
@@ -337,8 +330,27 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
 
             transaction.update(targetDocRef, updatePayload);
 
-            // G. อัปเดตสถานะบัญชีเดิม (Soft Delete)
+            // F. บันทึกรายการรับโอนแต้มแบบ Append-Only (ไม่แก้ไข credit_transactions เก่า)
+            if (sourcePoints > 0) {
+                const mergeCreditRef = doc(collection(db, getCollectionPath('credit_transactions')));
+                transaction.set(mergeCreditRef, {
+                    uid: targetUid,
+                    type: 'MERGE_IN',
+                    amount: sourcePoints,
+                    balanceAfter: combinedPoints,
+                    sourceUid: manualUid,
+                    sourceAccountId: tManualData.accountId || '',
+                    note: 'โอนย้ายแต้มจากการควบรวมบัญชี',
+                    createdAt: serverTimestamp(),
+                    createdBy: auth.currentUser?.uid || null
+                });
+            }
+
+            // G. อัปเดตสถานะบัญชีเดิม (Soft Delete & Zero Out Balance Invariant)
             transaction.update(manualRef, {
+                creditPoints: 0,
+                totalAccumulatedPoints: 0,
+                walletBalance: 0,
                 status: 'merged',
                 isActive: false,
                 mergedInto: targetUid,
@@ -371,10 +383,6 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
 
             partnersSnap.forEach((docSnap) => {
                 transaction.update(docSnap.ref, { ownerId: targetUid });
-            });
-            
-            creditsSnap.forEach((docSnap) => {
-                transaction.update(docSnap.ref, { uid: targetUid });
             });
 
             walletTxSnap.forEach((docSnap) => {
