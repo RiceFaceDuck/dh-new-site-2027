@@ -99,15 +99,63 @@ export const isCustomerMatch = (orderData, orderId, customer) => {
 };
 
 /**
- * 💎 Filter out staff & deleted records, then sort by Last Order -> 30D Sales -> Wallet
+ * 🛡️ Deduplicate customer records by canonical uid/id, preserving highest lastOrderDate / updatedAt
+ */
+const dedupeCustomersByUid = (users) => {
+  if (!Array.isArray(users) || users.length === 0) return [];
+  const byKey = new Map();
+
+  for (const user of users) {
+    if (!user) continue;
+    const key = user.uid || user.id;
+    if (!key) continue;
+
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, user);
+      continue;
+    }
+
+    const existingLastOrder = Number(existing.lastOrderDate || existing.stats?.lastOrderDate || existing.stats?.lastPurchaseDate || 0);
+    const candidateLastOrder = Number(user.lastOrderDate || user.stats?.lastOrderDate || user.stats?.lastPurchaseDate || 0);
+    const existingUpdated = Number(existing.updatedAt || 0);
+    const candidateUpdated = Number(user.updatedAt || 0);
+
+    const preferCandidate =
+      candidateLastOrder > existingLastOrder ||
+      (candidateLastOrder === existingLastOrder && candidateUpdated >= existingUpdated);
+
+    const primary = preferCandidate ? user : existing;
+    const secondary = preferCandidate ? existing : user;
+
+    const merged = { ...secondary };
+    for (const [k, v] of Object.entries(primary)) {
+      if (v !== undefined && v !== null && v !== '') {
+        merged[k] = v;
+      }
+    }
+    const maxLastOrder = Math.max(existingLastOrder, candidateLastOrder);
+    if (maxLastOrder > 0) {
+      merged.lastOrderDate = maxLastOrder;
+    }
+    byKey.set(key, merged);
+  }
+
+  return Array.from(byKey.values());
+};
+
+/**
+ * 💎 Filter out staff & deleted records, deduplicate by uid/id, then sort by Last Order -> 30D Sales -> Wallet
  */
 export const filterAndSortCustomers = (users) => {
   if (!Array.isArray(users)) return [];
 
-  const customersOnly = users.filter(user =>
-    (!user.role || !STAFF_ROLES.includes(user.role)) &&
-    user.status !== 'deleted' &&
-    user.isActive !== false
+  const customersOnly = dedupeCustomersByUid(
+    users.filter(user =>
+      (!user.role || !STAFF_ROLES.includes(user.role)) &&
+      user.status !== 'deleted' &&
+      user.isActive !== false
+    )
   );
 
   return customersOnly.sort((a, b) => {
@@ -593,14 +641,16 @@ export const syncCustomerToDirectoryChunk = async (customer, action = 'upsert') 
         };
 
         const newPhoneDigits = normalizePhone(newEntry.phone);
-        const existingIndex = items.findIndex(c => {
-          if (targetId && (c.id === targetId || c.uid === targetId)) return true;
-          if (newPhoneDigits && newPhoneDigits.length >= 9) {
+        let existingIndex = targetId
+          ? items.findIndex(c => c.id === targetId || c.uid === targetId)
+          : -1;
+
+        if (existingIndex < 0 && !targetId && newPhoneDigits && newPhoneDigits.length >= 9) {
+          existingIndex = items.findIndex(c => {
             const candPhoneDigits = normalizePhone(c.phone || c.phoneNumber);
-            if (candPhoneDigits && candPhoneDigits === newPhoneDigits) return true;
-          }
-          return false;
-        });
+            return Boolean(candPhoneDigits && candPhoneDigits === newPhoneDigits);
+          });
+        }
 
         if (existingIndex >= 0) {
           const old = items[existingIndex] || {};
@@ -618,6 +668,8 @@ export const syncCustomerToDirectoryChunk = async (customer, action = 'upsert') 
         } else {
           items.unshift(newEntry);
         }
+
+        items = dedupeCustomersByUid(items);
       }
 
       transaction.set(dirRef, {

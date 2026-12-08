@@ -39,10 +39,19 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
         const manualRef = getUserDocRef(manualUid);
 
         // 2. ดึงข้อมูลลูกหลานทั้งหมดไว้ก่อน (เตรียมความพร้อมก่อนเข้า Transaction)
-        // --- B. ย้ายรายการ Orders ---
+        // --- B. ย้ายรายการ Orders (ดึงครบทั้ง customer.uid, userId, customerUid) ---
         const ordersRef = collection(db, getCollectionPath('orders'));
-        const ordersQ = query(ordersRef, where('customer.uid', '==', manualUid), limit(500));
-        const ordersSnap = await getDocs(ordersQ);
+        const [ordersSnap1, ordersSnap2, ordersSnap3] = await Promise.all([
+            getDocs(query(ordersRef, where('customer.uid', '==', manualUid), limit(500))),
+            getDocs(query(ordersRef, where('userId', '==', manualUid), limit(500))),
+            getDocs(query(ordersRef, where('customerUid', '==', manualUid), limit(500)))
+        ]);
+        const ordersMap = new Map();
+        [ordersSnap1, ordersSnap2, ordersSnap3].forEach((snap) => {
+            snap.forEach((docSnap) => {
+                if (!ordersMap.has(docSnap.id)) ordersMap.set(docSnap.id, docSnap);
+            });
+        });
 
         // --- C. ย้ายรายการ Todos ---
         const todosRef = collection(db, getCollectionPath('todos'));
@@ -143,15 +152,18 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
         const chunkOperations = [];
 
         const targetCustomerName = getCustomerDisplayName(targetData, 'ลูกค้าทั่วไป');
-        ordersSnap.forEach((docSnap) => {
+        ordersMap.forEach((docSnap) => {
             const currentCustomer = docSnap.data().customer || {};
             chunkOperations.push({
                 type: 'update',
                 ref: docSnap.ref,
                 data: { 
+                    userId: targetUid,
+                    customerUid: targetUid,
                     customer: { 
                         ...currentCustomer, 
                         uid: targetUid,
+                        ...(targetAccountId ? { accountId: targetAccountId } : {}),
                         accountName: targetCustomerName,
                         storeName: targetData.storeName || targetCustomerName,
                         displayName: targetCustomerName,
@@ -219,7 +231,7 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
                 merge_stats: {
                     walletTransferred: logManualData.walletBalance || 0,
                     pointsTransferred: logManualData.creditPoints || 0,
-                    ordersMoved: ordersSnap.size,
+                    ordersMoved: ordersMap.size,
                     claimsMoved: claimsSnap.size,
                     todosMoved: todosSnap1.size + todosSnap2.size,
                     partnersMoved: partnersSnap.size
@@ -230,7 +242,7 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
         return { 
             success: true, 
             targetUid, 
-            message: `โอนย้ายสำเร็จ (บิล ${ordersSnap.size} รายการ, เงิน ${formatCurrency(logManualData.walletBalance || 0)} บาท)` 
+            message: `โอนย้ายสำเร็จ (บิล ${ordersMap.size} รายการ, เงิน ${formatCurrency(logManualData.walletBalance || 0)} บาท)` 
         };
     } catch (error) {
         console.error("❌ [CustomerSyncService] Sync Customer Account Error:", error);
