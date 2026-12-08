@@ -218,3 +218,26 @@ export function filterCustomersSmart(indexedCustomers, rawQuery, limit = 15) {
   scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, limit).map((x) => x.customer);
 }
+
+/**
+ * Build highlight terms (text tokens + digit strings) from a raw query for UI match highlighting.
+ * @param {string} rawQuery
+ * @returns {{ textTerms: string[], digitTerms: string[] }}
+ */
+export function getCustomerHighlightTerms(rawQuery) {
+  const trimmed = (rawQuery || '').trim().toLowerCase();
+  if (!trimmed) return { textTerms: [], digitTerms: [] };
+  const tokens = trimmed.split(/\s+/).filter(Boolean);
+  const textTerms = tokens.length >= 3
+    ? extractMeaningfulTokens(tokens)
+    : tokens.map((t) => t.replace(PUNCT_EDGE_RE, '')).filter((t) => t.length >= 1);
+  const digitSet = new Set(extractThaiPhonesFromText(trimmed));
+  tokens.forEach((t) => {
+    const d = t.replace(/\D/g, '');
+    if (d.length >= 3) digitSet.add(d);
+  });
+  return {
+    textTerms: textTerms.filter((t) => !/^\d+$/.test(t)).sort((a, b) => b.length - a.length),
+    digitTerms: [...digitSet]
+  };
+}

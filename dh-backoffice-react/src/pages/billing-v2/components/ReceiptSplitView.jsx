@@ -20,6 +20,13 @@ import {
 import { convertToThaiBahtText, getRenderableImageUrl, handleImageError } from 'dh-shared';
 import { ReceiptA5Sheets } from '../../../components/billing/pos/ReceiptTemplate';
 import PrintReceiptModePopup from '../../../components/billing/pos/receipt/PrintReceiptModePopup';
+
+/** VAT bill (> 0) defaults to full A5 format; otherwise use saved format or short. */
+const getDefaultA5Format = (order) => {
+  const vat = Number(order?.vatAmount ?? order?.vat ?? 0);
+  if (vat > 0) return 'full';
+  return order?.receiptFormat || 'short';
+};
 import { useReceiptSplitActions } from '../hooks/useReceiptSplitActions';
 import CompactChatReceipt from './CompactChatReceipt';
 import TrackingInspectorCard from './TrackingInspectorCard';
@@ -48,7 +55,8 @@ export default function ReceiptSplitView({
   onOrderMutated,
   onTrackingUpdated
 }) {
-  const [a5Format, setA5Format] = useState(selectedOrder?.receiptFormat || 'short');
+  const defaultA5Format = getDefaultA5Format(selectedOrder);
+  const [a5Format, setA5Format] = useState(defaultA5Format);
   const [moreOpen, setMoreOpen] = useState(false);
   const [scale, setScale] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -118,7 +126,7 @@ export default function ReceiptSplitView({
 
   // Sync format when switching selected order
   useEffect(() => {
-    setA5Format(selectedOrder?.receiptFormat || 'short');
+    setA5Format(defaultA5Format);
     setMoreOpen(false);
     resetSnipState();
     setIsFullscreen(false);
@@ -126,7 +134,7 @@ export default function ReceiptSplitView({
     setIsPrintPopupOpen(false);
     setItemPopover(null);
     setCopiedItem(false);
-  }, [orderId, resetSnipState, selectedOrder?.receiptFormat]);
+  }, [orderId, resetSnipState, defaultA5Format]);
 
   useEffect(() => {
     return () => {

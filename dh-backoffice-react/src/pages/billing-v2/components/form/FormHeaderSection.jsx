@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, Check, Lock, RefreshCw, RotateCcw, Search, Settings, UserPlus } from 'lucide-react';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { formatMoney, SHIPPING_METHOD_OPTIONS } from '../../utils/billingV2Formatters';
-import { buildCustomerSearchIndex, filterCustomersSmart } from '../../utils/customerSearchMatcher';
+import { buildCustomerSearchIndex, filterCustomersSmart, getCustomerHighlightTerms } from '../../utils/customerSearchMatcher';
+import { HighlightText, HighlightPhone } from './HighlightMatch';
 import CustomerBadgeCard from './CustomerBadgeCard';
 
 const formatRoleOptionLabel = (name) => {
@@ -212,7 +213,7 @@ export default function FormHeaderSection({
                   )}
                 </div>
               ) : (
-                filteredCustomers.map((c) => {
+                (() => { const hl = getCustomerHighlightTerms(custQuery); return filteredCustomers.map((c) => {
                   const display = getCustomerDisplayName(c, 'ไม่ระบุชื่อ');
                   const cWallet = Number(c.walletBalance ?? c.dhWallet ?? 0);
                   return (
@@ -226,9 +227,9 @@ export default function FormHeaderSection({
                       }}
                     >
                       <div className="min-w-0">
-                        <div className="text-[13px] font-medium text-slate-900 truncate">{display}</div>
+                        <div className="text-[13px] font-medium text-slate-900 truncate"><HighlightText text={display} terms={hl.textTerms} /></div>
                         <div className="text-[11.5px] text-slate-500 bv2-num">
-                          {c.phone || c.phoneNumber || '-'} · {c.role || 'ทั่วไป'}
+                          <HighlightPhone phone={c.phone || c.phoneNumber || '-'} digitTerms={hl.digitTerms} /> · {c.role || 'ทั่วไป'}
                         </div>
                       </div>
                       {cWallet > 0 && (
@@ -238,7 +239,7 @@ export default function FormHeaderSection({
                       )}
                     </div>
                   );
-                })
+                }); })()
               )}
             </div>
           )}
