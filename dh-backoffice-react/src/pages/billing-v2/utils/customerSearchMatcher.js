@@ -48,7 +48,12 @@ const NOISE_TOKENS = new Set([
   'co.,ltd',
   'ltd.',
   'ltd',
-  'co.'
+  'co.',
+  'จัดส่ง',
+  'ผู้รับ',
+  'ส่ง',
+  'ชื่อ',
+  'นามสกุล'
 ]);
 
 const PREFIX_STRIP_RE = /^(?:คุณ|นาย|นางสาว|นาง|ร้าน|บริษัท|บจก\.?|หจก\.?|แขวง|เขต|ต\.|อ\.|จ\.|ถ\.|ซ\.|ม\.)/;
@@ -131,9 +136,23 @@ export function buildCustomerSearchIndex(customers) {
     return {
       customer: c,
       searchBlob,
+      nameKey: toNameKey(getCustomerDisplayName(c, '') || c.storeName || ''),
       phoneDigitsList
     };
   });
+}
+
+/**
+ * Collapse a name into a comparison key: lowercase, no spaces/punctuation, no legal words.
+ * @param {string} raw
+ * @returns {string}
+ */
+function toNameKey(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/ห้างหุ้นส่วนจำกัด|ห้างหุ้นส่วน|บริษัท|จำกัด|มหาชน|สำนักงานใหญ่|หจก\.?|บจก\.?|co\.?,?\s*ltd\.?/g, '')
+    .replace(/^(?:คุณ|ร้าน)/, '')
+    .replace(/[\s,.;:()[\]"'/-]+/g, '');
 }
 
 /**
@@ -178,6 +197,19 @@ export function filterCustomersSmart(indexedCustomers, rawQuery, limit = 15) {
   const tokens = q.split(/\s+/).filter(Boolean);
   const qDigits = q.replace(/\D/g, '');
   const meaningfulTokens = tokens.length >= 3 ? extractMeaningfulTokens(tokens) : [];
+  const pastedKey = tokens.length >= 3 ? toNameKey(q) : '';
+  // Rarity weight per token: words found in many customer names (e.g. "ไอที") weigh little
+  const totalCustomers = list.length;
+  // Pure numbers (house no., floor) never identify a customer by themselves
+  const tokenWeights = meaningfulTokens.filter((mt) => !/^[\d/.-]+$/.test(mt)).map((mt) => {
+    let df = 0;
+    for (let k = 0; k < totalCustomers; k += 1) {
+      if (list[k].searchBlob.includes(mt)) df += 1;
+    }
+    return { mt, weight: df > 0 ? Math.log((totalCustomers + 1) / (df + 1)) : 0 };
+  });
+  // Pass line = weight of a word shared by ~3 customers; broad words must combine to pass
+  const passWeight = Math.log((totalCustomers + 1) / 4);
 
   const scored = [];
   for (let i = 0; i < list.length; i += 1) {
@@ -213,29 +245,33 @@ export function filterCustomersSmart(indexedCustomers, rawQuery, limit = 15) {
       }
     }
 
-    // Tier 3: Pasted multi-word fallback
-    if (score === 0 && tokens.length >= 3 && meaningfulTokens.length > 0) {
-      let hits = 0;
-      let maxTokenLen = 0;
-      let hasNonNumericHit = false;
+    // Tier 2.5: Reverse match — whole customer name (spaces ignored) appears inside pasted text
+    if (score === 0 && pastedKey && item.nameKey && item.nameKey.length >= 5 && pastedKey.includes(item.nameKey)) {
+      score = 800;
+    }
 
-      for (let j = 0; j < meaningfulTokens.length; j += 1) {
-        const mt = meaningfulTokens[j];
-        if (item.searchBlob.includes(mt)) {
-          hits += 1;
-          if (mt.length > maxTokenLen) maxTokenLen = mt.length;
-          if (!/^\d+$/.test(mt)) hasNonNumericHit = true;
-        }
+    // Tier 3: Pasted multi-word fallback (rarity-weighted)
+    if (score === 0 && tokenWeights.length > 0) {
+      let total = 0;
+      for (let j = 0; j < tokenWeights.length; j += 1) {
+        if (item.searchBlob.includes(tokenWeights[j].mt)) total += tokenWeights[j].weight;
       }
-
-      if (hits >= 2 || (hits === 1 && maxTokenLen >= 4 && hasNonNumericHit)) {
-        score = 100 + hits * 20;
+      if (total > 0 && total >= passWeight) {
+        score = 100 + Math.round(total * 10);
       }
     }
 
     if (score > 0) {
       scored.push({ customer: item.customer, score });
     }
+  }
+
+  // If an exact phone match exists, it is decisive — drop weaker fuzzy name hits
+  const hasPhoneHit = scored.some((x) => x.score >= 1000);
+  if (hasPhoneHit) {
+    const phoneOnly = scored.filter((x) => x.score >= 1000);
+    scored.length = 0;
+    scored.push(...phoneOnly);
   }
 
   scored.sort((a, b) => b.score - a.score);
