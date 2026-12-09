@@ -126,6 +126,11 @@ export default function FormHeaderSection({
     [indexedCustomers, custQuery]
   );
 
+  const highlightTerms = useMemo(
+    () => getCustomerHighlightTerms(custQuery, indexedCustomers),
+    [indexedCustomers, custQuery]
+  );
+
   const currentCustomerRole = draft.customer?.role || draft.customer?.rank || '';
   const resolvedCustomerRole = useMemo(
     () => resolveCanonicalRoleValue(currentCustomerRole, roleOptions),
@@ -213,7 +218,7 @@ export default function FormHeaderSection({
                   )}
                 </div>
               ) : (
-                (() => { const hl = getCustomerHighlightTerms(custQuery); return filteredCustomers.map((c) => {
+                (() => { const hl = highlightTerms; return filteredCustomers.map((c) => {
                   const display = getCustomerDisplayName(c, 'ไม่ระบุชื่อ');
                   const cWallet = Number(c.walletBalance ?? c.dhWallet ?? 0);
                   return (
@@ -227,7 +232,7 @@ export default function FormHeaderSection({
                       }}
                     >
                       <div className="min-w-0">
-                        <div className="text-[13px] font-medium text-slate-900 truncate"><HighlightText text={display} terms={hl.textTerms} /></div>
+                        <div className="text-[13px] font-medium text-slate-900 line-clamp-2 break-words"><HighlightText text={display} strongTerms={hl.strongTerms} weakTerms={hl.weakTerms} legacyId={hl.legacyId} /></div>
                         <div className="text-[11.5px] text-slate-500 bv2-num">
                           <HighlightPhone phone={c.phone || c.phoneNumber || '-'} digitTerms={hl.digitTerms} /> · {c.role || 'ทั่วไป'}
                         </div>

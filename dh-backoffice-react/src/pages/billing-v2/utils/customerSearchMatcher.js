@@ -56,6 +56,7 @@ const NOISE_TOKENS = new Set([
   'นามสกุล'
 ]);
 
+const ADDRESS_TOKEN_RE = /^(?:ต\.|อ\.|จ\.|ถ\.|ซ\.|ม\.|แขวง|เขต|ตำบล|อำเภอ|จังหวัด|ถนน|ซอย|หมู่ที่|หมู่|เลขที่|โทร|tel)/;
 const PREFIX_STRIP_RE = /^(?:คุณ|นาย|นางสาว|นาง|ร้าน|บริษัท|บจก\.?|หจก\.?|แขวง|เขต|ต\.|อ\.|จ\.|ถ\.|ซ\.|ม\.)/;
 const PUNCT_EDGE_RE = /^[,.;:()[\]"'/-]+|[,.;:()[\]"'/-]+$/g;
 
@@ -97,50 +98,13 @@ export function extractThaiPhonesFromText(rawText) {
   return out;
 }
 
-/**
- * Pre-build multi-field customer search index once per directory load.
- * @param {Array<object>} customers
- * @returns {Array<{customer: object, searchBlob: string, phoneDigitsList: string[]}>}
- */
-export function buildCustomerSearchIndex(customers) {
-  return (customers || []).map((c) => {
-    const searchBlob = [
-      getCustomerDisplayName(c, ''),
-      c.storeName,
-      c.accountName,
-      c.displayName,
-      c.contactName,
-      c.firstName,
-      c.accountId,
-      c.customerCode
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
 
-    const phoneCandidates = [
-      c.phone,
-      c.phoneNumber,
-      ...(Array.isArray(c.phones) ? c.phones : [])
-    ];
-    const seenPhones = new Set();
-    const phoneDigitsList = [];
-    for (let i = 0; i < phoneCandidates.length; i += 1) {
-      const normalized = normalizeThaiPhone(phoneCandidates[i]);
-      if (normalized && !seenPhones.has(normalized)) {
-        seenPhones.add(normalized);
-        phoneDigitsList.push(normalized);
-      }
-    }
-
-    return {
-      customer: c,
-      searchBlob,
-      nameKey: toNameKey(getCustomerDisplayName(c, '') || c.storeName || ''),
-      phoneDigitsList
-    };
-  });
-}
+/** Max customers a word may appear in to count as a "key word" (identifies a shop). */
+const KEY_TERM_MAX_DF = 3;
+/** Min length of a key word (short words like "คอม" are too broad). */
+const KEY_TERM_MIN_LEN = 4;
+/** Legacy customer ID = leading pure-number token, 3+ digits (no upper limit). */
+const LEGACY_ID_RE = /^\d{3,}$/;
 
 /**
  * Collapse a name into a comparison key: lowercase, no spaces/punctuation, no legal words.
@@ -156,147 +120,204 @@ function toNameKey(raw) {
 }
 
 /**
- * Extract meaningful non-address/non-noise tokens from a multi-word pasted query.
- * @param {string[]} tokens
- * @returns {string[]}
+ * Pre-build multi-field customer search index once per directory load.
+ * @param {Array<object>} customers
+ * @returns {Array<{customer: object, searchBlob: string, nameKey: string, legacyIds: string[], phoneDigitsList: string[]}>}
  */
-function extractMeaningfulTokens(tokens) {
-  const meaningful = [];
-  const seen = new Set();
-  for (let i = 0; i < tokens.length; i += 1) {
-    let tok = tokens[i].replace(PUNCT_EDGE_RE, '');
-    if (!tok || NOISE_TOKENS.has(tok)) continue;
-    tok = tok.replace(PREFIX_STRIP_RE, '').replace(PUNCT_EDGE_RE, '');
-    if (!tok || tok.length < 2 || NOISE_TOKENS.has(tok)) continue;
-    // Skip pure 5-digit Thai postal codes
-    if (/^\d{5}$/.test(tok)) continue;
-    if (!seen.has(tok)) {
-      seen.add(tok);
-      meaningful.push(tok);
+export function buildCustomerSearchIndex(customers) {
+  return (customers || []).map((c) => {
+    const displayName = getCustomerDisplayName(c, '') || c.storeName || '';
+    const searchBlob = [
+      displayName,
+      c.storeName,
+      c.accountName,
+      c.displayName,
+      c.contactName,
+      c.firstName,
+      c.accountId,
+      c.customerCode
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+
+    const phoneCandidates = [c.phone, c.phoneNumber, ...(Array.isArray(c.phones) ? c.phones : [])];
+    const seenPhones = new Set();
+    const phoneDigitsList = [];
+    for (let i = 0; i < phoneCandidates.length; i += 1) {
+      const normalized = normalizeThaiPhone(phoneCandidates[i]);
+      if (normalized && !seenPhones.has(normalized)) {
+        seenPhones.add(normalized);
+        phoneDigitsList.push(normalized);
+      }
     }
+
+    // Legacy IDs: leading number of name ("4162 ร้าน..." / "2380ยักษ์ใหญ่...") + stored code fields
+    const legacyIds = new Set();
+    [displayName, c.storeName, c.accountName].forEach((n) => {
+      const m = String(n || '').trim().match(/^(\d{3,})(?!\d)/);
+      if (m) legacyIds.add(m[1]);
+    });
+    [c.customerCode, c.accountId, c.originalAccountId].forEach((code) => {
+      const v = String(code || '').trim().toLowerCase();
+      if (v) legacyIds.add(v);
+    });
+
+    return {
+      customer: c,
+      searchBlob,
+      nameKey: toNameKey(displayName),
+      legacyIds: [...legacyIds],
+      phoneDigitsList
+    };
+  });
+}
+
+/**
+ * Detect legacy customer ID from the first token of a pasted block.
+ * @param {string[]} rawTokens
+ * @returns {string}
+ */
+function detectLegacyId(rawTokens) {
+  const first = (rawTokens[0] || '').replace(PUNCT_EDGE_RE, '');
+  if (!LEGACY_ID_RE.test(first)) return '';
+  if (normalizeThaiPhone(first)) return ''; // phone, not an ID
+  return first;
+}
+
+/**
+ * Turn raw pasted tokens into classified terms. Nothing is dropped except empties —
+ * broad / address / numeric words become "weak" (rank only, cannot pass alone).
+ * @param {string[]} rawTokens
+ * @param {string} legacyId
+ * @returns {Array<{term: string, lowQuality: boolean}>}
+ */
+function classifyTerms(rawTokens, legacyId) {
+  const out = [];
+  const seen = new Set();
+  for (let i = 0; i < rawTokens.length; i += 1) {
+    const raw = rawTokens[i].replace(PUNCT_EDGE_RE, '');
+    if (!raw || (legacyId && i === 0)) continue;
+    const isAddress = ADDRESS_TOKEN_RE.test(raw) || NOISE_TOKENS.has(raw);
+    const term = raw.replace(PREFIX_STRIP_RE, '').replace(PUNCT_EDGE_RE, '');
+    if (!term || term.length < 2 || seen.has(term)) continue;
+    if (normalizeThaiPhone(term)) continue; // phones handled separately
+    seen.add(term);
+    const isNumeric = /^[\d/.-]+$/.test(term);
+    out.push({ term, lowQuality: isAddress || isNumeric || NOISE_TOKENS.has(term) || term.length < KEY_TERM_MIN_LEN });
   }
-  return meaningful;
+  return out;
+}
+
+/**
+ * Analyse a raw query once: phones, legacy ID, key words and weak words (with document frequency).
+ * @param {Array<{searchBlob: string}>} list
+ * @param {string} rawQuery
+ */
+function analyseQuery(list, rawQuery) {
+  const trimmed = (rawQuery || '').trim();
+  const q = trimmed.toLowerCase();
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const isPasted = tokens.length >= 3;
+  const phones = extractThaiPhonesFromText(trimmed);
+  const legacyId = isPasted ? detectLegacyId(tokens) : '';
+  const keyTerms = [];
+  const weakTerms = [];
+  if (isPasted) {
+    classifyTerms(tokens, legacyId).forEach(({ term, lowQuality }) => {
+      let df = 0;
+      for (let k = 0; k < list.length && df <= KEY_TERM_MAX_DF; k += 1) {
+        if (list[k].searchBlob.includes(term)) df += 1;
+      }
+      if (df === 0) return;
+      if (!lowQuality && df <= KEY_TERM_MAX_DF) keyTerms.push(term);
+      else weakTerms.push(term);
+    });
+  }
+  return { q, tokens, isPasted, phones, legacyId, keyTerms, weakTerms, pastedKey: isPasted ? toNameKey(q) : '' };
 }
 
 /**
  * Filter and rank indexed customers against short queries or pasted address+phone blocks.
- * @param {Array<{customer: object, searchBlob: string, phoneDigitsList: string[]}>} indexedCustomers
+ * Order: phone > legacy ID > full name inside paste > key word (weak words only re-rank).
+ * @param {Array<object>} indexedCustomers
  * @param {string} rawQuery
  * @param {number} [limit=15]
  * @returns {Array<object>}
  */
 export function filterCustomersSmart(indexedCustomers, rawQuery, limit = 15) {
   const list = indexedCustomers || [];
-  const trimmed = (rawQuery || '').trim();
-  if (!trimmed) {
+  if (!(rawQuery || '').trim()) {
     return list.slice(0, 12).map((x) => x.customer);
   }
 
-  const extractedPhones = extractThaiPhonesFromText(trimmed);
-  const q = trimmed.toLowerCase();
-  const tokens = q.split(/\s+/).filter(Boolean);
-  const qDigits = q.replace(/\D/g, '');
-  const meaningfulTokens = tokens.length >= 3 ? extractMeaningfulTokens(tokens) : [];
-  const pastedKey = tokens.length >= 3 ? toNameKey(q) : '';
-  // Rarity weight per token: words found in many customer names (e.g. "ไอที") weigh little
-  const totalCustomers = list.length;
-  // Pure numbers (house no., floor) never identify a customer by themselves
-  const tokenWeights = meaningfulTokens.filter((mt) => !/^[\d/.-]+$/.test(mt)).map((mt) => {
-    let df = 0;
-    for (let k = 0; k < totalCustomers; k += 1) {
-      if (list[k].searchBlob.includes(mt)) df += 1;
-    }
-    return { mt, weight: df > 0 ? Math.log((totalCustomers + 1) / (df + 1)) : 0 };
-  });
-  // Pass line = weight of a word shared by ~3 customers; broad words must combine to pass
-  const passWeight = Math.log((totalCustomers + 1) / 4);
+  const a = analyseQuery(list, rawQuery);
+  const qDigits = a.q.replace(/\D/g, '');
 
   const scored = [];
   for (let i = 0; i < list.length; i += 1) {
     const item = list[i];
+    const phoneHit = a.phones.length > 0 && a.phones.some((p) => item.phoneDigitsList.includes(p));
+    const idHit = Boolean(a.legacyId) && item.legacyIds.includes(a.legacyId);
+    const nameHit = Boolean(a.pastedKey) && item.nameKey.length >= 5 && a.pastedKey.includes(item.nameKey);
+    const keyHits = a.keyTerms.filter((t) => item.searchBlob.includes(t)).length;
+    const weakHits = a.weakTerms.filter((t) => item.searchBlob.includes(t)).length;
+
     let score = 0;
+    if (phoneHit) score += 1000;
+    if (idHit) score += 900;
+    if (nameHit) score += 800;
+    if (keyHits > 0) score += 300 + keyHits * 50;
 
-    // Tier 1: Exact extracted Thai phone match
-    if (
-      extractedPhones.length > 0 &&
-      extractedPhones.some((p) => item.phoneDigitsList.includes(p))
-    ) {
-      score = 1000;
-    }
-
-    // Tier 2: Standard strict match
-    if (score === 0) {
-      const matchesAllTokens = tokens.every((tok) => {
+    // Short typed query (1-2 words): classic contains-all match
+    if (score === 0 && !a.isPasted) {
+      const matchesAllTokens = a.tokens.every((tok) => {
         if (item.searchBlob.includes(tok)) return true;
         const tokDigits = tok.replace(/\D/g, '');
-        return (
-          tokDigits.length >= 3 &&
-          item.phoneDigitsList.some((cp) => cp.includes(tokDigits))
-        );
+        return tokDigits.length >= 3 && item.phoneDigitsList.some((cp) => cp.includes(tokDigits));
       });
       const matchesShortPhone =
-        tokens.length <= 2 &&
-        qDigits.length >= 3 &&
-        qDigits.length <= 10 &&
-        item.phoneDigitsList.some((cp) => cp.includes(qDigits));
-
-      if (matchesAllTokens || matchesShortPhone) {
-        score = 500;
-      }
-    }
-
-    // Tier 2.5: Reverse match — whole customer name (spaces ignored) appears inside pasted text
-    if (score === 0 && pastedKey && item.nameKey && item.nameKey.length >= 5 && pastedKey.includes(item.nameKey)) {
-      score = 800;
-    }
-
-    // Tier 3: Pasted multi-word fallback (rarity-weighted)
-    if (score === 0 && tokenWeights.length > 0) {
-      let total = 0;
-      for (let j = 0; j < tokenWeights.length; j += 1) {
-        if (item.searchBlob.includes(tokenWeights[j].mt)) total += tokenWeights[j].weight;
-      }
-      if (total > 0 && total >= passWeight) {
-        score = 100 + Math.round(total * 10);
-      }
+        qDigits.length >= 3 && qDigits.length <= 10 && item.phoneDigitsList.some((cp) => cp.includes(qDigits));
+      if (matchesAllTokens || matchesShortPhone) score = 500;
     }
 
     if (score > 0) {
-      scored.push({ customer: item.customer, score });
+      scored.push({ customer: item.customer, score: score + weakHits * 5, phoneHit, idHit });
     }
   }
 
-  // If an exact phone match exists, it is decisive — drop weaker fuzzy name hits
-  const hasPhoneHit = scored.some((x) => x.score >= 1000);
-  if (hasPhoneHit) {
-    const phoneOnly = scored.filter((x) => x.score >= 1000);
-    scored.length = 0;
-    scored.push(...phoneOnly);
-  }
-
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, limit).map((x) => x.customer);
+  // Exact phone / legacy ID is decisive — hide weaker guesses
+  const decisive = scored.filter((x) => x.phoneHit || x.idHit);
+  const result = decisive.length > 0 ? decisive : scored;
+  result.sort((x, y) => y.score - x.score);
+  return result.slice(0, limit).map((x) => x.customer);
 }
 
 /**
- * Build highlight terms (text tokens + digit strings) from a raw query for UI match highlighting.
+ * Build highlight terms for the dropdown UI.
+ * strong = key words + legacy ID (dark yellow), weak = broad words (light yellow), digit = phones.
  * @param {string} rawQuery
- * @returns {{ textTerms: string[], digitTerms: string[] }}
+ * @param {Array<object>} [indexedCustomers]
+ * @returns {{ strongTerms: string[], weakTerms: string[], digitTerms: string[], legacyId: string }}
  */
-export function getCustomerHighlightTerms(rawQuery) {
-  const trimmed = (rawQuery || '').trim().toLowerCase();
-  if (!trimmed) return { textTerms: [], digitTerms: [] };
-  const tokens = trimmed.split(/\s+/).filter(Boolean);
-  const textTerms = tokens.length >= 3
-    ? extractMeaningfulTokens(tokens)
-    : tokens.map((t) => t.replace(PUNCT_EDGE_RE, '')).filter((t) => t.length >= 1);
-  const digitSet = new Set(extractThaiPhonesFromText(trimmed));
-  tokens.forEach((t) => {
-    const d = t.replace(/\D/g, '');
-    if (d.length >= 3) digitSet.add(d);
-  });
+export function getCustomerHighlightTerms(rawQuery, indexedCustomers = []) {
+  const trimmed = (rawQuery || '').trim();
+  if (!trimmed) return { strongTerms: [], weakTerms: [], digitTerms: [], legacyId: '' };
+  const a = analyseQuery(indexedCustomers || [], trimmed);
+  const byLen = (x, y) => y.length - x.length;
+  if (!a.isPasted) {
+    const digitTerms = a.tokens.map((t) => t.replace(/\D/g, '')).filter((d) => d.length >= 3);
+    return {
+      strongTerms: a.tokens.filter((t) => !/^\d+$/.test(t)).sort(byLen),
+      weakTerms: [],
+      digitTerms,
+      legacyId: ''
+    };
+  }
   return {
-    textTerms: textTerms.filter((t) => !/^\d+$/.test(t)).sort((a, b) => b.length - a.length),
-    digitTerms: [...digitSet]
+    strongTerms: a.keyTerms.slice().sort(byLen),
+    weakTerms: a.weakTerms.filter((t) => !/^[\d/.-]+$/.test(t)).sort(byLen),
+    digitTerms: a.phones,
+    legacyId: a.legacyId
   };
 }
