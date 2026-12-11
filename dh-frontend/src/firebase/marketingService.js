@@ -1,4 +1,5 @@
-import { db, auth } from './config';
+import { db, auth, functions } from './config';
+import { httpsCallable } from 'firebase/functions';
 import { 
   collection, doc, getDocs, getDoc, query, where, 
   serverTimestamp, writeBatch, limit, updateDoc, deleteDoc, setDoc 
@@ -391,7 +392,13 @@ export const marketingService = {
         try {
           if (newStatus === 'paused') {
             await deleteDoc(activePartnerRef);
-            // 🌟 ล้างแคชเรดาร์ร้านค้าในเบราว์เซอร์ทันที (การตัดออกจาก catalogs/active_partners_bundle ดำเนินการโดย Cloud Function onPartnerAdWritten)
+            // 🌟 ซิงค์ตัดออกจาก catalogs/active_partners_bundle ทันทีผ่าน Cloud Function
+            try {
+              await httpsCallable(functions, 'syncMyPartnerBundle')();
+            } catch (bundleErr) {
+              console.warn("Could not sync active_partners_bundle on pause:", bundleErr);
+            }
+            // 🌟 ล้างแคชเรดาร์ร้านค้าในเบราว์เซอร์ทันที
             try {
               if (typeof window !== 'undefined' && window.localStorage) {
                 const curAppId = typeof window.__app_id !== 'undefined' ? window.__app_id : 'default-app-id';
@@ -445,48 +452,9 @@ export const marketingService = {
               updatedAt: serverTimestamp()
             }, { merge: true });
 
-            // 🌟 อัปเดตร้านเข้าสู่ catalogs/active_partners_bundle ทันที
+            // 🌟 อัปเดตร้านเข้าสู่ catalogs/active_partners_bundle ทันทีผ่าน Cloud Function
             try {
-              const bundleRef = doc(db, 'catalogs', 'active_partners_bundle');
-              const bundleSnap = await getDoc(bundleRef);
-              if (bundleSnap.exists()) {
-                const bData = bundleSnap.data() || {};
-                let items = Array.isArray(bData.items) ? [...bData.items] : [];
-                const partnerItem = {
-                  id: partnerId,
-                  partnerId: partnerId,
-                  storeName: combinedStore.storeName || combinedStore.partnerName || combinedStore.title || '',
-                  partnerName: combinedStore.partnerName || combinedStore.storeName || combinedStore.title || '',
-                  services: combinedStore.services || combinedStore.description || '',
-                  phone: combinedStore.phone || '',
-                  messengerUrl: combinedStore.messengerUrl || '',
-                  lineUrl: combinedStore.lineUrl || '',
-                  googleMapLink: combinedStore.googleMapLink || '',
-                  latitude: Number(combinedStore.latitude || 0),
-                  longitude: Number(combinedStore.longitude || 0),
-                  storeImage: combinedStore.storeImage || combinedStore.imageUrl || '',
-                  imageUrl: combinedStore.storeImage || combinedStore.imageUrl || '',
-                  address: combinedStore.address || '',
-                  landmarks: combinedStore.landmarks || '',
-                  openHours: combinedStore.openHours || '',
-                  points: ownerCredit,
-                  viewsCount: Number(combinedStore.stats?.views || combinedStore.viewsCount || 0),
-                  isVerified: true,
-                  isActive: true
-                };
-                const existingIdx = items.findIndex(i => (i.id === partnerId || i.partnerId === partnerId));
-                if (existingIdx >= 0) {
-                  items[existingIdx] = { ...items[existingIdx], ...partnerItem };
-                } else {
-                  items.unshift(partnerItem);
-                }
-                await setDoc(bundleRef, {
-                  items: items.slice(0, 100),
-                  totalActivePartners: items.length,
-                  bundledCount: items.slice(0, 100).length,
-                  updatedAt: serverTimestamp()
-                }, { merge: true });
-              }
+              await httpsCallable(functions, 'syncMyPartnerBundle')();
             } catch (bundleErr) {
               console.warn("Could not upsert partner into active_partners_bundle on active:", bundleErr);
             }
@@ -494,8 +462,10 @@ export const marketingService = {
           // ล้าง localStorage active partners cache
           if (typeof window !== 'undefined' && window.localStorage) {
             const appId = window.__app_id || 'default-app-id';
+            window.localStorage.removeItem(`active_partners_cache_v6_${appId}`);
             window.localStorage.removeItem(`active_partners_cache_v5_${appId}`);
             window.localStorage.removeItem(`active_partners_cache_v3_${appId}`);
+            window.dispatchEvent(new CustomEvent('dh:partners_cache_invalidated'));
           }
         } catch (e) {
           console.warn("ActivePartners sync on toggle warning:", e);

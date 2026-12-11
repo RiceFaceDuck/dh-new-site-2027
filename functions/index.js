@@ -10,9 +10,10 @@ const nightlyChunkGuard = require('./inventory/nightlyChunkGuard');
 const walletFunctions = require('./inventory/walletFunctions');
 const ga4AdSync = require('./marketing/ga4AdSyncCron');
 // Note: partnerVisibilitySync (Firestore onDocumentWritten) excluded because Firestore asia-southeast3 blocks document triggers.
-// Credit/visibility parity is handled directly by recordAdTelemetry, ga4AdSyncCron, and claimMonthlyCredit.
+// Credit/visibility parity is handled directly by recordAdTelemetry, ga4AdSyncCron, claimMonthlyCredit, and syncMyPartnerBundle.
 const recordAdTelemetry = require('./marketing/recordAdTelemetry');
 const claimMonthlyCredit = require('./marketing/claimMonthlyCredit');
+const syncMyPartnerBundle = require('./marketing/syncMyPartnerBundle');
 const userClaimsTrigger = require('./auth/userClaimsTrigger');
 
 module.exports = {
@@ -22,5 +23,6 @@ module.exports = {
   ...ga4AdSync,
   ...recordAdTelemetry,
   ...claimMonthlyCredit,
+  ...syncMyPartnerBundle,
   syncUserClaims: userClaimsTrigger.syncUserClaims
 };
