@@ -26,9 +26,11 @@ export const storeProfileSubmitService = {
         }
       });
 
-      // 📍 เสริมพิกัด Google Map ลิงก์อัตโนมัติหากมี latitude/longitude แต่ไม่มี googleMapLink
-      if (!finalStoreData.googleMapLink && finalStoreData.latitude && finalStoreData.longitude) {
-        finalStoreData.googleMapLink = `https://www.google.com/maps?q=${finalStoreData.latitude},${finalStoreData.longitude}`;
+      // 📍 ซิงก์ลิงก์ Google Maps จากพิกัดล่าสุดเสมอ ป้องกันลิงก์เก่าค้าง
+      const lat = Number(finalStoreData.latitude);
+      const lng = Number(finalStoreData.longitude);
+      if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
+        finalStoreData.googleMapLink = `https://www.google.com/maps?q=${lat},${lng}`;
       }
 
       const batch = writeBatch(db); 

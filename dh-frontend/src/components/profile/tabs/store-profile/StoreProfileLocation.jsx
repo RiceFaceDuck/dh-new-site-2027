@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { MapPin, Search, CheckCircle2, Loader2, Info } from 'lucide-react';
+import { MapPin, Search, CheckCircle2, Loader2, Info, ExternalLink, AlertTriangle } from 'lucide-react';
 import { useToast } from '../../../../context/ToastContext';
 
 // 🛡️ In-memory geocode cache to avoid rate-limiting (403 Forbidden) on Nominatim
@@ -12,6 +12,7 @@ const StoreProfileLocation = ({ storeData, setStoreData, handleGetLocation, loca
   const [internalLoading, setInternalLoading] = useState(false);
   const [justFetched, setJustFetched] = useState(false);
   const [showManualInput, setShowManualInput] = useState(false);
+  const [gpsAccuracy, setGpsAccuracy] = useState(null);
   const successTimerRef = useRef(null);
 
   useEffect(() => {
@@ -27,7 +28,8 @@ const StoreProfileLocation = ({ storeData, setStoreData, handleGetLocation, loca
     setInternalLoading(true);
     try {
       if (handleGetLocation) {
-        await handleGetLocation();
+        const coords = await handleGetLocation();
+        setGpsAccuracy(typeof coords?.accuracy === 'number' ? coords.accuracy : null);
       }
       setJustFetched(true);
       if (successTimerRef.current) clearTimeout(successTimerRef.current);
@@ -108,7 +110,13 @@ const StoreProfileLocation = ({ storeData, setStoreData, handleGetLocation, loca
     }
 
     const updateLocation = (lat, lng) => {
-      setStoreData(prev => ({ ...prev, latitude: lat, longitude: lng }));
+      setStoreData(prev => ({
+        ...prev,
+        latitude: lat,
+        longitude: lng,
+        googleMapLink: `https://www.google.com/maps?q=${lat},${lng}`
+      }));
+      setGpsAccuracy(null);
       setShowManualInput(false);
       showToast('ตรวจสอบและตั้งค่าพิกัดสำเร็จ 📍', 'success');
     };
@@ -169,9 +177,20 @@ const StoreProfileLocation = ({ storeData, setStoreData, handleGetLocation, loca
               <p className="text-xs text-amber-700/80">ระบบจำเป็นต้องทราบพิกัดปัจจุบันของคุณ เพื่อให้ลูกค้าในพื้นที่ใกล้เคียงค้นหาร้านคุณเจอ</p>
               {storeData.latitude ? (
                 <div className="mt-3 p-3 bg-white/60 rounded-lg border border-amber-200">
-                  <p className="text-xs font-mono font-bold text-emerald-600 flex items-center gap-1">
-                    <CheckCircle2 size={14}/> พิกัด: {storeData.latitude.toFixed(6)}, {storeData.longitude.toFixed(6)}
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-mono font-bold text-emerald-600 flex items-center gap-1">
+                      <CheckCircle2 size={14}/> พิกัด: {storeData.latitude.toFixed(6)}, {storeData.longitude.toFixed(6)}
+                    </p>
+                    <a
+                      href={`https://www.google.com/maps?q=${storeData.latitude},${storeData.longitude}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0870B8] text-[11px] font-semibold transition-colors"
+                    >
+                      <span>เปิดเช็คหมุดบน Google Maps</span>
+                      <ExternalLink size={11} />
+                    </a>
+                  </div>
                   <p className="text-[10px] text-slate-500 mt-1 flex items-start gap-1">
                     <MapPin size={12} className="mt-[2px] shrink-0 text-slate-400" /> 
                     <span className="line-clamp-2">
@@ -182,6 +201,14 @@ const StoreProfileLocation = ({ storeData, setStoreData, handleGetLocation, loca
                       ) : resolvedName}
                     </span>
                   </p>
+                  {gpsAccuracy !== null && gpsAccuracy > 1000 && (
+                    <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-md p-2 mt-2 text-[11px] flex items-start gap-1.5">
+                      <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
+                      <span>
+                        พิกัดนี้อาจคลาดเคลื่อนประมาณ ~{Math.round(gpsAccuracy / 1000)} กม. (เช่น จับจากสัญญาณเน็ตบนคอมพิวเตอร์) กรุณากด <b>"เปิดเช็คหมุดบน Google Maps"</b> หรือใช้ปุ่ม <b>"วางพิกัดเอง"</b> เพื่อความแม่นยำครับ
+                      </span>
+                    </div>
+                  )}
                 </div>
               ) : null}
             </div>

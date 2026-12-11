@@ -114,12 +114,12 @@ export const resolveMapsUrl = (partner = {}) => {
   const coordsUrl = hasCoords ? `https://www.google.com/maps?q=${lat},${lng}` : '';
 
   const rawMapsUrl = (
+    coordsUrl ||
     partner.mapsUrl ||
     partner.googleMapLink ||
     partner.googleMapsUrl ||
     partner.storeProfile?.mapsUrl ||
     partner.storeProfile?.googleMapLink ||
-    coordsUrl ||
     ''
   ).trim();
 

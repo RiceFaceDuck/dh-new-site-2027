@@ -50,8 +50,18 @@ const StoreProfileForm = ({
   const handleGetLocation = async () => {
     try {
       const coords = await getUserCurrentLocation();
-      setStoreData(prev => ({ ...prev, latitude: coords.latitude, longitude: coords.longitude }));
-      showToast('ดึงพิกัดตำแหน่งปัจจุบันสำเร็จแล้วครับ 📍', 'success');
+      const googleMapLink = `https://www.google.com/maps?q=${coords.latitude},${coords.longitude}`;
+      setStoreData(prev => ({
+        ...prev,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        googleMapLink
+      }));
+      if (typeof coords.accuracy === 'number' && coords.accuracy > 1000) {
+        showToast('ดึงพิกัดแล้ว แต่ความแม่นยำต่ำ (อาจจับจากสัญญาณเน็ต) แนะนำให้เช็คหมุดหรือใช้ "วางพิกัดเอง" ครับ', 'warning');
+      } else {
+        showToast('ดึงพิกัดตำแหน่งปัจจุบันสำเร็จแล้วครับ 📍', 'success');
+      }
       return coords;
     } catch (error) {
       if (error?.isPermissionDenied || error?.code === 1) {
