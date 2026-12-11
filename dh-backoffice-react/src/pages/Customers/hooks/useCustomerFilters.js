@@ -55,13 +55,14 @@ export const useCustomerFilters = (customers) => {
     // 🔍 กรองด้วย Text Search (รองรับค้นหาทั้งแบบมีขีดและไม่มีขีด + ข้อมูลโฆษณา + ที่อยู่ + ภาษี + หลายคำ)
     if (searchTerm.trim()) {
       const lower = searchTerm.toLowerCase().trim();
+      const isPhoneLikeQuery = /^[\d\s\-+()]+$/.test(lower);
       const cleanDigitsSearch = lower.replace(/\D/g, '');
       const tokens = lower.split(/\s+/).filter(Boolean);
 
       result = result.filter(c => {
         const rawPhone = c.phone || c.phoneNumber || '';
         const cleanPhone = String(rawPhone).replace(/\D/g, '');
-        const phoneMatch = (cleanDigitsSearch.length >= 3 && cleanPhone.includes(cleanDigitsSearch)) ||
+        const phoneMatch = (isPhoneLikeQuery && cleanDigitsSearch.length >= 3 && cleanPhone.includes(cleanDigitsSearch)) ||
                            (rawPhone && rawPhone.toLowerCase().includes(lower));
 
         // 🏡 ข้อมูลที่อยู่ (Address decoding)

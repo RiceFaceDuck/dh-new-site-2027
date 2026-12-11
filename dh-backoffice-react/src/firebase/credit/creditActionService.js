@@ -6,7 +6,7 @@ import { getCollectionPath, getUsersPath } from 'dh-shared/src/firebase/pathUtil
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { unwrapCreditConfig } from 'dh-shared/src/utils/creditUtils';
 import { COLLECTIONS, validateCreditTransaction } from 'dh-shared';
-import { syncCustomerToDirectoryChunk } from '../../pages/Customers/services/customerCacheService';
+import { syncCustomerToDirectoryChunk, readCachedCustomers, fetchCustomerDirectoryChunk } from '../../pages/Customers/services/customerCacheService';
 
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
 
@@ -16,6 +16,47 @@ const UID_CACHE_TTL = 5 * 60 * 1000;
 /**
  * ✨ Smart UID Resolver (รองรับ รหัสสั้น 8 ตัว, Account ID, เบอร์โทร, customerCode, Email)
  */
+const matchCustomerInList = (list, cleanInput) => {
+  if (!Array.isArray(list) || list.length === 0 || !cleanInput) return null;
+  const lower = cleanInput.toLowerCase();
+  const isPhoneLikeQuery = /^[\d\s\-+()]+$/.test(lower);
+  const cleanDigits = cleanInput.replace(/\D/g, '');
+  const normalizedInputPhone = (cleanDigits.startsWith('66') && cleanDigits.length === 11)
+    ? '0' + cleanDigits.substring(2)
+    : cleanDigits;
+
+  for (const c of list) {
+    if (!c) continue;
+    const cUid = c.uid || c.id;
+    if (!cUid) continue;
+
+    // 1. Exact match on accountId, customerCode, id, uid, email
+    if (
+      (c.accountId && String(c.accountId).toLowerCase() === lower) ||
+      (c.customerCode && String(c.customerCode).toLowerCase() === lower) ||
+      String(cUid).toLowerCase() === lower ||
+      (c.email && String(c.email).toLowerCase() === lower)
+    ) {
+      return cUid;
+    }
+
+    // 2. Prefix match (case-insensitive) for 6+ char UID prefix
+    if (cleanInput.length >= 6 && String(cUid).toLowerCase().startsWith(lower)) {
+      return cUid;
+    }
+
+    // 3. Phone match (only when query looks like a phone number)
+    if (isPhoneLikeQuery && normalizedInputPhone.length >= 9 && normalizedInputPhone.length <= 11) {
+      const p1 = String(c.phone || '').replace(/\D/g, '');
+      const p2 = String(c.phoneNumber || '').replace(/\D/g, '');
+      if (p1 === normalizedInputPhone || p2 === normalizedInputPhone) {
+        return cUid;
+      }
+    }
+  }
+  return null;
+};
+
 export const resolveSmartUid = async (inputUid) => {
   if (!inputUid) return inputUid;
   const cleanInput = String(inputUid).trim();
@@ -39,6 +80,16 @@ export const resolveSmartUid = async (inputUid) => {
       }
     } catch (e) {}
   }
+
+  // 0. Check local customer directory cache first (0 Firestore reads, case-insensitive)
+  try {
+    const { cachedUsers } = await readCachedCustomers();
+    const cachedMatch = matchCustomerInList(cachedUsers, cleanInput);
+    if (cachedMatch) {
+      uidCache.set(cleanInput, { uid: cachedMatch, timestamp: Date.now() });
+      return cachedMatch;
+    }
+  } catch (e) {}
 
   const upper = cleanInput.toUpperCase();
   const lower = cleanInput.toLowerCase();
@@ -108,7 +159,20 @@ export const resolveSmartUid = async (inputUid) => {
     }
   }
 
-  uidCache.set(cleanInput, { uid: resolvedUid, timestamp: Date.now() });
+  // 6. Cold-cache fallback: fetch customers_directory chunk for mixed-case UIDs without accountId
+  if (resolvedUid === cleanInput) {
+    try {
+      const dirCustomers = await fetchCustomerDirectoryChunk();
+      const dirMatch = matchCustomerInList(dirCustomers, cleanInput);
+      if (dirMatch) {
+        resolvedUid = dirMatch;
+      }
+    } catch (e) {}
+  }
+
+  if (resolvedUid !== cleanInput) {
+    uidCache.set(cleanInput, { uid: resolvedUid, timestamp: Date.now() });
+  }
   return resolvedUid;
 };
 
