@@ -36,21 +36,23 @@ const HeroSection = () => {
   useEffect(() => {
     let isMounted = true;
     const now = Date.now();
-    const HERO_CACHE_TTL = 60 * 60 * 1000; // 1 ชั่วโมง (Warm Cache Shield: 0 Read)
+    const HERO_CACHE_TTL = 5 * 60 * 1000; // 5 นาที (Warm Cache Shield: 0 Read)
 
-    // 1. ตรวจสอบว่าใน LocalStorage มีข้อมูลที่ยังไม่หมดอายุหรือไม่
-    try {
-      const cached = localStorage.getItem(CACHE_KEY);
-      if (cached) {
-        const parsed = safeJsonParse(cached);
-        const isFresh = (now - (parsed?.timestamp || 0)) < HERO_CACHE_TTL;
-        if (isFresh && parsed?.data) {
-          setIsLoading(false);
-          return; // Warm Cache Shield: 0 Read
+    // 1. ตรวจสอบว่าใน LocalStorage มีข้อมูลที่ยังไม่หมดอายุหรือไม่ (ใน Dev ข้ามแคชเพื่อโหลดสดทันที)
+    if (!import.meta.env.DEV) {
+      try {
+        const cached = localStorage.getItem(CACHE_KEY);
+        if (cached) {
+          const parsed = safeJsonParse(cached);
+          const isFresh = (now - (parsed?.timestamp || 0)) < HERO_CACHE_TTL;
+          if (isFresh && parsed?.data) {
+            setIsLoading(false);
+            return; // Warm Cache Shield: 0 Read
+          }
         }
+      } catch (e) {
+        // LocalStorage access guard
       }
-    } catch (e) {
-      // LocalStorage access guard
     }
 
     // 2. ถ้าไม่มีแคชหรือแคชหมดอายุ จึงอ่าน getDoc ครั้งเดียว (Cold Start: 1 Read)
