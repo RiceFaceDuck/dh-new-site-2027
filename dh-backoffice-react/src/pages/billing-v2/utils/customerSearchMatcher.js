@@ -57,6 +57,8 @@ const NOISE_TOKENS = new Set([
 ]);
 
 const ADDRESS_TOKEN_RE = /^(?:ต\.|อ\.|จ\.|ถ\.|ซ\.|ม\.|แขวง|เขต|ตำบล|อำเภอ|จังหวัด|ถนน|ซอย|หมู่ที่|หมู่|เลขที่|โทร|tel)/;
+// Form labels / document words (เลขผู้เสียภาษี, เลขประจำตัว, กรุงเทพมหานคร...) describe paperwork, not a shop
+const LABEL_WORD_RE = /^(?:เลข|ผู้เสียภาษี|ภาษี|ประจำตัว|ไปรษณีย์|รหัส|กรุงเทพ|กทม|โทรศัพท์|มือถือ|อีเมล|email|e-mail|line|ไลน์|แฟกซ์|fax|tax)|ภาษี|ไปรษณีย์/;
 const PREFIX_STRIP_RE = /^(?:คุณ|นาย|นางสาว|นาง|ร้าน|บริษัท|บจก\.?|หจก\.?|แขวง|เขต|ต\.|อ\.|จ\.|ถ\.|ซ\.|ม\.)/;
 const PUNCT_EDGE_RE = /^[,.;:()[\]"'/-]+|[,.;:()[\]"'/-]+$/g;
 
@@ -198,7 +200,7 @@ function classifyTerms(rawTokens, legacyId) {
   for (let i = 0; i < rawTokens.length; i += 1) {
     const raw = rawTokens[i].replace(PUNCT_EDGE_RE, '');
     if (!raw || (legacyId && i === 0)) continue;
-    const isAddress = ADDRESS_TOKEN_RE.test(raw) || NOISE_TOKENS.has(raw);
+    const isAddress = ADDRESS_TOKEN_RE.test(raw) || NOISE_TOKENS.has(raw) || LABEL_WORD_RE.test(raw);
     const term = raw.replace(PREFIX_STRIP_RE, '').replace(PUNCT_EDGE_RE, '');
     if (!term || term.length < 2 || seen.has(term)) continue;
     if (normalizeThaiPhone(term)) continue; // phones handled separately
