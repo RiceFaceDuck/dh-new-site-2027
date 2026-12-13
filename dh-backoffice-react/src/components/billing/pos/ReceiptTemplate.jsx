@@ -267,13 +267,16 @@ function processReceiptData(props) {
         paymentTone = 'cash';
     }
 
+    const slipsArray = Array.isArray(data.slips) ? data.slips.filter((s) => s && s.url) : [];
     const rawSlipUrl =
         data.slipUrl ||
         data.slipImage ||
         data.paymentSlipUrl ||
         data.paymentDetails?.slipUrl ||
+        slipsArray[0]?.url ||
         '';
     const copySlipUrl = rawSlipUrl ? getRenderableImageUrl(rawSlipUrl) : '';
+    const totalSlipsCount = slipsArray.length > 0 ? slipsArray.length : (rawSlipUrl ? 1 : 0);
 
     return {
         data,
@@ -305,7 +308,8 @@ function processReceiptData(props) {
         bankAccountLabel,
         paymentLogoUrl,
         paymentTone,
-        copySlipUrl
+        copySlipUrl,
+        totalSlipsCount
     };
 }
 
@@ -376,8 +380,15 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                 .copy-page .receipt-page-container svg {
                     filter: grayscale(100%) !important;
                 }
-                .receipt-copy-slip {
+                .receipt-copy-slip,
+                .receipt-footer-copy {
                     display: none !important;
+                }
+                .copy-page .receipt-footer-original {
+                    display: none !important;
+                }
+                .copy-page .receipt-footer-copy {
+                    display: flex !important;
                 }
                 .copy-page .receipt-copy-slip {
                     display: flex !important;
@@ -481,9 +492,10 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                     top: 40%; 
                     left: 50%; 
                     transform: translate(-50%, -50%) rotate(-45deg);
-                    font-size: 80px; 
-                    color: rgba(0, 0, 0, 0.04); 
+                    font-size: 96px; 
+                    color: rgba(15, 23, 42, 0.13); 
                     font-weight: 900; 
+                    letter-spacing: 0.08em;
                     z-index: 9999; 
                     pointer-events: none; 
                     white-space: nowrap;
@@ -580,7 +592,8 @@ export function ReceiptA5Sheets({
         bankAccountLabel,
         paymentLogoUrl,
         paymentTone,
-        copySlipUrl
+        copySlipUrl,
+        totalSlipsCount
     } = processReceiptData({ ...restProps, convertToThaiBahtText, currentUserProfile: profile });
 
     const rawPhone = customer?.phone || data.customerInfo?.phone || data.walkInPhone;
@@ -668,6 +681,7 @@ export function ReceiptA5Sheets({
                             paymentLogoUrl={paymentLogoUrl}
                             paymentTone={paymentTone}
                             copySlipUrl={isLastPage ? copySlipUrl : ''}
+                            totalSlipsCount={isLastPage ? totalSlipsCount : 0}
                             terms={data?.terms || ''}
                         />
                     </div>
@@ -716,7 +730,8 @@ export default function ReceiptTemplate(props) {
         bankAccountLabel,
         paymentLogoUrl,
         paymentTone,
-        copySlipUrl
+        copySlipUrl,
+        totalSlipsCount
     } = processReceiptData({ ...props, currentUserProfile: profile });
 
     const [format, setFormat] = useState(data.receiptFormat || 'short');
@@ -859,6 +874,7 @@ export default function ReceiptTemplate(props) {
                                     paymentLogoUrl={paymentLogoUrl}
                                     paymentTone={paymentTone}
                                     copySlipUrl={isLastPage ? copySlipUrl : ''}
+                                    totalSlipsCount={isLastPage ? totalSlipsCount : 0}
                                     terms={activeTab?.terms || ''}
                                 />
                             </div>
