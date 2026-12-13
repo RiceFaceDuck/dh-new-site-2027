@@ -37,6 +37,9 @@ export const useTodoActionDispatcher = ({ todos = [], activeTodos = [], updateTo
           const { managerActionService } = await import('../../../firebase/managerActionService');
           const result = await managerActionService.handleApproval(taskId, actionType, payload, fullTask, currentUid);
           if (result?.success) {
+            if (fullTask) {
+              syncCompletedTodoToBundle({ ...fullTask, status: 'completed', completedAt: Date.now() });
+            }
             if (actionType === 'PRODUCT_DELETE_APPROVAL') {
               toast.success("✅ อนุมัติการลบสินค้าเรียบร้อยแล้ว");
             } else if (actionType === 'CUSTOMER_DELETE_APPROVAL') {
@@ -56,6 +59,14 @@ export const useTodoActionDispatcher = ({ todos = [], activeTodos = [], updateTo
           const { managerActionService } = await import('../../../firebase/managerActionService');
           const result = await managerActionService.handleRejection(taskId, actionType, payload, fullTask, currentUid, payload.reason || 'ข้อมูลไม่ผ่านเกณฑ์');
           if (result?.success) {
+            if (fullTask) {
+              syncCompletedTodoToBundle({
+                ...fullTask,
+                status: 'rejected',
+                rejectReason: payload.reason || 'ข้อมูลไม่ผ่านเกณฑ์',
+                completedAt: Date.now()
+              });
+            }
             toast.success("ปฏิเสธคำขอเรียบร้อยแล้ว");
           }
         } else {

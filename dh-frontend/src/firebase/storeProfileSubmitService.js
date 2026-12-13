@@ -14,15 +14,19 @@ export const storeProfileSubmitService = {
       console.log("Executing storeProfileSubmitService... (Forced HMR invalidation)");
       const finalStoreData = { ...storeData };
       
-      // 1. Format URLs
+      // 1. Format & Sanitize URLs (กันค่าว่างหรือขีด '-' กลายเป็น https://-)
       const urlFields = ['messengerUrl', 'lineUrl', 'youtubeUrl', 'tiktokUrl', 'shopeeUrl', 'lazadaUrl', 'websiteUrl'];
+      const junkValues = new Set(['-', '--', '---', 'ไม่มี', 'none', 'n/a', 'null', 'undefined', 'http://', 'https://']);
       urlFields.forEach(field => {
-        if (finalStoreData[field] && !finalStoreData[field].startsWith('http')) {
-          if (field === 'messengerUrl' && finalStoreData[field].includes('m.me')) {
-            finalStoreData[field] = 'https://' + finalStoreData[field];
-          } else {
-            finalStoreData[field] = 'https://' + finalStoreData[field];
-          }
+        const raw = typeof finalStoreData[field] === 'string' ? finalStoreData[field].trim() : '';
+        if (!raw || junkValues.has(raw.toLowerCase())) {
+          finalStoreData[field] = '';
+          return;
+        }
+        if (!/^https?:\/\//i.test(raw)) {
+          finalStoreData[field] = 'https://' + raw.replace(/^\/+/, '');
+        } else {
+          finalStoreData[field] = raw;
         }
       });
 
