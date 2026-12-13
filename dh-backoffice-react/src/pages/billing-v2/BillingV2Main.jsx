@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { useAuth } from '../../contexts/AuthContext';
@@ -7,6 +7,13 @@ import { fetchFullOrderById } from '../../firebase/orderSearchIndexService';
 import { updateUserPreferences } from '../../firebase/userManagementService';
 import ReceiptListView from './components/ReceiptListView';
 import { getTodayIsoDate } from './utils/billingV2Formatters';
+import {
+  DEFAULT_ADVANCED_FILTERS,
+  applyBillingV2AdvancedFilters,
+  computeBillingV2PresetCounts,
+  extractDynamicFilterOptions,
+  parseSmartQuery
+} from './utils/billingV2SmartSearch';
 import './styles/billing-v2.css';
 
 const VALID_FILTERS = new Set(['All', 'Paid', 'Draft', 'Cancelled']);
@@ -195,6 +202,37 @@ export default function BillingV2Main() {
   const [optimisticOrder, setOptimisticOrder] = useState(null);
   const [editingOrder, setEditingOrder] = useState(null);
 
+  const [smartQueryText, setSmartQueryText] = useState(() => searchQuery || '');
+  const [advancedFilters, setAdvancedFilters] = useState(DEFAULT_ADVANCED_FILTERS);
+
+  const scopedOrders = dateScopedOrders || orders;
+  const dynamicOptions = useMemo(() => extractDynamicFilterOptions(scopedOrders), [scopedOrders]);
+  const presetCounts = useMemo(() => computeBillingV2PresetCounts(scopedOrders), [scopedOrders]);
+  const parsedQuery = useMemo(
+    () => parseSmartQuery(smartQueryText, dynamicOptions.staffList, dynamicOptions.banks),
+    [smartQueryText, dynamicOptions.staffList, dynamicOptions.banks]
+  );
+
+  const handleChangeSmartQuery = useCallback(
+    (nextText) => {
+      setSmartQueryText(nextText);
+      const nextParsed = parseSmartQuery(nextText, dynamicOptions.staffList, dynamicOptions.banks);
+      setSearchQuery(nextParsed.freeTokens.join(' '));
+    },
+    [dynamicOptions.staffList, dynamicOptions.banks, setSearchQuery]
+  );
+
+  const handleResetAllFilters = useCallback(() => {
+    setSmartQueryText('');
+    setSearchQuery('');
+    setAdvancedFilters(DEFAULT_ADVANCED_FILTERS);
+  }, [setSearchQuery]);
+
+  const advancedResult = useMemo(
+    () => applyBillingV2AdvancedFilters(filteredOrders, advancedFilters, parsedQuery),
+    [filteredOrders, advancedFilters, parsedQuery]
+  );
+
   const openNewBill = useCallback(() => {
     setEditingOrder(null);
     setSelectedOrderId(null);
@@ -350,7 +388,7 @@ export default function BillingV2Main() {
         ) : selectedOrder ? (
           <Suspense fallback={<ViewFallback />}>
             <ReceiptSplitView
-              filteredOrders={filteredOrders}
+              filteredOrders={advancedResult.rows}
               selectedOrder={selectedOrder}
               onSelectOrder={handleSelectOrder}
               onClose={() => {
@@ -370,7 +408,7 @@ export default function BillingV2Main() {
           </Suspense>
         ) : (
           <ReceiptListView
-            orders={dateScopedOrders || orders}
+            orders={scopedOrders}
             filteredOrders={filteredOrders}
             loading={loading}
             isSearching={isSearching}
@@ -383,6 +421,15 @@ export default function BillingV2Main() {
             setDateRange={handleSetDateRange}
             periodPreset={periodPreset}
             setPeriodPreset={handleSetPeriodPreset}
+            smartQueryText={smartQueryText}
+            onChangeSmartQuery={handleChangeSmartQuery}
+            advancedFilters={advancedFilters}
+            setAdvancedFilters={setAdvancedFilters}
+            dynamicOptions={dynamicOptions}
+            presetCounts={presetCounts}
+            parsedQuery={parsedQuery}
+            advancedResult={advancedResult}
+            onResetAllFilters={handleResetAllFilters}
             currentPage={currentPage}
             hasNextPage={hasNextPage}
             isDatePaginated={isDatePaginated}

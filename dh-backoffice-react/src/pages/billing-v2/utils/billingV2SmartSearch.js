@@ -34,6 +34,9 @@ function resolveBankKeywordMatch(bankLabel, keyword) {
   if (kw === 'bay') return label.includes('bay') || label.includes('กรุงศรี');
   if (kw === 'bbl') return label.includes('bbl') || label.includes('กรุงเทพ');
   if (kw === 'ktb') return label.includes('ktb') || label.includes('กรุงไทย');
+  if (kw === 'ttb') return label.includes('ttb') || label.includes('ทหารไทย');
+  if (kw === 'gsb') return label.includes('gsb') || label.includes('ออมสิน');
+  if (kw === 'promptpay') return label.includes('promptpay') || label.includes('พร้อมเพย์');
   if (kw === 'cash') return label.includes('เงินสด');
   return label === kw || label.includes(kw);
 }
@@ -120,6 +123,24 @@ export function parseSmartQuery(rawText, staffList = [], bankList = []) {
       detectedTokens.push({ key: 'bank', label: 'ธนาคาร: กรุงไทย', rawToken, filterPatch: { bank: resolved } });
       continue;
     }
+    if (low === 'ttb' || low === 'ทหารไทย' || low === 'ทหารไทยธนชาต') {
+      const resolved = findBankLabel('ttb', 'ttb');
+      parsedFilters.bank = resolved;
+      detectedTokens.push({ key: 'bank', label: 'ธนาคาร: TTB', rawToken, filterPatch: { bank: resolved } });
+      continue;
+    }
+    if (low === 'gsb' || low === 'ออมสิน') {
+      const resolved = findBankLabel('gsb', 'gsb');
+      parsedFilters.bank = resolved;
+      detectedTokens.push({ key: 'bank', label: 'ธนาคาร: ออมสิน', rawToken, filterPatch: { bank: resolved } });
+      continue;
+    }
+    if (low === 'promptpay' || low === 'พร้อมเพย์' || low === 'pp') {
+      const resolved = findBankLabel('promptpay', 'promptpay');
+      parsedFilters.bank = resolved;
+      detectedTokens.push({ key: 'bank', label: 'ชำระ: พร้อมเพย์', rawToken, filterPatch: { bank: resolved } });
+      continue;
+    }
     if (low === 'เงินสด' || low === 'cash') {
       const resolved = findBankLabel('cash', 'cash');
       parsedFilters.bank = resolved;
@@ -160,9 +181,24 @@ export function parseSmartQuery(rawText, staffList = [], bankList = []) {
       detectedTokens.push({ key: 'courier', label: 'ขนส่ง: J&T', rawToken, filterPatch: { courier: 'J&T' } });
       continue;
     }
+    if (low === 'grab' || low === 'lalamove' || low === 'แมส' || low === 'แมสเซนเจอร์') {
+      parsedFilters.courier = 'GRAB';
+      detectedTokens.push({ key: 'courier', label: 'ขนส่ง: GRAB', rawToken, filterPatch: { courier: 'GRAB' } });
+      continue;
+    }
+    if (low === 'spx' || low === 'shopee') {
+      parsedFilters.courier = 'SPX';
+      detectedTokens.push({ key: 'courier', label: 'ขนส่ง: SPX', rawToken, filterPatch: { courier: 'SPX' } });
+      continue;
+    }
+    if (low === 'zeer' || low === 'เซียร์') {
+      parsedFilters.courier = 'รับสาขาเซียร์';
+      detectedTokens.push({ key: 'courier', label: 'ขนส่ง: รับสาขาเซียร์', rawToken, filterPatch: { courier: 'รับสาขาเซียร์' } });
+      continue;
+    }
     if (low === 'ไปรษณีย์' || low === 'ems' || low === 'thp') {
-      parsedFilters.courier = 'ไปรษณีย์';
-      detectedTokens.push({ key: 'courier', label: 'ขนส่ง: ไปรษณีย์', rawToken, filterPatch: { courier: 'ไปรษณีย์' } });
+      parsedFilters.courier = 'EMS';
+      detectedTokens.push({ key: 'courier', label: 'ขนส่ง: EMS', rawToken, filterPatch: { courier: 'EMS' } });
       continue;
     }
 
@@ -193,38 +229,48 @@ export function parseSmartQuery(rawText, staffList = [], bankList = []) {
       continue;
     }
 
-    // Amount ranges: >1000, >=1000, <500, <=500, 500-2000
-    const minMatch = low.match(/^>=?(\d+)$/);
+    // Amount ranges: >1000, >=1000, <500, <=500, 500-2000 (supports commas and decimals)
+    const minMatch = low.match(/^(>=?)([\d,]+(?:\.\d+)?)$/);
     if (minMatch) {
-      parsedFilters.minAmount = minMatch[1];
+      const isExclusive = minMatch[1] === '>';
+      const numStr = minMatch[2].replace(/,/g, '');
+      parsedFilters.minAmount = numStr;
+      parsedFilters.minExclusive = isExclusive;
       detectedTokens.push({
         key: 'minAmount',
-        label: `ยอด ≥ ฿${Number(minMatch[1]).toLocaleString()}`,
+        label: `ยอด ${isExclusive ? '>' : '≥'} ฿${Number(numStr).toLocaleString()}`,
         rawToken,
-        filterPatch: { minAmount: minMatch[1] }
+        filterPatch: { minAmount: numStr }
       });
       continue;
     }
-    const maxMatch = low.match(/^<=?(\d+)$/);
+    const maxMatch = low.match(/^(<=?)([\d,]+(?:\.\d+)?)$/);
     if (maxMatch) {
-      parsedFilters.maxAmount = maxMatch[1];
+      const isExclusive = maxMatch[1] === '<';
+      const numStr = maxMatch[2].replace(/,/g, '');
+      parsedFilters.maxAmount = numStr;
+      parsedFilters.maxExclusive = isExclusive;
       detectedTokens.push({
         key: 'maxAmount',
-        label: `ยอด ≤ ฿${Number(maxMatch[1]).toLocaleString()}`,
+        label: `ยอด ${isExclusive ? '<' : '≤'} ฿${Number(numStr).toLocaleString()}`,
         rawToken,
-        filterPatch: { maxAmount: maxMatch[1] }
+        filterPatch: { maxAmount: numStr }
       });
       continue;
     }
-    const rangeMatch = low.match(/^(\d+)-(\d+)$/);
+    const rangeMatch = low.match(/^([\d,]+(?:\.\d+)?)-([\d,]+(?:\.\d+)?)$/);
     if (rangeMatch) {
-      parsedFilters.minAmount = rangeMatch[1];
-      parsedFilters.maxAmount = rangeMatch[2];
+      const minStr = rangeMatch[1].replace(/,/g, '');
+      const maxStr = rangeMatch[2].replace(/,/g, '');
+      parsedFilters.minAmount = minStr;
+      parsedFilters.maxAmount = maxStr;
+      parsedFilters.minExclusive = false;
+      parsedFilters.maxExclusive = false;
       detectedTokens.push({
         key: 'amountRange',
-        label: `ยอด ฿${Number(rangeMatch[1]).toLocaleString()}–฿${Number(rangeMatch[2]).toLocaleString()}`,
+        label: `ยอด ฿${Number(minStr).toLocaleString()}–฿${Number(maxStr).toLocaleString()}`,
         rawToken,
-        filterPatch: { minAmount: rangeMatch[1], maxAmount: rangeMatch[2] }
+        filterPatch: { minAmount: minStr, maxAmount: maxStr }
       });
       continue;
     }
@@ -267,6 +313,8 @@ export function applyBillingV2AdvancedFilters(orders, uiFilters, parsedQuery) {
 
   const minVal = effective.minAmount !== '' ? Number(effective.minAmount) : null;
   const maxVal = effective.maxAmount !== '' ? Number(effective.maxAmount) : null;
+  const minExclusive = uiFilters.minAmount !== '' ? false : Boolean(p.minExclusive);
+  const maxExclusive = uiFilters.maxAmount !== '' ? false : Boolean(p.maxExclusive);
 
   const matched = (orders || []).filter((order) => {
     if (!order) return false;
@@ -318,8 +366,12 @@ export function applyBillingV2AdvancedFilters(orders, uiFilters, parsedQuery) {
     if (effective.pendingPaymentOnly && statusInfo.key !== 'pending') return false;
 
     const total = resolveOrderNetTotal(order);
-    if (minVal !== null && !Number.isNaN(minVal) && total < minVal) return false;
-    if (maxVal !== null && !Number.isNaN(maxVal) && total > maxVal) return false;
+    if (minVal !== null && !Number.isNaN(minVal)) {
+      if (minExclusive ? total <= minVal : total < minVal) return false;
+    }
+    if (maxVal !== null && !Number.isNaN(maxVal)) {
+      if (maxExclusive ? total >= maxVal : total > maxVal) return false;
+    }
 
     return true;
   });

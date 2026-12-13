@@ -19,6 +19,27 @@ const getTodayIsoLocal = () => {
     return `${yyyy}-${mm}-${dd}`;
 };
 
+const parseLocalDateBoundary = (isoDateStr, isEnd = false) => {
+    if (!isoDateStr || typeof isoDateStr !== 'string') return null;
+    const match = isoDateStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (match) {
+        return new Date(
+            Number(match[1]),
+            Number(match[2]) - 1,
+            Number(match[3]),
+            isEnd ? 23 : 0,
+            isEnd ? 59 : 0,
+            isEnd ? 59 : 0,
+            isEnd ? 999 : 0
+        ).getTime();
+    }
+    const d = new Date(isoDateStr);
+    if (isNaN(d.getTime())) return null;
+    if (isEnd) d.setHours(23, 59, 59, 999);
+    else d.setHours(0, 0, 0, 0);
+    return d.getTime();
+};
+
 const getOrderCreatedMs = (o) => {
     if (!o) return 0;
     const t = o.createdAt || o.updatedAt || o.date;
@@ -28,6 +49,18 @@ const getOrderCreatedMs = (o) => {
     if (typeof t === 'number') return t;
     const n = new Date(t).getTime();
     return isNaN(n) ? 0 : n;
+};
+
+const getOrderEffectiveDateMs = (o) => {
+    if (!o) return 0;
+    const rawStr = typeof (o.receiptDate || o.date) === 'string'
+        ? String(o.receiptDate || o.date).trim()
+        : '';
+    const isoMatch = rawStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (isoMatch) {
+        return new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]), 12, 0, 0, 0).getTime();
+    }
+    return getOrderCreatedMs(o);
 };
 
 const isTodayRange = (range) => {
@@ -357,19 +390,55 @@ export default function useBillingOrders({
             let fallbackUnsub = null;
             setHasNextPage(false);
 
-            if (getOrderSearchIndexCount() > 0) {
-                setRecentOrders(getRecentOrdersFromLocalIndex(limitAmount));
+            const mergeLiveWithIndex = (liveList, indexList) => {
+                const byKey = new Map();
+                for (const item of liveList || []) {
+                    if (!item) continue;
+                    const key = item.id || item.orderId;
+                    if (key) byKey.set(key, item);
+                }
+                for (const stub of indexList || []) {
+                    if (!stub) continue;
+                    const key = stub.id || stub.orderId;
+                    if (key && !byKey.has(key)) {
+                        byKey.set(key, stub);
+                    }
+                }
+                return Array.from(byKey.values())
+                    .sort((a, b) => getOrderCreatedMs(b) - getOrderCreatedMs(a))
+                    .slice(0, limitAmount);
+            };
+
+            const initialLive = singletonOrders || readCachedOrders().orders || [];
+            const initialIndex = getOrderSearchIndexCount() > 0 ? getRecentOrdersFromLocalIndex(limitAmount) : [];
+            const initialMerged = mergeLiveWithIndex(initialLive, initialIndex);
+            if (initialMerged.length > 0) {
+                setRecentOrders(initialMerged);
                 setLoading(false);
             } else {
                 setLoading(true);
             }
 
+            const singletonListener = (liveData) => {
+                if (cancelled) return;
+                const indexRows = getOrderSearchIndexCount() > 0 ? getRecentOrdersFromLocalIndex(limitAmount) : [];
+                const merged = mergeLiveWithIndex(liveData, indexRows);
+                if (merged.length > 0) {
+                    setRecentOrders(merged);
+                    setLoading(false);
+                }
+            };
+            singletonOrderListeners.add(singletonListener);
+            ensureSingletonOrdersFeed(refreshNonce > 0);
+
             hydrateOrderSearchIndex({ forceCheck: refreshNonce > 0 })
                 .then(() => {
                     if (cancelled) return;
                     const indexRows = getRecentOrdersFromLocalIndex(limitAmount);
-                    if (indexRows.length > 0) {
-                        setRecentOrders(indexRows);
+                    const liveRows = singletonOrders || readCachedOrders().orders || [];
+                    const merged = mergeLiveWithIndex(liveRows, indexRows);
+                    if (merged.length > 0) {
+                        setRecentOrders(merged);
                         setLoading(false);
                     } else {
                         // Safety fallback if search index has never been built yet
@@ -382,15 +451,18 @@ export default function useBillingOrders({
                 })
                 .catch(() => {
                     if (cancelled) return;
-                    fallbackUnsub = billingQueryService.subscribeRecentOrders(limitAmount, dateRange, (data) => {
-                        if (cancelled) return;
-                        setRecentOrders(data);
-                        setLoading(false);
-                    });
+                    if (!singletonOrders || singletonOrders.length === 0) {
+                        fallbackUnsub = billingQueryService.subscribeRecentOrders(limitAmount, dateRange, (data) => {
+                            if (cancelled) return;
+                            setRecentOrders(data);
+                            setLoading(false);
+                        });
+                    }
                 });
 
             return () => {
                 cancelled = true;
+                singletonOrderListeners.delete(singletonListener);
                 if (typeof fallbackUnsub === 'function') fallbackUnsub();
             };
         }
@@ -608,20 +680,10 @@ export default function useBillingOrders({
     const dateScopedOrders = useMemo(() => {
         if ((searchQuery || '').trim().length >= 2) return enrichedOrders;
         if (!dateRange.start && !dateRange.end) return enrichedOrders;
-        let startMs = null;
-        let endMs = null;
-        if (dateRange.start) {
-            const start = new Date(dateRange.start);
-            start.setHours(0, 0, 0, 0);
-            startMs = start.getTime();
-        }
-        if (dateRange.end) {
-            const end = new Date(dateRange.end);
-            end.setHours(23, 59, 59, 999);
-            endMs = end.getTime();
-        }
+        const startMs = dateRange.start ? parseLocalDateBoundary(dateRange.start, false) : null;
+        const endMs = dateRange.end ? parseLocalDateBoundary(dateRange.end, true) : null;
         return enrichedOrders.filter((o) => {
-            const orderMs = getOrderCreatedMs(o);
+            const orderMs = getOrderEffectiveDateMs(o);
             if (!orderMs) return false;
             if (startMs !== null && orderMs < startMs) return false;
             if (endMs !== null && orderMs > endMs) return false;

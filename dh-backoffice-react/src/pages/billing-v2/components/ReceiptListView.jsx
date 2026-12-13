@@ -56,6 +56,15 @@ export default function ReceiptListView({
   setDateRange,
   periodPreset: controlledPeriodPreset,
   setPeriodPreset: setControlledPeriodPreset,
+  smartQueryText: controlledSmartQueryText,
+  onChangeSmartQuery: controlledOnChangeSmartQuery,
+  advancedFilters: controlledAdvancedFilters,
+  setAdvancedFilters: controlledSetAdvancedFilters,
+  dynamicOptions: controlledDynamicOptions,
+  presetCounts: controlledPresetCounts,
+  parsedQuery: controlledParsedQuery,
+  advancedResult: controlledAdvancedResult,
+  onResetAllFilters: controlledOnResetAllFilters,
   currentPage = 1,
   hasNextPage = false,
   isDatePaginated = false,
@@ -74,29 +83,39 @@ export default function ReceiptListView({
   const [draftStart, setDraftStart] = useState(() => dateRange?.start || getTodayIsoDate());
   const [draftEnd, setDraftEnd] = useState(() => dateRange?.end || getTodayIsoDate());
   const [copiedTrackingOrderId, setCopiedTrackingOrderId] = useState(null);
-  const [smartQueryText, setSmartQueryText] = useState(() => searchQuery || '');
-  const [advancedFilters, setAdvancedFilters] = useState(DEFAULT_ADVANCED_FILTERS);
+  const [localSmartQueryText, setLocalSmartQueryText] = useState(() => searchQuery || '');
+  const [localAdvancedFilters, setLocalAdvancedFilters] = useState(DEFAULT_ADVANCED_FILTERS);
+  const smartQueryText = controlledSmartQueryText ?? localSmartQueryText;
+  const advancedFilters = controlledAdvancedFilters ?? localAdvancedFilters;
+  const setAdvancedFilters = controlledSetAdvancedFilters ?? setLocalAdvancedFilters;
   const datePickerRef = useRef(null);
   const copyTrackingTimerRef = useRef(null);
 
-  const dynamicOptions = useMemo(() => extractDynamicFilterOptions(orders), [orders]);
-  const presetCounts = useMemo(() => computeBillingV2PresetCounts(orders), [orders]);
-  const parsedQuery = useMemo(
+  const localDynamicOptions = useMemo(() => extractDynamicFilterOptions(orders), [orders]);
+  const dynamicOptions = controlledDynamicOptions ?? localDynamicOptions;
+  const localPresetCounts = useMemo(() => computeBillingV2PresetCounts(orders), [orders]);
+  const presetCounts = controlledPresetCounts ?? localPresetCounts;
+  const localParsedQuery = useMemo(
     () => parseSmartQuery(smartQueryText, dynamicOptions.staffList, dynamicOptions.banks),
     [smartQueryText, dynamicOptions.staffList, dynamicOptions.banks]
   );
+  const parsedQuery = controlledParsedQuery ?? localParsedQuery;
 
-  const handleChangeSmartQuery = (nextText) => {
-    setSmartQueryText(nextText);
-    const nextParsed = parseSmartQuery(nextText, dynamicOptions.staffList, dynamicOptions.banks);
-    setSearchQuery(nextParsed.freeTokens.join(' '));
-  };
+  const handleChangeSmartQuery =
+    controlledOnChangeSmartQuery ??
+    ((nextText) => {
+      setLocalSmartQueryText(nextText);
+      const nextParsed = parseSmartQuery(nextText, dynamicOptions.staffList, dynamicOptions.banks);
+      setSearchQuery(nextParsed.freeTokens.join(' '));
+    });
 
-  const handleResetAllFilters = () => {
-    setSmartQueryText('');
-    setSearchQuery('');
-    setAdvancedFilters(DEFAULT_ADVANCED_FILTERS);
-  };
+  const handleResetAllFilters =
+    controlledOnResetAllFilters ??
+    (() => {
+      setLocalSmartQueryText('');
+      setSearchQuery('');
+      setLocalAdvancedFilters(DEFAULT_ADVANCED_FILTERS);
+    });
 
   useEffect(() => {
     return () => {
@@ -186,10 +205,11 @@ export default function ReceiptListView({
     }
   };
 
-  const advancedResult = useMemo(
+  const localAdvancedResult = useMemo(
     () => applyBillingV2AdvancedFilters(filteredOrders, advancedFilters, parsedQuery),
     [filteredOrders, advancedFilters, parsedQuery]
   );
+  const advancedResult = controlledAdvancedResult ?? localAdvancedResult;
 
   const sortedRows = useMemo(() => {
     const list = [...(advancedResult.rows || [])];
@@ -251,37 +271,11 @@ export default function ReceiptListView({
       className="flex flex-col flex-1 min-h-0 bg-[var(--bv2-canvas)]"
       style={{ '--bv2-canvas': '#cfd9e8' }}
     >
-      {/* Solid Navy Top Header (DH Backoffice Standard) */}
-      <div className="bv2-page-topbar flex items-center justify-between gap-4 px-7 py-3.5 shrink-0">
-        <div className="flex items-baseline gap-3">
-          <h1 className="text-[19px] font-semibold text-white tracking-tight">
-            ใบเสร็จการขาย ทั้งหมด
-          </h1>
-          <span className="text-[12.5px] text-blue-200 bv2-num">
-            ({advancedResult.count} รายการ)
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className="bv2-topbar-btn"
-            onClick={onRefresh}
-            disabled={loading}
-            title="อัปเดตรายการล่าสุดจากเซิร์ฟเวอร์"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            รีเฟรช
-          </button>
-          <button type="button" className="bv2-btn bv2-btn-primary" onClick={onNewBill}>
-            <Plus size={16} strokeWidth={2.5} />
-            ใหม่
-          </button>
-        </div>
-      </div>
-
-      {/* Command Deck Toolbar (Status Tabs + Period + Smart Omnibox + Advanced Filters + Presets) */}
+      {/* Unified 2-Row Command Header & Filter Toolbar */}
       <BillingV2SearchToolbar
+        loading={loading}
+        onRefresh={onRefresh}
+        onNewBill={onNewBill}
         filterTabs={filterTabs}
         filter={filter}
         setFilter={setFilter}
