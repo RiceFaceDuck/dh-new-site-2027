@@ -499,26 +499,35 @@ export const billingStatusTransaction = {
   },
 
   /**
-   * Update only the trackingNumber field on an order (0 Reads, 1 Write),
+   * Update only the trackingNumber (and optional trackingImageUrl) on an order (0 Reads, 1 Write),
    * sync Search Index, and record an audit log without touching stock/totals/status.
    */
-  updateOrderTrackingNumber: async (docId, trackingNumber, currentOrder = null, actorUid = 'system', actorName = '') => {
+  updateOrderTrackingNumber: async (docId, trackingNumber, currentOrder = null, actorUid = 'system', actorName = '', trackingImageUrl = undefined) => {
     return withToastError((async () => {
       if (!docId) throw new Error('ไม่พบรหัสเอกสารของบิล');
       const actualActorUid = actorUid || 'system';
       const cleanTracking = String(trackingNumber || '').trim();
       const docRef = doc(db, COLLECTION_NAME, docId);
 
-      await updateDoc(docRef, {
+      const updatePayload = {
         trackingNumber: cleanTracking,
         updatedAt: serverTimestamp(),
         trackingUpdatedAt: serverTimestamp(),
         trackingUpdatedBy: actorName || actualActorUid
-      });
+      };
+      if (trackingImageUrl !== undefined) {
+        updatePayload.trackingImageUrl = trackingImageUrl || '';
+      }
+
+      await updateDoc(docRef, updatePayload);
 
       if (currentOrder && typeof currentOrder === 'object') {
+        const syncedOrder = { ...currentOrder, id: docId, trackingNumber: cleanTracking };
+        if (trackingImageUrl !== undefined) {
+          syncedOrder.trackingImageUrl = trackingImageUrl || '';
+        }
         upsertOrderInSearchIndex(
-          { ...currentOrder, id: docId, trackingNumber: cleanTracking },
+          syncedOrder,
           docId
         ).catch((e) => console.warn('[OrderSync] Search index tracking sync error:', e));
       }
@@ -528,7 +537,7 @@ export const billingStatusTransaction = {
         'Billing',
         'Update',
         displayId,
-        cleanTracking ? `อัปเดตเลขพัสดุ: ${cleanTracking}` : 'ล้างเลขพัสดุ',
+        cleanTracking ? `อัปเดตเลขพัสดุ: ${cleanTracking}` : 'อัปเดตข้อมูลพัสดุ',
         actualActorUid
       );
 

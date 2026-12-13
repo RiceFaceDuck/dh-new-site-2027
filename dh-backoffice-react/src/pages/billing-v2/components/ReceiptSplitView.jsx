@@ -30,7 +30,7 @@ const getDefaultA5Format = (order) => {
 import { useReceiptSplitActions } from '../hooks/useReceiptSplitActions';
 import CompactChatReceipt from './CompactChatReceipt';
 import TrackingInspectorCard from './TrackingInspectorCard';
-import { FullscreenA5Modal, SlipLightboxModal } from './modals/ReceiptSplitLightboxes';
+import { FullscreenA5Modal, SlipLightboxModal, TrackingImageLightboxModal } from './modals/ReceiptSplitLightboxes';
 import {
   classifyOrderStatus,
   formatMoney,
@@ -61,6 +61,7 @@ export default function ReceiptSplitView({
   const [scale, setScale] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isSlipFullscreen, setIsSlipFullscreen] = useState(false);
+  const [trackingLightboxUrl, setTrackingLightboxUrl] = useState('');
   const [activeSlipIndex, setActiveSlipIndex] = useState(0);
   const [isPrintPopupOpen, setIsPrintPopupOpen] = useState(false);
   const [itemPopover, setItemPopover] = useState(null);
@@ -105,13 +106,16 @@ export default function ReceiptSplitView({
     snippedDone,
     isActionBusy,
     isSavingTracking,
+    isUploadingTrackingImage,
     resetSnipState,
     handleSelectPrintMode,
     handleSnipA5,
     handleClaimWebOrder,
     handleVoidOrder,
     handleDeleteDraft,
-    handleSaveTracking
+    handleSaveTracking,
+    handleUploadTrackingImage,
+    handleRemoveTrackingImage
   } = useReceiptSplitActions({
     selectedOrder,
     orderId,
@@ -131,6 +135,7 @@ export default function ReceiptSplitView({
     resetSnipState();
     setIsFullscreen(false);
     setIsSlipFullscreen(false);
+    setTrackingLightboxUrl('');
     setIsPrintPopupOpen(false);
     setItemPopover(null);
     setCopiedItem(false);
@@ -634,12 +639,25 @@ export default function ReceiptSplitView({
               <TrackingInspectorCard
                 order={selectedOrder}
                 isSaving={isSavingTracking}
+                isUploadingImage={isUploadingTrackingImage}
                 onSaveTracking={handleSaveTracking}
+                onUploadTrackingImage={handleUploadTrackingImage}
+                onRemoveTrackingImage={handleRemoveTrackingImage}
+                onOpenTrackingImage={(url) => setTrackingLightboxUrl(url)}
               />
             </div>
           </div>
         </div>
       </section>
+
+      <TrackingImageLightboxModal
+        isOpen={Boolean(trackingLightboxUrl)}
+        orderId={orderId}
+        trackingNumber={selectedOrder?.trackingNumber || ''}
+        imageUrl={trackingLightboxUrl}
+        rawImageUrl={selectedOrder?.trackingImageUrl || ''}
+        onClose={() => setTrackingLightboxUrl('')}
+      />
 
       <SlipLightboxModal
         isOpen={isSlipFullscreen}

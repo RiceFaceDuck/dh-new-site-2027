@@ -142,6 +142,43 @@ function resolveTotals(order) {
   };
 }
 
+function formatPercentTag(val) {
+  const num = Number(val || 0);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  const formatted = Number(num.toFixed(2)).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+  return `-${formatted}%`;
+}
+
+function resolveDiscountLabel(order, totals) {
+  const tags = [];
+
+  const promo = order?.appliedPromoDetails || order?.appliedPromotion || null;
+  if (promo) {
+    const promoType = String(promo.type || promo.discountType || '').toUpperCase();
+    const promoVal = Number(promo.value || promo.discountValue || promo.amount || 0);
+    if (promoVal > 0 && (promoType.includes('PERCENT') || (promoVal <= 100 && !promoType))) {
+      const tag = formatPercentTag(promoVal);
+      if (tag) tags.push(tag);
+    }
+  }
+
+  const manualType = String(order?.overallDiscountType || '').trim().toUpperCase();
+  const manualVal = Number(order?.overallDiscountValue ?? 0);
+  if (manualType === 'PERCENT' && manualVal > 0) {
+    const tag = formatPercentTag(manualVal);
+    if (tag) tags.push(tag);
+  }
+
+  if (tags.length === 0 && totals?.subtotal > 0 && totals?.discountTotal > 0) {
+    const approxPct = round2((totals.discountTotal / totals.subtotal) * 100);
+    if (approxPct > 0 && approxPct <= 100 && Math.abs(approxPct - Math.round(approxPct)) < 0.05) {
+      tags.push(`-${Math.round(approxPct)}%`);
+    }
+  }
+
+  return tags.length > 0 ? `ส่วนลด (${tags.join(', ')})` : 'ส่วนลด';
+}
+
 /**
  * Pure presentational Compact Chat Receipt (Style A+) for snipping & sending via LINE.
  */
@@ -161,6 +198,7 @@ export default function CompactChatReceipt({ order, receiptRef }) {
   const items = Array.isArray(order?.items) ? order.items : [];
   const totalQty = items.reduce((sum, item) => sum + Number(item?.qty ?? item?.quantity ?? 0), 0);
   const totals = resolveTotals(order);
+  const discountLabel = resolveDiscountLabel(order, totals);
   const warrantyNote = order?.warrantyTerms || order?.terms || DEFAULT_WARRANTY_TERMS;
 
   return (
@@ -326,7 +364,7 @@ export default function CompactChatReceipt({ order, receiptRef }) {
           </div>
           {totals.discountTotal > 0 && (
             <div className="flex justify-between text-rose-600">
-              <span className="whitespace-nowrap">ส่วนลด</span>
+              <span className="whitespace-nowrap">{discountLabel}</span>
               <span className="tabular-nums whitespace-nowrap">
                 -฿{formatMoney(totals.discountTotal)}
               </span>

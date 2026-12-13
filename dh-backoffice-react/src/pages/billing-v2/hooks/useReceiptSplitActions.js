@@ -3,6 +3,8 @@ import toast from 'react-hot-toast';
 import { printA5Element } from '../../../components/billing/pos/ReceiptTemplate';
 import { billingStatusTransaction } from '../../../firebase/billingStatusTransaction';
 import { billingDeleteService } from '../../../firebase/billingDeleteService';
+import { slipStorageService } from '../../../firebase/slipStorageService';
+import { extractTrackingNumber } from 'dh-shared/src/utils/shippingTrackingUtils';
 import { useAuth } from '../../../contexts/AuthContext';
 import { resolveStaffNickname, snipA5ElementToClipboard } from '../utils/billingV2Formatters';
 
@@ -26,6 +28,7 @@ export function useReceiptSplitActions({
   const [snippedDone, setSnippedDone] = useState(false);
   const [isActionBusy, setIsActionBusy] = useState(false);
   const [isSavingTracking, setIsSavingTracking] = useState(false);
+  const [isUploadingTrackingImage, setIsUploadingTrackingImage] = useState(false);
   const snipTimerRef = useRef(null);
 
   useEffect(() => {
@@ -196,6 +199,82 @@ export function useReceiptSplitActions({
     [currentStaffNickname, docId, isSavingTracking, onTrackingUpdated, selectedOrder, userUid]
   );
 
+  const handleUploadTrackingImage = useCallback(
+    async (file, scannedTracking = '') => {
+      if (!docId || !file || isUploadingTrackingImage) return null;
+      setIsUploadingTrackingImage(true);
+      try {
+        const uploadedUrl = await slipStorageService.uploadSlip(file, orderId || docId);
+        const existingTracking = extractTrackingNumber(selectedOrder);
+        const cleanScanned = String(scannedTracking || '').trim();
+        const nextTracking = cleanScanned || existingTracking;
+
+        await billingStatusTransaction.updateOrderTrackingNumber(
+          docId,
+          nextTracking,
+          selectedOrder,
+          userUid || 'system',
+          currentStaffNickname,
+          uploadedUrl
+        );
+
+        onTrackingUpdated?.({
+          ...selectedOrder,
+          id: docId,
+          trackingNumber: nextTracking,
+          trackingImageUrl: uploadedUrl
+        });
+
+        toast.success(
+          cleanScanned
+            ? `อัปโหลดภาพพัสดุและเติมเลข ${cleanScanned} เรียบร้อย`
+            : 'อัปโหลดภาพใบปะหน้าพัสดุเรียบร้อย'
+        );
+        return uploadedUrl;
+      } catch (err) {
+        console.error('[BillingV2] Upload tracking image error:', err);
+        toast.error(`อัปโหลดภาพพัสดุไม่สำเร็จ: ${err?.message || 'เกิดข้อผิดพลาด'}`);
+        return null;
+      } finally {
+        setIsUploadingTrackingImage(false);
+      }
+    },
+    [currentStaffNickname, docId, isUploadingTrackingImage, onTrackingUpdated, orderId, selectedOrder, userUid]
+  );
+
+  const handleRemoveTrackingImage = useCallback(async () => {
+    if (!docId || isUploadingTrackingImage) return false;
+    const oldUrl = selectedOrder?.trackingImageUrl || '';
+    setIsUploadingTrackingImage(true);
+    try {
+      const existingTracking = extractTrackingNumber(selectedOrder);
+      await billingStatusTransaction.updateOrderTrackingNumber(
+        docId,
+        existingTracking,
+        selectedOrder,
+        userUid || 'system',
+        currentStaffNickname,
+        ''
+      );
+      if (oldUrl) {
+        slipStorageService.deleteSlipByUrlOrPath(oldUrl).catch(() => {});
+      }
+      onTrackingUpdated?.({
+        ...selectedOrder,
+        id: docId,
+        trackingImageUrl: ''
+      });
+      toast.success('ลบรูปภาพพัสดุเรียบร้อย');
+      return true;
+    } catch (err) {
+      console.error('[BillingV2] Remove tracking image error:', err);
+      toast.error('ลบรูปภาพพัสดุไม่สำเร็จ');
+      return false;
+    } finally {
+      setIsUploadingTrackingImage(false);
+    }
+  }, [currentStaffNickname, docId, isUploadingTrackingImage, onTrackingUpdated, selectedOrder, userUid]);
+
   return {
     hasManagerAccess,
     currentStaffNickname,
@@ -203,12 +282,15 @@ export function useReceiptSplitActions({
     snippedDone,
     isActionBusy,
     isSavingTracking,
+    isUploadingTrackingImage,
     resetSnipState,
     handleSelectPrintMode,
     handleSnipA5,
     handleClaimWebOrder,
     handleVoidOrder,
     handleDeleteDraft,
-    handleSaveTracking
+    handleSaveTracking,
+    handleUploadTrackingImage,
+    handleRemoveTrackingImage
   };
 }

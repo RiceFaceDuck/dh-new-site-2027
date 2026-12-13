@@ -24,6 +24,8 @@ export default function ReceiptFooter({
     _vatOnShipping = false,
     bankAccountDisplay = '',
     bankAccountLabel = 'รับโอนเข้าบัญชี',
+    paymentLogoUrl = '',
+    paymentTone = 'transfer',
     copySlipUrl = '',
     terms = ''
 }) {
@@ -112,6 +114,28 @@ export default function ReceiptFooter({
         : [];
     const billNoteLines = customBillNoteLines.length > 0 ? customBillNoteLines : [DEFAULT_UNBOXING_NOTE];
 
+    const paymentCalloutStyle = (() => {
+        if (paymentTone === 'cash') {
+            return {
+                box: 'bg-emerald-50/80 border-l-[3px] border-l-emerald-600',
+                label: 'text-emerald-800',
+                value: 'text-slate-900'
+            };
+        }
+        if (paymentTone === 'credit' || paymentTone === 'unpaid' || bankAccountLabel === 'สถานะการชำระเงิน') {
+            return {
+                box: 'bg-amber-50/85 border-l-[3px] border-l-amber-600',
+                label: 'text-amber-900',
+                value: 'text-amber-950'
+            };
+        }
+        return {
+            box: 'bg-blue-50/75 border-l-[3px] border-l-blue-700',
+            label: 'text-blue-800',
+            value: 'text-slate-900'
+        };
+    })();
+
     return (
         <>
             {/* Summary: Clean & Airy (No Nested Boxes) */}
@@ -124,9 +148,24 @@ export default function ReceiptFooter({
                             </span>
                         </div>
                         {bankAccountDisplay && (
-                            <div className={`border-l-[2.5px] ${bankAccountLabel === 'สถานะการชำระเงิน' ? 'border-amber-500' : 'border-blue-600'} pl-2.5 py-0.5 text-[10px] font-normal text-slate-800 leading-snug`}>
-                                <span className="block font-semibold text-[9.5px] text-slate-900">{bankAccountLabel}</span>
-                                {bankAccountDisplay}
+                            <div className={`receipt-payment-callout rounded-[4px] px-2 py-1 flex items-center gap-2 ${paymentCalloutStyle.box}`}>
+                                {paymentLogoUrl && (
+                                    <img
+                                        src={paymentLogoUrl}
+                                        alt={bankAccountDisplay}
+                                        loading="eager"
+                                        decoding="sync"
+                                        className="w-6 h-6 object-contain shrink-0"
+                                    />
+                                )}
+                                <div className="min-w-0 flex-1">
+                                    <span className={`block font-semibold text-[9px] leading-none mb-0.5 ${paymentCalloutStyle.label}`}>
+                                        {bankAccountLabel}
+                                    </span>
+                                    <span className={`block font-bold text-[12.5px] leading-tight break-words ${paymentCalloutStyle.value}`}>
+                                        {bankAccountDisplay}
+                                    </span>
+                                </div>
                             </div>
                         )}
                         {billNoteLines.length > 0 && (

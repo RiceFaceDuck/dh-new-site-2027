@@ -12,7 +12,7 @@ import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { getRenderableImageUrl } from 'dh-shared';
 import { calculateCanonicalTotals } from 'dh-shared/src/priceEngine';
 import { calculateDetailedVat } from 'dh-shared/src/taxEngine';
-import { getBankLabel } from '../../../constants/bankConstants';
+import { getBankLabel, getBankLogoPath } from '../../../constants/bankConstants';
 
 function ReceiptToolbar({ onClose, format, toggleFormat, isSavingPref, handlePrint }) {
     return (
@@ -227,6 +227,8 @@ function processReceiptData(props) {
 
     let bankAccountLabel = 'รับโอนเข้าบัญชี';
     let bankAccountDisplay = '';
+    let paymentLogoUrl = '';
+    let paymentTone = 'transfer';
 
     if (
         rawBankUpper === 'CREDIT_UNPAID' ||
@@ -236,14 +238,20 @@ function processReceiptData(props) {
     ) {
         bankAccountLabel = 'สถานะการชำระเงิน';
         bankAccountDisplay = 'ค้างชำระ (ลูกค้าเครดิต)';
+        paymentLogoUrl = getBankLogoPath('CREDIT_UNPAID');
+        paymentTone = 'credit';
     } else if (
         rawBankUpper === 'UNPAID' ||
         (isTransferPayment && !rawBankVal && ['draft', 'pending', 'unpaid'].includes(orderStatusLower || paymentStatusLower))
     ) {
         bankAccountLabel = 'สถานะการชำระเงิน';
         bankAccountDisplay = 'ยังไม่ชำระเงิน (รอโอน)';
+        paymentLogoUrl = getBankLogoPath('UNPAID');
+        paymentTone = 'unpaid';
     } else if (isTransferPayment && rawBankVal) {
         bankAccountLabel = 'รับโอนเข้าบัญชี';
+        paymentLogoUrl = getBankLogoPath(rawBankUpper);
+        paymentTone = 'transfer';
         if (rawBankUpper === 'CUSTOM' && customBankAccount) {
             bankAccountDisplay = customBankAccount;
         } else {
@@ -255,6 +263,8 @@ function processReceiptData(props) {
     } else if (isCashPayment) {
         bankAccountLabel = 'ช่องทางการชำระเงิน';
         bankAccountDisplay = 'ชำระเงินสด';
+        paymentLogoUrl = getBankLogoPath('CASH');
+        paymentTone = 'cash';
     }
 
     const rawSlipUrl =
@@ -293,6 +303,8 @@ function processReceiptData(props) {
         _vatOnShipping,
         bankAccountDisplay,
         bankAccountLabel,
+        paymentLogoUrl,
+        paymentTone,
         copySlipUrl
     };
 }
@@ -420,6 +432,11 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                 .copy-page .receipt-page-container .border-blue-600,
                 .copy-page .receipt-page-container .border-amber-500 {
                     border-left-color: #475569 !important;
+                }
+                .copy-page .receipt-page-container .receipt-payment-callout {
+                    background-color: #f1f5f9 !important;
+                    border: none !important;
+                    border-left: 3px solid #0f172a !important;
                 }
                 .copy-page .receipt-qty-badge.receipt-qty-multi {
                     background-color: #fde047 !important;
@@ -561,6 +578,8 @@ export function ReceiptA5Sheets({
         _vatOnShipping,
         bankAccountDisplay,
         bankAccountLabel,
+        paymentLogoUrl,
+        paymentTone,
         copySlipUrl
     } = processReceiptData({ ...restProps, convertToThaiBahtText, currentUserProfile: profile });
 
@@ -646,6 +665,8 @@ export function ReceiptA5Sheets({
                             _vatOnShipping={_vatOnShipping}
                             bankAccountDisplay={bankAccountDisplay}
                             bankAccountLabel={bankAccountLabel}
+                            paymentLogoUrl={paymentLogoUrl}
+                            paymentTone={paymentTone}
                             copySlipUrl={isLastPage ? copySlipUrl : ''}
                             terms={data?.terms || ''}
                         />
@@ -693,6 +714,8 @@ export default function ReceiptTemplate(props) {
         _vatOnShipping,
         bankAccountDisplay,
         bankAccountLabel,
+        paymentLogoUrl,
+        paymentTone,
         copySlipUrl
     } = processReceiptData({ ...props, currentUserProfile: profile });
 
@@ -833,6 +856,8 @@ export default function ReceiptTemplate(props) {
                                     _vatOnShipping={_vatOnShipping}
                                     bankAccountDisplay={bankAccountDisplay}
                                     bankAccountLabel={bankAccountLabel}
+                                    paymentLogoUrl={paymentLogoUrl}
+                                    paymentTone={paymentTone}
                                     copySlipUrl={isLastPage ? copySlipUrl : ''}
                                     terms={activeTab?.terms || ''}
                                 />
