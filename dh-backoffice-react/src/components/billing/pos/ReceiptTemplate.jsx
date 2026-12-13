@@ -368,6 +368,8 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                 }
                 table { width: 100%; border-collapse: collapse; }
                 th, td { text-align: left; }
+                th.text-right, td.text-right { text-align: right !important; }
+                th.text-center, td.text-center { text-align: center !important; }
                 .print-page { 
                     position: relative; 
                     margin: 0 !important; 
@@ -471,7 +473,7 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                     max-width: 148mm !important;
                     height: auto !important;
                     min-height: 0 !important;
-                    padding: 10mm 6mm 5mm 6mm !important;
+                    padding: 8mm 7mm 6mm 7mm !important;
                     margin: 0 auto !important; 
                     box-shadow: none !important;
                     display: flex !important; 
@@ -511,7 +513,7 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                     var triggerPrint = function() {
                         if (printed) return;
                         printed = true;
-                        var MAX_SAFE_H = 690;
+                        var MAX_SAFE_H = 740;
                         document.querySelectorAll('.receipt-page-container').forEach(function(el) {
                             var h = el.scrollHeight;
                             if (h > MAX_SAFE_H) {
