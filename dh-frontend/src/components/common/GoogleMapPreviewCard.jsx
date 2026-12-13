@@ -128,9 +128,10 @@ const GoogleMapPreviewCard = ({
                   type="button"
                   onClick={onClear}
                   title="ล้างตัวอย่างลิงก์นี้"
-                  className="p-1.5 -mt-1 -mr-1 rounded-[8px] text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1 -mt-0.5 rounded-[6px] text-[11px] font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0 cursor-pointer"
                 >
-                  <X size={15} />
+                  <X size={13} />
+                  <span>ล้างลิงก์</span>
                 </button>
               )}
             </div>
@@ -144,9 +145,12 @@ const GoogleMapPreviewCard = ({
                 {domainLabel}
               </span>
               {showCoordsBadge && hasCoords && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-medium">
+                <span
+                  title={`พิกัด: ${lat.toFixed(6)}, ${lng.toFixed(6)}`}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-medium"
+                >
                   <CheckCircle2 size={11} className="shrink-0" />
-                  <span>เรดาร์พร้อม ({lat.toFixed(4)}, {lng.toFixed(4)})</span>
+                  <span>ปักหมุดสำเร็จ • ค้นหาร้านใกล้ฉันได้แล้ว</span>
                 </span>
               )}
             </div>
@@ -160,7 +164,7 @@ const GoogleMapPreviewCard = ({
               className="inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] px-3.5 rounded-[8px] bg-[#EDF4FB] hover:bg-[#dcebfa] text-[#0870B8] text-xs font-semibold transition-colors"
             >
               <Navigation size={13} className="shrink-0" />
-              <span>{variant === 'storefront' ? 'เปิดดูรีวิว & นำทางบน Google Maps' : 'เปิดเช็คหมุดบน Google Maps'}</span>
+              <span>{variant === 'storefront' ? 'เปิดดูรีวิว & นำทางบน Google Maps' : 'เปิดดูใน Google Maps'}</span>
               <ExternalLink size={12} className="shrink-0" />
             </a>
           </div>

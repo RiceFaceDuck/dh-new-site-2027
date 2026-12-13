@@ -224,49 +224,17 @@ const StoreProfileLocation = ({ storeData, setStoreData, handleGetLocation, loca
 
       {/* 🎯 Smart Google Maps Link & Radar Hub */}
       <div className="rounded-[10px] bg-[#f4f8fd] border border-sky-200/70 p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div>
-            <p className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-              <Link2 size={14} className="text-[#0870B8]" />
-              วางลิงก์แชร์ Google Maps หรือตัวเลขพิกัด
-            </p>
-            <p className="text-[11.5px] text-slate-500 mt-0.5">
-              ก๊อปลิงก์จากปุ่ม <b className="text-slate-700">"แชร์ &gt; Copy Link"</b> ใน Google Maps มาวางได้เลย ระบบจะแกะพิกัดให้อัตโนมัติ
-            </p>
-          </div>
-
-          <button
-            type="button"
-            disabled={isLoading}
-            onClick={onGetLocation}
-            className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] sm:min-h-[38px] px-3.5 rounded-[8px] text-xs font-semibold transition-colors shrink-0 cursor-pointer ${
-              justFetched
-                ? 'bg-emerald-600 text-white'
-                : isLoading
-                  ? 'bg-indigo-600 text-white cursor-wait'
-                  : 'bg-slate-800 hover:bg-slate-900 text-white'
-            }`}
-          >
-            {justFetched ? (
-              <>
-                <CheckCircle2 size={14} />
-                <span>ดึงพิกัดสำเร็จ!</span>
-              </>
-            ) : isLoading ? (
-              <>
-                <Loader2 size={14} className="animate-spin text-amber-300" />
-                <span>กำลังสแกน GPS...</span>
-              </>
-            ) : (
-              <>
-                <LocateFixed size={14} className="text-amber-300" />
-                <span>{hasCoords ? 'อัปเดตพิกัด GPS' : 'ดึงพิกัด GPS ปัจจุบัน'}</span>
-              </>
-            )}
-          </button>
+        <div>
+          <p className="text-[13px] font-semibold text-slate-900 flex items-center gap-1.5">
+            <Link2 size={15} className="text-[#0870B8]" />
+            <span>1. ปักหมุดร้านด้วยลิงก์ Google Maps (แนะนำ)</span>
+          </p>
+          <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+            กด <b className="text-slate-800">"แชร์ &gt; คัดลอกลิงก์"</b> จากแอป Google Maps แล้วนำมาวางด้านล่าง (หรือวางตัวเลขพิกัดเดิมก็ได้)
+          </p>
         </div>
 
-        {/* Paste Input + Verify Action */}
+        {/* Primary Paste Input + Single Primary CTA */}
         <div className="flex flex-col sm:flex-row gap-2.5">
           <input
             type="text"
@@ -282,15 +250,53 @@ const StoreProfileLocation = ({ storeData, setStoreData, handleGetLocation, loca
             type="button"
             onClick={handleResolveInput}
             disabled={resolvingLink}
-            className="min-h-[44px] px-5 rounded-[8px] bg-[#0870B8] hover:bg-[#065A96] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors shrink-0 disabled:opacity-60 cursor-pointer"
+            className="min-h-[44px] px-5 rounded-[8px] bg-[#0870B8] hover:bg-[#065A96] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors shrink-0 disabled:opacity-60 cursor-pointer shadow-xs"
           >
             {resolvingLink ? (
               <>
                 <Loader2 size={15} className="animate-spin" />
-                <span>กำลังแกะลิงก์...</span>
+                <span>กำลังดึงข้อมูลร้าน...</span>
               </>
             ) : (
-              <span>ตรวจสอบ &amp; แสดงตัวอย่าง</span>
+              <span>ตรวจสอบลิงก์</span>
+            )}
+          </button>
+        </div>
+
+        {/* Calm Secondary Fallback Option (Zero competition with Primary CTA) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
+          <span className="text-slate-500">ยังไม่มีหมุดบน Google Maps? ใช้ตำแหน่งปัจจุบันของเครื่องแทนได้</span>
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={onGetLocation}
+            className={`inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-[9px] text-xs font-semibold border transition-all shrink-0 cursor-pointer active:scale-[0.98] ${
+              justFetched
+                ? 'bg-gradient-to-b from-emerald-600 to-emerald-700 border-emerald-500/80 text-white shadow-[0_3px_10px_-2px_rgba(5,150,105,0.35),inset_0_1px_0_rgba(255,255,255,0.18)]'
+                : isLoading
+                  ? 'bg-slate-800 border-slate-700 text-slate-200 cursor-wait'
+                  : 'bg-gradient-to-b from-[#1e293b] to-[#0f172a] hover:from-[#26354d] hover:to-[#111c33] border-slate-700/80 text-white shadow-[0_3px_10px_-2px_rgba(15,23,42,0.38),inset_0_1px_0_rgba(255,255,255,0.14)]'
+            }`}
+          >
+            {justFetched ? (
+              <>
+                <span className="w-5 h-5 rounded-full bg-white/15 flex items-center justify-center">
+                  <CheckCircle2 size={13} className="text-white" />
+                </span>
+                <span>หาตำแหน่งสำเร็จ!</span>
+              </>
+            ) : isLoading ? (
+              <>
+                <Loader2 size={14} className="animate-spin text-amber-300" />
+                <span>กำลังหาตำแหน่ง...</span>
+              </>
+            ) : (
+              <>
+                <span className="w-5 h-5 rounded-full bg-amber-400/15 flex items-center justify-center">
+                  <LocateFixed size={13} className="text-amber-300" />
+                </span>
+                <span>หาตำแหน่งทันที</span>
+              </>
             )}
           </button>
         </div>
@@ -324,15 +330,15 @@ const StoreProfileLocation = ({ storeData, setStoreData, handleGetLocation, loca
 
         {/* Preview Card */}
         {hasCoords && (
-          <div className="space-y-2.5 pt-1">
+          <div className="space-y-2.5 pt-2 border-t border-sky-200/60">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11.5px] font-semibold text-emerald-700 inline-flex items-center gap-1">
-                <CheckCircle2 size={13} />
+              <span className="text-xs font-semibold text-slate-800 inline-flex items-center gap-1.5">
+                <CheckCircle2 size={14} className="text-emerald-600" />
                 {storeData.mapPlacePreview?.source === 'smart_link'
-                  ? 'ตัวอย่างการ์ดที่จะแสดงให้ลูกค้าเห็น (จากลิงก์ Google Maps)'
+                  ? '2. ตัวอย่างการ์ดที่ลูกค้าจะเห็นบนหน้าร้าน'
                   : resolvingName
                     ? 'กำลังตรวจสอบชื่อสถานที่...'
-                    : 'พิกัดเรดาร์พร้อมใช้งาน (ข้อมูลเดิมทำงานต่อได้ 100%)'}
+                    : '2. ตำแหน่งร้านปัจจุบัน (ข้อมูลเดิมใช้งานได้ปกติ)'}
               </span>
 
               <button
@@ -341,7 +347,7 @@ const StoreProfileLocation = ({ storeData, setStoreData, handleGetLocation, loca
                 className="inline-flex items-center gap-1 text-xs font-medium text-[#0870B8] hover:underline cursor-pointer"
               >
                 <MapIcon size={13} />
-                <span>{showEmbedMap ? 'ซ่อนแผนที่จำลอง' : 'ดูตำแหน่งหมุดบนแผนที่'}</span>
+                <span>{showEmbedMap ? 'ซ่อนแผนที่ย่อ' : 'ดูแผนที่ย่อ'}</span>
               </button>
             </div>
 
@@ -384,7 +390,7 @@ const StoreProfileLocation = ({ storeData, setStoreData, handleGetLocation, loca
           onClick={() => setGuideOpen(!guideOpen)}
           className="w-full px-4 py-3 flex items-center justify-between text-left text-xs font-semibold text-slate-700 hover:bg-slate-100/70 transition-colors cursor-pointer"
         >
-          <span>วิธีคัดลอกลิงก์แชร์จาก Google Maps (คลิกดูคำแนะนำ)</span>
+          <span>ดูวิธีคัดลอกลิงก์จาก Google Maps (3 ขั้นตอน)</span>
           <ChevronDown
             size={16}
             className={`text-slate-400 transition-transform ${guideOpen ? 'rotate-180' : ''}`}
@@ -394,7 +400,7 @@ const StoreProfileLocation = ({ storeData, setStoreData, handleGetLocation, loca
           <div className="px-4 pb-4 pt-1 text-xs text-slate-600 space-y-1.5 leading-relaxed">
             <p>1. เปิดแอป Google Maps หรือเว็บไซต์ Google Maps แล้วค้นหาชื่อร้านของคุณ</p>
             <p>2. กดปุ่ม <b>"แชร์" (Share)</b> แล้วเลือก <b>"คัดลอกลิงก์" (Copy Link)</b></p>
-            <p>3. นำมาวางในช่องด้านบน แล้วกด <b>"ตรวจสอบ &amp; แสดงตัวอย่าง"</b> — ระบบจะแกะพิกัดและดึงการ์ดร้านให้ทันที</p>
+            <p>3. นำมาวางในช่องด้านบน แล้วกด <b>"ตรวจสอบลิงก์"</b> — ระบบจะแกะพิกัดและดึงการ์ดร้านให้ทันที</p>
             <p className="text-slate-500 pt-1">
               * สำหรับร้านที่เคยตั้งค่าพิกัดไว้แล้ว ข้อมูลเดิมยังทำงานบนเรดาร์ได้ปกติ 100% ไม่จำเป็นต้องลงใหม่ครับ
             </p>
