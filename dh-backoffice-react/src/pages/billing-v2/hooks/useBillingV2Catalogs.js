@@ -344,10 +344,25 @@ export function useBillingV2Catalogs() {
     }
   }, []);
 
+  const refreshFreebies = useCallback(async () => {
+    try {
+      const freebies = await (freebieService.getActiveFreebies?.() || []);
+      const safeF = Array.isArray(freebies) ? freebies : [];
+      writeSessionCache(MARKETING_CACHE_KEY_TIME, {
+        [MARKETING_CACHE_KEY_PROMOS]: activePromotions,
+        [MARKETING_CACHE_KEY_FREEBIES]: safeF
+      });
+      setActiveFreebies(safeF);
+    } catch (err) {
+      console.warn('[BillingV2] Refresh freebies warning:', err);
+    }
+  }, [activePromotions]);
+
   return {
     products,
     activePromotions,
     activeFreebies,
+    refreshFreebies,
     creditConfig,
     shippingRules,
     defaultShippingFee,

@@ -5,6 +5,15 @@ import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 
 const COLLECTION_NAME = getCollectionPath('freebies');
 
+const invalidateFreebiesSessionCache = () => {
+  try {
+    sessionStorage.removeItem('dh_pos_freebies_cache_v1');
+    sessionStorage.removeItem('dh_pos_marketing_cache_time_v1');
+  } catch {
+    // Ignore storage access errors
+  }
+};
+
 // Helper for validating SKUs (max 30 per 'in' query)
 const validateSkus = async (skusArray) => {
   if (!Array.isArray(skusArray) || skusArray.length === 0) return { validSkus: [], removedSkus: [] };
@@ -80,6 +89,7 @@ export const freebieService = {
         updatedAt: serverTimestamp()
       };
       const docRef = await addDoc(collection(db, COLLECTION_NAME), payload);
+      invalidateFreebiesSessionCache();
       await historyService.addLog('Freebie', 'Create', docRef.id, `สร้างกฎของแถม: ${data.title}`, user.uid);
       return docRef.id;
     } catch (error) {
@@ -107,6 +117,7 @@ export const freebieService = {
       }
 
       await updateDoc(doc(db, COLLECTION_NAME, id), { ...finalUpdates, updatedAt: serverTimestamp() });
+      invalidateFreebiesSessionCache();
       await historyService.addLog('Freebie', 'Update', id, `${actionName}กฎของแถม`, user.uid);
       return true;
     } catch (error) {
@@ -117,6 +128,7 @@ export const freebieService = {
   deleteFreebie: async (id, title, user) => {
     try {
       await updateDoc(doc(db, COLLECTION_NAME, id), { isActive: false, deletedAt: serverTimestamp() });
+      invalidateFreebiesSessionCache();
       await historyService.addLog('Freebie', 'Delete', id, `ลบกฎของแถม (Soft Delete): ${title}`, user.uid);
       return true;
     } catch (error) {
@@ -127,6 +139,7 @@ export const freebieService = {
   hardDeleteFreebie: async (id, title, user) => {
     try {
       await deleteDoc(doc(db, COLLECTION_NAME, id));
+      invalidateFreebiesSessionCache();
       await historyService.addLog('Freebie', 'HardDelete', id, `ลบกฎของแถมถาวร: ${title}`, user.uid);
       return true;
     } catch (error) {

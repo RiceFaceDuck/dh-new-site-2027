@@ -290,6 +290,8 @@ export default function ReceiptFormView({
             draft={draft}
             calc={calc}
             freebies={activeFreebies}
+            hasManagerAccess={form.hasManagerAccess}
+            onRulesChanged={form.refreshFreebies}
             onClose={() => setShowFreebieModal(false)}
             onUpdateDraft={form.updateDraft}
             onToggleFreebie={form.toggleFreebieItem}
