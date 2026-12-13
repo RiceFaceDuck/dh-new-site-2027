@@ -1,12 +1,14 @@
 import React from 'react';
-import { MapPin, ArrowUpRight } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import { resolveMapsUrl } from '../utils/storeUrlUtils';
+import GoogleMapPreviewCard from '../../../components/common/GoogleMapPreviewCard';
 
 const StoreLocationCard = ({ partner = {} }) => {
   const mapsUrl = resolveMapsUrl(partner);
   const lat = Number(partner.latitude ?? partner.storeProfile?.latitude ?? 0);
   const lng = Number(partner.longitude ?? partner.storeProfile?.longitude ?? 0);
   const hasCoords = !isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0;
+  const preview = partner.mapPlacePreview || partner.storeProfile?.mapPlacePreview || null;
 
   if (!partner.address && !partner.landmarks && !hasCoords && !mapsUrl) {
     return null;
@@ -35,16 +37,20 @@ const StoreLocationCard = ({ partner = {} }) => {
         </div>
       )}
 
-      {mapsUrl && (
-        <a
-          href={mapsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-2 w-full inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 rounded-lg bg-[#EDF4FB] hover:bg-sky-100 border border-sky-200 text-[#0870B8] text-[13px] font-semibold transition-colors"
-        >
-          <span>เปิดดูตำแหน่งบน Google Maps</span>
-          <ArrowUpRight size={14} />
-        </a>
+      {(mapsUrl || hasCoords) && (
+        <div className="mt-3">
+          <GoogleMapPreviewCard
+            placeName={preview?.placeName || partner.storeName || partner.partnerName}
+            placeAddress={preview?.placeAddress || partner.address}
+            previewImage={preview?.previewImage}
+            shareUrl={preview?.shareUrl}
+            mapsUrl={mapsUrl}
+            latitude={hasCoords ? lat : null}
+            longitude={hasCoords ? lng : null}
+            fallbackImage={partner.storeImage || partner.imageUrl}
+            variant="storefront"
+          />
+        </div>
       )}
     </div>
   );

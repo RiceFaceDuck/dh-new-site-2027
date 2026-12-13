@@ -14,6 +14,7 @@ const ga4AdSync = require('./marketing/ga4AdSyncCron');
 const recordAdTelemetry = require('./marketing/recordAdTelemetry');
 const claimMonthlyCredit = require('./marketing/claimMonthlyCredit');
 const syncMyPartnerBundle = require('./marketing/syncMyPartnerBundle');
+const resolveGoogleMapLink = require('./marketing/resolveGoogleMapLink');
 const userClaimsTrigger = require('./auth/userClaimsTrigger');
 
 module.exports = {
@@ -24,5 +25,6 @@ module.exports = {
   ...recordAdTelemetry,
   ...claimMonthlyCredit,
   ...syncMyPartnerBundle,
+  ...resolveGoogleMapLink,
   syncUserClaims: userClaimsTrigger.syncUserClaims
 };

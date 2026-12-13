@@ -108,6 +108,12 @@ export const formatExternalUrl = (url) => {
 export const resolveMapsUrl = (partner = {}) => {
   if (!partner || typeof partner !== 'object') return '';
 
+  const preview = partner.mapPlacePreview || partner.storeProfile?.mapPlacePreview;
+  if (preview?.source === 'smart_link' && (preview.shareUrl || preview.resolvedUrl)) {
+    const richUrl = String(preview.shareUrl || preview.resolvedUrl).trim();
+    if (/^https?:\/\//i.test(richUrl)) return richUrl;
+  }
+
   const lat = Number(partner.latitude ?? partner.storeProfile?.latitude ?? 0);
   const lng = Number(partner.longitude ?? partner.storeProfile?.longitude ?? 0);
   const hasCoords = !isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0;

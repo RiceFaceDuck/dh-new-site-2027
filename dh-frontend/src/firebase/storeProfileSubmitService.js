@@ -30,10 +30,28 @@ export const storeProfileSubmitService = {
         }
       });
 
-      // 📍 ซิงก์ลิงก์ Google Maps จากพิกัดล่าสุดเสมอ ป้องกันลิงก์เก่าค้าง
+      // 📍 ซิงก์ลิงก์ Google Maps: หากใช้ Smart Link ให้เก็บลิงก์แชร์จริงไว้, หากใช้ GPS/พิกัดตรง ให้ซิงก์เป็น ?q=lat,lng
+      const rawPreview = finalStoreData.mapPlacePreview;
+      const isSmartLink = rawPreview && rawPreview.source === 'smart_link' && (rawPreview.shareUrl || rawPreview.resolvedUrl);
+      const cleanMapPreview = isSmartLink
+        ? {
+            shareUrl: String(rawPreview.shareUrl || ''),
+            resolvedUrl: String(rawPreview.resolvedUrl || ''),
+            placeName: String(rawPreview.placeName || ''),
+            placeAddress: String(rawPreview.placeAddress || ''),
+            previewImage: String(rawPreview.previewImage || ''),
+            source: 'smart_link',
+            updatedAt: Number(rawPreview.updatedAt || Date.now())
+          }
+        : null;
+
+      finalStoreData.mapPlacePreview = cleanMapPreview;
+
       const lat = Number(finalStoreData.latitude);
       const lng = Number(finalStoreData.longitude);
-      if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
+      if (isSmartLink) {
+        finalStoreData.googleMapLink = cleanMapPreview.shareUrl || cleanMapPreview.resolvedUrl;
+      } else if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
         finalStoreData.googleMapLink = `https://www.google.com/maps?q=${lat},${lng}`;
       }
 
@@ -93,6 +111,7 @@ export const storeProfileSubmitService = {
            landmarks: finalStoreData.landmarks || '',
            openHours: finalStoreData.openHours || '',
            googleMapLink: finalStoreData.googleMapLink || '',
+           mapPlacePreview: cleanMapPreview,
            latitude: Number(finalStoreData.latitude), 
            longitude: Number(finalStoreData.longitude), 
            status: 'pending', 
@@ -139,8 +158,12 @@ export const storeProfileSubmitService = {
       await batch.commit();
       
       // ล้างแคชเพื่อให้ระบบโหลดใหม่ (ใช้ localStorage เพื่อให้มีผลทุกแท็บ)
+      localStorage.removeItem(`active_partners_cache_v6_${appId}`);
       localStorage.removeItem(`active_partners_cache_v5_${appId}`);
       localStorage.removeItem(`active_partners_cache_v3_${appId}`);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('dh:partners_cache_invalidated'));
+      }
       
       return finalStoreData;
     } catch (error) {

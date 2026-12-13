@@ -211,6 +211,17 @@ export const adManagementService = {
          const messengerUrl = adData.messengerUrl || '';
          const lineUrl = adData.lineUrl || '';
          const googleMapLink = adData.googleMapLink || '';
+         const rawPreview = adData.mapPlacePreview || null;
+         const mapPlacePreview = rawPreview && typeof rawPreview === 'object'
+           ? {
+               shareUrl: String(rawPreview.shareUrl || ''),
+               resolvedUrl: String(rawPreview.resolvedUrl || ''),
+               placeName: String(rawPreview.placeName || ''),
+               placeAddress: String(rawPreview.placeAddress || ''),
+               previewImage: String(rawPreview.previewImage || ''),
+               source: String(rawPreview.source || 'smart_link')
+             }
+           : null;
          const latitude = Number(adData.latitude || 0);
          const longitude = Number(adData.longitude || 0);
          const address = adData.address || '';
@@ -232,6 +243,7 @@ export const adManagementService = {
             messengerUrl: messengerUrl,
             lineUrl: lineUrl,
             googleMapLink: googleMapLink,
+            mapPlacePreview: mapPlacePreview,
             latitude: latitude,
             longitude: longitude,
             storeImage: storeImage,
@@ -274,6 +286,7 @@ export const adManagementService = {
                messengerUrl: messengerUrl,
                lineUrl: lineUrl,
                googleMapLink: googleMapLink,
+               mapPlacePreview: mapPlacePreview,
                latitude: latitude,
                longitude: longitude,
                storeImage: storeImage,

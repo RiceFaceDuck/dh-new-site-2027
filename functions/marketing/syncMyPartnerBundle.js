@@ -35,6 +35,16 @@ const toBundleItem = (id, p, credit) => ({
   openHours: p.openHours || "",
   points: Number(credit || 0),
   viewsCount: Number(p.viewCount || p.viewsCount || p.visitCount || 0),
+  mapPlacePreview: p.mapPlacePreview
+    ? {
+        shareUrl: p.mapPlacePreview.shareUrl || "",
+        resolvedUrl: p.mapPlacePreview.resolvedUrl || "",
+        placeName: p.mapPlacePreview.placeName || "",
+        placeAddress: p.mapPlacePreview.placeAddress || "",
+        previewImage: p.mapPlacePreview.previewImage || "",
+        source: p.mapPlacePreview.source || "smart_link"
+      }
+    : null,
   isVerified: p.isVerified === true,
   isActive: true
 });
