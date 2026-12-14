@@ -37,6 +37,9 @@ export const useTodoActionDispatcher = ({ todos = [], activeTodos = [], updateTo
           const { managerActionService } = await import('../../../firebase/managerActionService');
           const result = await managerActionService.handleApproval(taskId, actionType, payload, fullTask, currentUid);
           if (result?.success) {
+            if (result?.newStatus && updateTodoStatus) {
+              await updateTodoStatus(taskId, result.newStatus);
+            }
             if (fullTask) {
               syncCompletedTodoToBundle({ ...fullTask, status: 'completed', completedAt: Date.now() });
             }
