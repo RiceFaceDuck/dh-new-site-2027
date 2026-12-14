@@ -113,10 +113,10 @@ export default function ReceiptHeader({
                     </div>
                 </div>
                 <div className="text-right shrink-0">
-                    <h2 className="font-semibold text-[10.5px] bg-slate-900 text-white px-2.5 py-0.5 rounded-[3px] leading-snug inline-block">
+                    <h2 className="font-semibold text-[12.5px] bg-emerald-50 text-slate-800 border border-emerald-200 px-3 py-0.5 rounded-[4px] leading-snug inline-block">
                         {isTaxInvoice ? 'ใบส่งของ' : 'ใบเสร็จรับเงิน'}
                     </h2>
-                    <p className="font-bold text-[18px] leading-none tracking-tight tabular-nums text-slate-900 mt-1">
+                    <p className="font-bold text-[18px] leading-none tracking-tight tabular-nums text-slate-900 mt-2">
                         {orderId || 'DRAFT'}
                     </p>
                     {totalPages > 1 && (
@@ -167,10 +167,6 @@ export default function ReceiptHeader({
                     )}
                 </div>
                 <div className="text-right border-l pl-2.5 border-slate-200 shrink-0">
-                    <p className="text-[10px] font-normal text-slate-700 mb-0.5 flex items-baseline justify-end gap-1">
-                        <span>{isTaxInvoice ? 'เลขที่ใบส่งของ:' : 'เลขที่ใบเสร็จ:'}</span>
-                        <span className="font-semibold text-[11.5px] text-slate-900">{orderId || 'DRAFT'}</span>
-                    </p>
                     <p className="font-medium text-[11.5px] text-slate-900 flex items-center justify-end gap-1"><Calendar size={10}/> {receiptDateDisplay}</p>
                     <div className="mt-1.5 flex items-center justify-end gap-1.5 flex-wrap">
                         <div className="inline-flex items-center gap-1 px-2 py-0.5 bg-white border border-slate-300 rounded-[3px] font-medium text-[9.5px] text-slate-900 uppercase">

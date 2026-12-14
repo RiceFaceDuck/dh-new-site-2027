@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -291,6 +291,7 @@ export default function EditCustomerV2Modal({
   const [formState, setFormState] = useState(() => extractInitialFormState(customer));
   const [step, setStep] = useState('warning'); // 'warning' | 'edit' | 'confirm'
   const [confirmChecked, setConfirmChecked] = useState(false);
+  const backdropMouseDownRef = useRef(false);
 
   const customerKey = customer?.uid || customer?.id || customer?.accountId || '';
 
@@ -375,8 +376,14 @@ export default function EditCustomerV2Modal({
     return createPortal(
       <div
         className="bv2-portal-root fixed inset-0 z-[120] bg-slate-950/75 backdrop-blur-[3px] flex items-center justify-center p-4"
-        onClick={() => {
-          if (!isSaving) onClose();
+        onMouseDown={(e) => {
+          backdropMouseDownRef.current = e.target === e.currentTarget;
+        }}
+        onClick={(e) => {
+          if (backdropMouseDownRef.current && e.target === e.currentTarget && !isSaving) {
+            onClose();
+          }
+          backdropMouseDownRef.current = false;
         }}
       >
         <div
@@ -486,8 +493,14 @@ export default function EditCustomerV2Modal({
   return createPortal(
     <div
       className="bv2-portal-root fixed inset-0 z-[110] bg-slate-950/65 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
-      onClick={() => {
-        if (!isSaving) onClose();
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (backdropMouseDownRef.current && e.target === e.currentTarget && !isSaving) {
+          onClose();
+        }
+        backdropMouseDownRef.current = false;
       }}
     >
       <div

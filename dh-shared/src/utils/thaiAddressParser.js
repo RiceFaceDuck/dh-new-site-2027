@@ -209,22 +209,24 @@ export const parseCustomerAddress = (rawInput) => {
         province = 'กรุงเทพมหานคร';
         workingText = workingText.replace(bkkMatch[0], ' ');
     } else {
-        const provMatch = workingText.match(/(?:จ\.|จังหวัด)\s*([^\s,1-9\n\r]+)/);
-        if (provMatch && provMatch[1]) {
+        const provMatch = workingText.match(/(?<=^|[\s,/])(?:จ\.|จังหวัด)\s*([^\s,1-9\n\r]+)/);
+        if (provMatch && provMatch[1] && !/\.\S/.test(provMatch[1])) {
             province = provMatch[1].trim();
             workingText = workingText.replace(provMatch[0], ' ');
         }
     }
 
-    const distMatch = workingText.match(/(?:อ\.|อำเภอ|เขต)\s*([^\s,1-9\n\r]+)/);
-    if (distMatch && distMatch[1]) {
+    const distMatch = workingText.match(/(?<=^|[\s,/])(?:อ\.|อำเภอ|เขต)\s*([^\s,1-9\n\r]+)/);
+    if (distMatch && distMatch[1] && !/\.\S/.test(distMatch[1])) {
         district = distMatch[1].trim();
         workingText = workingText.replace(distMatch[0], ' ');
     }
 
     // Multiple subdistrict or adjacent handling
-    const subDistRegex = /(?:ต\.|ตำบล|แขวง)\s*([^\s,1-9\n\r]+)/g;
-    const subDistMatches = [...workingText.matchAll(subDistRegex)];
+    const subDistRegex = /(?<=^|[\s,/])(?:ต\.|ตำบล|แขวง)\s*([^\s,1-9\n\r]+)/g;
+    const subDistMatches = [...workingText.matchAll(subDistRegex)].filter(
+        (m) => m[1] && !/\.\S/.test(m[1])
+    );
     if (subDistMatches.length > 0) {
         // Prefer the last subdistrict if multiple (in Thai addresses, the real one is usually right before district)
         const chosenSubDist = subDistMatches[subDistMatches.length - 1];

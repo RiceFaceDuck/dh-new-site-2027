@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, IdCard, X } from 'lucide-react';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
@@ -34,12 +35,22 @@ export default function QuickAddCustomerV2Modal({
     onCustomerSelected
   });
 
+  const backdropMouseDownRef = useRef(false);
+
   if (!isOpen) return null;
 
   return createPortal(
     <div
       className="bv2-portal-root fixed inset-0 z-[100] bg-slate-900/45 flex items-center justify-center p-4"
-      onClick={onClose}
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) {
+          onClose();
+        }
+        backdropMouseDownRef.current = false;
+      }}
     >
       <div
         className="w-full max-w-[540px] bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden"
