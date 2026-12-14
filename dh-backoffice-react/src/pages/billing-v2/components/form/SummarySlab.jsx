@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Plus, Settings2, Sparkles, Tag, Wallet, X } from 'lucide-react';
 import { formatMoney } from '../../utils/billingV2Formatters';
 import NumericInput from './NumericInput';
@@ -13,6 +14,8 @@ export default function SummarySlab({
   onOpenQuickShippingModal
 }) {
   const MAX_BILL_NOTES = 3;
+  const [showShippingVatOption, setShowShippingVatOption] = useState(false);
+  const isShippingVatVisible = showShippingVatOption || Boolean(draft.vatOnShipping);
   const noteLines = String(draft.billNote || '').split(/\r?\n/);
   const activeNoteCount = draft.billNote ? noteLines.length : 0;
 
@@ -252,30 +255,53 @@ export default function SummarySlab({
           </div>
         </div>
 
-        {/* R21: Always-visible VAT on Shipping Checkbox */}
-        <label
-          className={`flex items-center gap-2 text-[12.5px] select-none transition-colors ${
-            draft.vatType === 'exempt'
-              ? 'text-slate-600 opacity-60 cursor-not-allowed'
-              : draft.vatOnShipping
-                ? draft.vatType === 'excluded'
-                  ? 'text-blue-700 font-semibold cursor-pointer'
-                  : 'text-violet-700 font-semibold cursor-pointer'
-                : 'text-slate-600 cursor-pointer'
-          }`}
-        >
-          <input
-            type="checkbox"
-            checked={Boolean(draft.vatOnShipping)}
-            disabled={draft.vatType === 'exempt'}
-            onChange={(e) => onUpdateDraft({ vatOnShipping: e.target.checked })}
-          />
-          <span>
-            {draft.vatType === 'included'
-              ? 'เอา {ค่าส่ง} มาถอด VAT 7% ด้วย'
-              : 'เอา {ค่าส่ง} มา + VAT 7% ด้วย'}
-          </span>
-        </label>
+        {/* Collapsible VAT on Shipping Checkbox (auto-expands if enabled) */}
+        {!isShippingVatVisible ? (
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowShippingVatOption(true)}
+              className="text-[11.5px] text-slate-400 hover:text-slate-600 inline-flex items-center gap-1 cursor-pointer select-none"
+            >
+              <span>+ ตัวเลือก VAT ค่าส่ง</span>
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-2">
+            <label
+              className={`flex items-center gap-2 text-[12.5px] select-none transition-colors ${
+                draft.vatType === 'exempt'
+                  ? 'text-slate-600 opacity-60 cursor-not-allowed'
+                  : draft.vatOnShipping
+                    ? draft.vatType === 'excluded'
+                      ? 'text-blue-700 font-semibold cursor-pointer'
+                      : 'text-violet-700 font-semibold cursor-pointer'
+                    : 'text-slate-600 cursor-pointer'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={Boolean(draft.vatOnShipping)}
+                disabled={draft.vatType === 'exempt'}
+                onChange={(e) => onUpdateDraft({ vatOnShipping: e.target.checked })}
+              />
+              <span>
+                {draft.vatType === 'included'
+                  ? 'เอา {ค่าส่ง} มาถอด VAT 7% ด้วย'
+                  : 'เอา {ค่าส่ง} มา + VAT 7% ด้วย'}
+              </span>
+            </label>
+            {!draft.vatOnShipping && (
+              <button
+                type="button"
+                onClick={() => setShowShippingVatOption(false)}
+                className="text-[11px] text-slate-400 hover:text-slate-600 cursor-pointer select-none"
+              >
+                ซ่อน
+              </button>
+            )}
+          </div>
+        )}
 
         {/* VAT Amount */}
         {draft.vatType !== 'exempt' && (() => {
