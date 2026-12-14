@@ -16,6 +16,8 @@ export default function SummarySlab({
   const MAX_BILL_NOTES = 3;
   const [showShippingVatOption, setShowShippingVatOption] = useState(false);
   const isShippingVatVisible = showShippingVatOption || Boolean(draft.vatOnShipping);
+  const [showAutoShippingOption, setShowAutoShippingOption] = useState(false);
+  const isAutoShippingVisible = showAutoShippingOption || Boolean(draft.autoShippingEnabled);
   const noteLines = String(draft.billNote || '').split(/\r?\n/);
   const activeNoteCount = draft.billNote ? noteLines.length : 0;
 
@@ -216,24 +218,45 @@ export default function SummarySlab({
           </div>
 
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <label
-              className={`flex items-center gap-2 text-[12px] select-none cursor-pointer ${
-                draft.autoShippingEnabled ? 'text-emerald-700 font-semibold' : 'text-slate-600'
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={Boolean(draft.autoShippingEnabled)}
-                onChange={(e) => {
-                  const enabled = e.target.checked;
-                  onUpdateDraft({
-                    autoShippingEnabled: enabled,
-                    shippingFee: enabled ? calc.autoShipping?.fee ?? calc.shippingFee : calc.shippingFee
-                  });
-                }}
-              />
-              <span>ค่าขนส่งอัตโนมัติ (ดึงกฎจากหลังบ้าน)</span>
-            </label>
+            {!isAutoShippingVisible ? (
+              <button
+                type="button"
+                onClick={() => setShowAutoShippingOption(true)}
+                className="text-[11.5px] text-slate-400 hover:text-slate-600 inline-flex items-center gap-1 cursor-pointer select-none"
+              >
+                <span>+ ตัวเลือกค่าขนส่งอัตโนมัติ</span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-2">
+                <label
+                  className={`flex items-center gap-2 text-[12px] select-none cursor-pointer ${
+                    draft.autoShippingEnabled ? 'text-emerald-700 font-semibold' : 'text-slate-600'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.autoShippingEnabled)}
+                    onChange={(e) => {
+                      const enabled = e.target.checked;
+                      onUpdateDraft({
+                        autoShippingEnabled: enabled,
+                        shippingFee: enabled ? calc.autoShipping?.fee ?? calc.shippingFee : calc.shippingFee
+                      });
+                    }}
+                  />
+                  <span>ค่าขนส่งอัตโนมัติ (ดึงกฎจากหลังบ้าน)</span>
+                </label>
+                {!draft.autoShippingEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAutoShippingOption(false)}
+                    className="text-[11px] text-slate-400 hover:text-slate-600 cursor-pointer select-none"
+                  >
+                    ซ่อน
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="flex items-center gap-1.5">
               {draft.autoShippingEnabled && calc.autoShipping?.matchedLabel && (
