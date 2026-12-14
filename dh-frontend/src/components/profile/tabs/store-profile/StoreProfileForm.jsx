@@ -91,10 +91,11 @@ const StoreProfileForm = ({
   const hasNoCredit = Number(userCredit || 0) <= 0;
   const isOutOfCreditStatus = cardStatusUpper === 'OUT_OF_CREDIT' || (isApprovedAndLive && hasNoCredit);
 
-  // 📊 สถิตินามบัตรและหน้าร้าน 4 มิติ (Views, Visits, CTR, Likes)
+  // 📊 สถิตินามบัตรและหน้าร้าน 5 มิติ (Views, Clicks, CTR, Store Views, Likes)
   const views = Math.max(0, Number(businessCardAd?.stats?.views || 0));
-  const visits = Math.max(0, Number(businessCardAd?.stats?.clicks ?? storeData?.viewCount ?? 0));
-  const ctr = views > 0 ? ((visits / views) * 100).toFixed(1) : '0.0';
+  const clicks = Math.max(0, Number(businessCardAd?.stats?.clicks || 0));
+  const storeViews = Math.max(0, Number(storeData?.viewCount || 0));
+  const ctr = views > 0 ? ((clicks / views) * 100).toFixed(1) : '0.0';
   const likes = Math.max(0, Number(storeData?.likeCount || 0));
 
   return (
@@ -134,15 +135,21 @@ const StoreProfileForm = ({
               <span className="text-[11px] text-slate-400">ครั้ง</span>
             </div>
             <span className="hidden sm:inline-block w-px h-4 bg-slate-200" />
-            <div className="flex items-baseline gap-1.5" title="จำนวนครั้งที่มีผู้เข้าชมหน้าร้าน">
-              <span className="text-slate-500 text-xs">เข้าชมร้าน</span>
-              <span className="font-semibold text-[#0870B8] tabular-nums text-[15px]">{visits.toLocaleString()}</span>
+            <div className="flex items-baseline gap-1.5" title="จำนวนครั้งที่มีผู้คลิกนามบัตรโฆษณา">
+              <span className="text-slate-500 text-xs">คลิก</span>
+              <span className="font-semibold text-indigo-600 tabular-nums text-[15px]">{clicks.toLocaleString()}</span>
               <span className="text-[11px] text-slate-400">ครั้ง</span>
             </div>
             <span className="hidden sm:inline-block w-px h-4 bg-slate-200" />
-            <div className="flex items-baseline gap-1.5" title="อัตราส่วนการคลิกเข้าชมเทียบกับการมองเห็น">
+            <div className="flex items-baseline gap-1.5" title="อัตราส่วนการคลิกนามบัตรเทียบกับการมองเห็น">
               <span className="text-slate-500 text-xs">CTR</span>
               <span className="font-semibold text-emerald-600 tabular-nums text-[15px]">{ctr}%</span>
+            </div>
+            <span className="hidden sm:inline-block w-px h-4 bg-slate-200" />
+            <div className="flex items-baseline gap-1.5" title="จำนวนครั้งที่มีผู้เข้าชมหน้าโปรไฟล์ร้าน (/store)">
+              <span className="text-slate-500 text-xs">เข้าชมร้าน</span>
+              <span className="font-semibold text-[#0870B8] tabular-nums text-[15px]">{storeViews.toLocaleString()}</span>
+              <span className="text-[11px] text-slate-400">ครั้ง</span>
             </div>
             <span className="hidden sm:inline-block w-px h-4 bg-slate-200" />
             <div className="flex items-baseline gap-1.5" title="ยอดผู้กดถูกใจร้านค้า">

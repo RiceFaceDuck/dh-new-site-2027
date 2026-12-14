@@ -7,7 +7,19 @@ export const creditHistoryService = {
   getCachedCreditTransactions: async ({ limitCount = 50, forceRefresh = false, cursor = null } = {}) => {
     if (!forceRefresh && !cursor) {
       const cached = creditCacheManager.get(CREDIT_CACHE_KEYS.TRANSACTION_HISTORY, CREDIT_CACHE_TTL.TRANSACTION_HISTORY);
-      if (cached) return cached;
+      if (cached) {
+        if (Array.isArray(cached)) {
+          cached.hasMore = cached.length >= limitCount;
+          cached.lastDoc = null;
+          return cached;
+        }
+        if (cached && Array.isArray(cached.items)) {
+          const restored = [...cached.items];
+          restored.hasMore = Boolean(cached.hasMore);
+          restored.lastDoc = null;
+          return restored;
+        }
+      }
     }
     try {
       let q;
@@ -38,7 +50,10 @@ export const creditHistoryService = {
       list.hasMore = snapshot.docs.length >= limitCount;
 
       if (!cursor) {
-        creditCacheManager.set(CREDIT_CACHE_KEYS.TRANSACTION_HISTORY, list);
+        creditCacheManager.set(CREDIT_CACHE_KEYS.TRANSACTION_HISTORY, {
+          items: list,
+          hasMore: list.hasMore
+        });
       }
       return list;
     } catch (error) {

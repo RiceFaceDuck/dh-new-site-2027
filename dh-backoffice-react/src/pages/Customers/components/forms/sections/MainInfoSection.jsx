@@ -37,53 +37,53 @@ export default function MainInfoSection({
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2">
                         <label className="text-xs font-semibold text-dh-muted flex items-center gap-1">
                             <Hash size={12}/> รหัสลูกค้า (Account ID)
                         </label>
-                        <div className="flex items-center gap-2">
-                            {isEditMode && formData.originalAccountId && (
-                                <>
-                                    <span className="text-[10px] font-mono font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded-sm border border-indigo-100">
-                                        ID ปัจจุบัน: {formData.originalAccountId}
-                                    </span>
-                                    {formData.email ? (
-                                        <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[9px] font-bold tracking-wider bg-teal-50 text-teal-600 border border-teal-200" title={`ซิงค์กับอีเมล: ${formData.email}`}>
-                                            <CheckCircle2 size={10} strokeWidth={3} />
-                                            <span>SYNCED</span>
-                                        </span>
-                                    ) : (
-                                        <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[9px] font-bold tracking-wider bg-rose-50 text-rose-600 border border-rose-200" title="ยังไม่เชื่อมต่อบัญชีหน้าเว็บ">
-                                            <X size={10} strokeWidth={3} />
-                                            <span>NO EMAIL SYNC</span>
-                                        </span>
-                                    )}
-                                </>
-                            )}
-                            <button type="button" onClick={handleGenerateId} className="text-[10px] text-indigo-600 hover:text-indigo-800 flex items-center gap-1 bg-indigo-50 px-1.5 py-0.5 rounded-sm transition-colors shrink-0">
-                                <Wand2 size={10} /> สุ่มรหัสใหม่
-                            </button>
-                        </div>
+                        {isEditMode && formData.originalAccountId && (
+                            <span
+                                className={`px-2 py-0.5 rounded-[6px] text-[10px] font-bold ${
+                                    formData.email
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : 'bg-slate-100 text-slate-500'
+                                }`}
+                                title={formData.email ? `ซิงค์กับอีเมล: ${formData.email}` : 'ยังไม่เชื่อมต่อบัญชีหน้าเว็บ'}
+                            >
+                                {formData.email ? 'เชื่อมเว็บแล้ว' : 'ยังไม่เชื่อมเว็บ'}
+                            </span>
+                        )}
                     </div>
-                    <div className="relative">
-                        <input 
-                            type="text" 
-                            placeholder="เช่น GHUE8VJZ" 
-                            className={`w-full px-3 py-2.5 pr-8 border rounded-lg focus:ring-1 outline-hidden text-sm bg-dh-base focus:bg-dh-surface transition-all text-dh-main uppercase font-mono ${
-                                idError ? 'border-rose-400 focus:ring-rose-400' : 
-                                idSuccess ? 'border-emerald-400 focus:ring-emerald-400' : 'border-dh-border focus:ring-dh-accent'
-                            }`}
-                            value={formData.customerCode || formData.accountId || ''} 
-                            onChange={e => {
-                                const val = e.target.value.toUpperCase();
-                                setFormData(prev => ({ ...prev, customerCode: val, accountId: val }));
-                            }}
-                        />
-                        <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                            {(isValidatingId || isSyncing) && <Loader2 size={14} className="animate-spin text-slate-400" />}
-                            {(!isValidatingId && !isSyncing) && idSuccess && <CheckCircle2 size={14} className="text-emerald-500" />}
-                            {(!isValidatingId && !isSyncing) && idError && <AlertCircle size={14} className="text-rose-500" />}
+                    <div className="flex items-center gap-1.5">
+                        <div className="relative flex-1">
+                            <input 
+                                type="text" 
+                                placeholder="เช่น GHUE8VJZ" 
+                                className={`w-full px-3 py-2 pr-8 rounded-[8px] bg-[#f4f7fb] focus:bg-white focus:outline-2 outline-hidden text-sm text-dh-main uppercase font-mono font-bold transition-all ${
+                                    idError ? 'outline-2 outline-rose-400' : 
+                                    idSuccess ? 'focus:outline-emerald-500' : 'focus:outline-sky-500'
+                                }`}
+                                value={formData.customerCode || formData.accountId || ''} 
+                                onChange={e => {
+                                    const val = e.target.value.toUpperCase();
+                                    setFormData(prev => ({ ...prev, customerCode: val, accountId: val }));
+                                }}
+                            />
+                            <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
+                                {(isValidatingId || isSyncing) && <Loader2 size={14} className="animate-spin text-slate-400" />}
+                                {(!isValidatingId && !isSyncing) && idSuccess && <CheckCircle2 size={14} className="text-emerald-500" />}
+                                {(!isValidatingId && !isSyncing) && idError && <AlertCircle size={14} className="text-rose-500" />}
+                            </div>
                         </div>
+                        <button
+                            type="button"
+                            onClick={handleGenerateId}
+                            title="สุ่มรหัสใหม่"
+                            className="px-3 py-2 rounded-[8px] bg-[#f4f7fb] hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1 transition-colors shrink-0"
+                        >
+                            <Wand2 size={12} />
+                            <span>สุ่ม</span>
+                        </button>
                     </div>
                     {idError && !duplicateIdToSync && <p className="text-[10px] text-rose-500 font-medium">{idError}</p>}
                     

@@ -231,7 +231,11 @@ export const deleteCustomer = async (targetUid, customerName) => {
     }
 };
 
-export const syncCustomerAccount = async (manualUid, targetAccountId) => {
+export const syncCustomerAccount = async (manualUid, targetAccountId, options = {}) => {
+    const {
+        mergeMode = 'full_merge', // 'full_merge' | 'transfer_stats_only'
+        profileStrategy = 'keep_target_fill_empty' // 'keep_target_fill_empty' | 'prefer_source'
+    } = options || {};
     try {
         const { query, where, getDocs, runTransaction } = await import('firebase/firestore');
         const usersRef = collection(db, getCollectionPath('users'));
@@ -322,13 +326,24 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
                 updatedAt: serverTimestamp()
             };
 
-            // โอนย้ายข้อมูลติดต่อ (ถ้าปลายทางยังไม่มี)
-            if (!tTargetData.email && tManualData.email) updatePayload.email = tManualData.email;
-            if (!tTargetData.phone && tManualData.phone) updatePayload.phone = tManualData.phone;
-            if (!tTargetData.address && tManualData.address) updatePayload.address = tManualData.address;
-            if ((!tTargetData.accountName || tTargetData.accountName === tTargetData.displayName) && tManualData.accountName) updatePayload.accountName = tManualData.accountName;
-            
-            if (tManualData.rank && !tTargetData.rank) updatePayload.rank = tManualData.rank;
+            // โอนย้ายข้อมูลติดต่อและโปรไฟล์ตาม profileStrategy
+            if (profileStrategy === 'prefer_source') {
+                if (tManualData.storeName) updatePayload.storeName = tManualData.storeName;
+                if (tManualData.displayName) updatePayload.displayName = tManualData.displayName;
+                if (tManualData.accountName) updatePayload.accountName = tManualData.accountName;
+                if (tManualData.phone) updatePayload.phone = tManualData.phone;
+                if (tManualData.address) updatePayload.address = tManualData.address;
+                if (tManualData.taxId) updatePayload.taxId = tManualData.taxId;
+                if (tManualData.rank) updatePayload.rank = tManualData.rank;
+                if (!tTargetData.email && tManualData.email) updatePayload.email = tManualData.email;
+            } else {
+                if (!tTargetData.email && tManualData.email) updatePayload.email = tManualData.email;
+                if (!tTargetData.phone && tManualData.phone) updatePayload.phone = tManualData.phone;
+                if (!tTargetData.address && tManualData.address) updatePayload.address = tManualData.address;
+                if (!tTargetData.taxId && tManualData.taxId) updatePayload.taxId = tManualData.taxId;
+                if ((!tTargetData.accountName || tTargetData.accountName === tTargetData.displayName) && tManualData.accountName) updatePayload.accountName = tManualData.accountName;
+                if (tManualData.rank && !tTargetData.rank) updatePayload.rank = tManualData.rank;
+            }
 
             mergedTargetData = {
                 ...tTargetData,
@@ -355,18 +370,27 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
                 });
             }
 
-            // G. อัปเดตสถานะบัญชีเดิม (Soft Delete & Zero Out Balance Invariant)
-            transaction.update(manualRef, {
+            // G. อัปเดตสถานะบัญชีเดิม (Soft Delete & Zero Out Balance Invariant หรือคงบัญชีไว้ถ้าเป็น transfer_stats_only)
+            const sourceUpdatePayload = {
                 creditPoints: 0,
                 totalAccumulatedPoints: 0,
                 walletBalance: 0,
-                status: 'merged',
-                isActive: false,
-                mergedInto: targetUid,
                 updatedAt: serverTimestamp(),
-                mergedAt: serverTimestamp(),
-                mergedBy: auth.currentUser?.uid
-            });
+                ...(mergeMode === 'transfer_stats_only'
+                    ? {
+                        lastTransferredInto: targetUid,
+                        lastTransferredAt: serverTimestamp(),
+                        lastTransferredBy: auth.currentUser?.uid || null
+                    }
+                    : {
+                        status: 'merged',
+                        isActive: false,
+                        mergedInto: targetUid,
+                        mergedAt: serverTimestamp(),
+                        mergedBy: auth.currentUser?.uid || null
+                    })
+            };
+            transaction.update(manualRef, sourceUpdatePayload);
 
             // อัปเดตข้อมูลลูกหลานทั้งหมด
             ordersMap.forEach((docSnap) => {
@@ -417,7 +441,9 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
             action: 'Merge',
             target: { id: manualUid, name: sourceName },
             details: {
-                legacy_details: `โอนย้ายข้อมูลทั้งหมดจากบัญชี: ${sourceName} ไปยังบัญชีเว็บ: ${targetName} (${targetAccountId}) สำเร็จ`,
+                legacy_details: `โอนย้ายข้อมูลจากบัญชี: ${sourceName} ไปยังบัญชี: ${targetName} (${targetAccountId}) สำเร็จ [${mergeMode}]`,
+                mergeMode,
+                profileStrategy,
                 merge_stats: {
                     walletTransferred: logManualData.walletBalance || 0,
                     pointsTransferred: logManualData.creditPoints || 0,
@@ -431,7 +457,18 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
 
         // 5. Non-blocking sync to catalogs/customers_directory chunk
         try {
-            await syncCustomerToDirectoryChunk({ id: manualUid, uid: manualUid }, 'delete');
+            if (mergeMode === 'transfer_stats_only') {
+                await syncCustomerToDirectoryChunk({
+                    ...logManualData,
+                    id: manualUid,
+                    uid: manualUid,
+                    creditPoints: 0,
+                    totalAccumulatedPoints: 0,
+                    walletBalance: 0
+                }, 'upsert');
+            } else {
+                await syncCustomerToDirectoryChunk({ id: manualUid, uid: manualUid }, 'delete');
+            }
             if (mergedTargetData) {
                 await syncCustomerToDirectoryChunk(mergedTargetData, 'upsert');
             }

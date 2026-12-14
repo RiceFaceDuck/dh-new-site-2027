@@ -188,7 +188,11 @@ export default function CreditDashboard() {
           2. Ledger Statistics (ตัวเลขกองกลาง 4 ใบ)
       ========================================== */}
       <div className="shrink-0 relative z-20">
-        <LedgerStatsCards stats={ledgerStats} isLoading={isStatsLoading} />
+        <LedgerStatsCards
+          stats={ledgerStats}
+          isLoading={isStatsLoading}
+          onRefresh={() => refetchStats(true)}
+        />
       </div>
 
       {/* ==========================================

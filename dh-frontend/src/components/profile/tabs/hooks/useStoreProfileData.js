@@ -99,25 +99,36 @@ export const useStoreProfileData = (user) => {
         }
       }
       
-      // 🌟 Parity: ตรวจสอบยอดเข้าชมหน้าร้าน (viewCount) และยอดถูกใจ (likeCount) จาก ActivePartners
-      let activePartnerViews = 0;
+      // 🌟 Parity: ตรวจสอบยอดเข้าชมหน้าร้าน (views.allTime / viewCount) และยอดถูกใจ (likeCount) ให้ตรงกับ /store/:id
+      let apViews = 0;
       let activePartnerLikes = 0;
       try {
         const activePartnerRef = doc(db, getCollectionPath('ActivePartners'), user.uid);
         const activePartnerSnap = await getDoc(activePartnerRef);
         if (activePartnerSnap.exists()) {
-          const apData = activePartnerSnap.data();
-          activePartnerViews = Number(apData.viewCount || apData.viewsCount || 0);
+          const apData = activePartnerSnap.data() || {};
+          apViews = Math.max(
+            Number(apData.views?.allTime || 0),
+            Number(apData.viewCount || 0),
+            Number(apData.viewsCount || 0)
+          );
           activePartnerLikes = Number(apData.likeCount || apData.likes || 0);
         }
       } catch (apErr) {
         console.debug('ActivePartners stats fetch deferred:', apErr);
       }
 
+      const rootData = rootSnap.exists() ? (rootSnap.data() || {}) : {};
+      const rootViews = Math.max(
+        Number(rootData.views?.allTime || 0),
+        Number(rootData.viewCount || 0),
+        Number(rootData.viewsCount || 0)
+      );
+
       fetchedData = {
         ...fetchedData,
-        viewCount: activePartnerViews || Number(rootSnap.exists() ? (rootSnap.data()?.viewCount || 0) : 0),
-        likeCount: activePartnerLikes || Number(rootSnap.exists() ? (rootSnap.data()?.likeCount || 0) : 0)
+        viewCount: Math.max(apViews, rootViews),
+        likeCount: Math.max(activePartnerLikes, Number(rootData.likeCount || 0))
       };
 
       setServerStoreData(fetchedData);

@@ -203,7 +203,13 @@ const syncGA4AdStatsLogic = async (db, options = {}) => {
     const costPerClick = Number(configData.adClickCost ?? 15);
     const costPerImpressionBatch = Number(configData.adImpressionCost ?? 15); // มาตรฐาน 15 แต้มต่อ 100 views
     const impressionBatchSize = Number(configData.adImpressionCount ?? 100);
-    const ga4PropertyId = process.env.GA4_PROPERTY_ID || configData.ga4PropertyId || configData.ga4_property_id || "";
+    const ga4PropertyId =
+      process.env.GA4_PROPERTY_ID ||
+      configData.ga4PropertyId ||
+      configData.ga4_property_id ||
+      rawData.ga4PropertyId ||
+      rawData.ga4_property_id ||
+      "";
 
     // 2. ดึงข้อมูลสถิติจาก GA4 Data API (ถ้ามี propertyId) หรือใช้อ็อปชันที่ส่งเข้ามา
     let remoteData = null;
@@ -211,6 +217,8 @@ const syncGA4AdStatsLogic = async (db, options = {}) => {
       remoteData = { adStats: options.incomingStats, storeStats: {} };
     } else if (ga4PropertyId) {
       remoteData = await fetchGA4AggregatedStats(ga4PropertyId);
+    } else {
+      console.warn("⚠️ [GA4AdSyncCron] No GA4 Property ID found in env or settings/credit_config (checked config/creditConfig/root). Skipping GA4 sync.");
     }
 
     const incomingStats = remoteData?.adStats || options.incomingStats || {};
@@ -260,9 +268,10 @@ const syncGA4AdStatsLogic = async (db, options = {}) => {
           continue;
         }
 
-        // คำนวณแต้มที่ต้องหัก
+        // คำนวณแต้มที่ต้องหัก (ข้ามค่าวิวถ้าเป็นระบบ Prepaid / Auto-Rollover เพื่อป้องกันหักซ้ำ)
+        const isPrepaid = adData.remainingViews !== undefined || adData.autoRollover === true;
         const clickDeduct = deltaClicks * costPerClick;
-        const viewDeduct = Math.floor(deltaViews / impressionBatchSize) * costPerImpressionBatch;
+        const viewDeduct = isPrepaid ? 0 : (Math.floor(deltaViews / impressionBatchSize) * costPerImpressionBatch);
         const totalDeduct = clickDeduct + viewDeduct;
 
         // ทำการหักแต้มและอัปเดตสถานะด้วย Firestore Transaction
@@ -331,14 +340,17 @@ const syncGA4AdStatsLogic = async (db, options = {}) => {
 
             // บันทึกหลักฐานทางการบัญชีลง credit_transactions
             const txRef = db.collection("credit_transactions").doc();
+            const partnerName = userData.storeName || userData.displayName || userData.name || "";
             transaction.set(txRef, {
               transactionId: `TX-GA4-SYNC-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
               uid: ownerId,
               partnerId: ownerId,
+              partnerName,
               type: "deduct",
               category: "ads",
               module: "ga4_ad_sync",
-              amount: totalDeduct,
+              amount: safeDeduct,
+              balanceAfter: newPoints,
               deltaViews,
               deltaClicks,
               referenceId: adId,
@@ -397,12 +409,17 @@ const syncGA4AdStatsLogic = async (db, options = {}) => {
           const profileRef = db.collection("users").doc(storeId).collection("storeProfile").doc("main");
           const profileSnap = await profileRef.get();
           if (profileSnap.exists) {
-            const currentStoreViews = Number(profileSnap.data()?.viewCount || 0);
+            const pData = profileSnap.data() || {};
+            const currentStoreViews = Math.max(
+              Number(pData?.views?.allTime || 0),
+              Number(pData?.viewCount || 0)
+            );
             if (gaViews > currentStoreViews) {
               const deltaStoreViews = gaViews - currentStoreViews;
-              // ปรับยอดวิวให้ตรงกับ GA4 ทั้ง storeProfile และ ActivePartners
+              // ปรับยอดวิวให้ตรงกับ GA4 ทั้ง storeProfile และ ActivePartners (รวม views.allTime)
               await profileRef.update({
                 viewCount: gaViews,
+                "views.allTime": gaViews,
                 updatedAt: FieldValue.serverTimestamp()
               });
 
@@ -412,6 +429,7 @@ const syncGA4AdStatsLogic = async (db, options = {}) => {
                 await activeRef.update({
                   viewCount: gaViews,
                   viewsCount: gaViews,
+                  "views.allTime": gaViews,
                   updatedAt: FieldValue.serverTimestamp()
                 });
               }

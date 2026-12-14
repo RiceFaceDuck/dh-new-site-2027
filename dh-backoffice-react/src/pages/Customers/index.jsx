@@ -83,9 +83,11 @@ export default function Customers() {
             <DetailPanel 
               customer={state.selectedCustomer}
               history={state.customerHistory}
+              allCustomers={state.customers}
               onClose={() => actions.handleSelectCustomer(null)}
               onEdit={actions.startEditCustomer}
               onDelete={actions.handleDeleteCustomer}
+              onSyncRefresh={() => actions.fetchCustomers(false)}
             />
           </div>
         )}

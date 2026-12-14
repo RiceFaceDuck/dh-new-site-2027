@@ -106,9 +106,9 @@ const aggregateTelemetryEvents = (events = []) => {
  * @returns {Object} ownerDeductions
  */
 const calculateAdDeductions = (validAdMap, config = {}) => {
-  const costPerClick = Number(config.adClickCost ?? 5);
-  const costPerImpressionBatch = Number(config.adImpressionCost ?? 0.1);
-  const impressionBatchSize = Number(config.adImpressionCount ?? 1000);
+  const costPerClick = Number(config.adClickCost ?? 15);
+  const costPerImpressionBatch = Number(config.adImpressionCost ?? 15);
+  const impressionBatchSize = Number(config.adImpressionCount ?? 100);
 
   const ownerDeductions = {};
 
@@ -176,6 +176,7 @@ const commitTelemetryTransaction = async (db, adAggregates = {}, config = {}, st
   let totalDeductionsAll = 0;
   let totalAdsUpdated = 0;
   let totalStoresUpdated = 0;
+  const exhaustedBusinessCardOwnerIds = [];
 
   await db.runTransaction(async (transaction) => {
     // A. Read Phase: ดึงข้อมูลโฆษณา, ผู้ใช้, Settings, และ ActivePartners ก่อนทำการเขียน
@@ -309,9 +310,9 @@ const commitTelemetryTransaction = async (db, adAggregates = {}, config = {}, st
     });
 
     // D. Write Phase 2: อัปเดตสถิติและสถานะของ partner_ads
-    const costPerClick = Number(config.adClickCost ?? 5);
-    const costPerImpressionBatch = Number(config.adImpressionCost ?? 0.1);
-    const impressionBatchSize = Number(config.adImpressionCount ?? 1000);
+    const costPerClick = Number(config.adClickCost ?? 15);
+    const costPerImpressionBatch = Number(config.adImpressionCost ?? 15);
+    const impressionBatchSize = Number(config.adImpressionCount ?? 100);
 
     for (const adId of Object.keys(validAdMap)) {
       const { ref: adRef, data: adData, ownerId, deltaViews, deltaClicks } = validAdMap[adId];
@@ -319,13 +320,17 @@ const commitTelemetryTransaction = async (db, adAggregates = {}, config = {}, st
       const currentPoints = Number(userData.creditPoints || 0);
       const creditLimit = Number(adData.creditLimit || -1);
       const currentSpent = Number(adData.spentBudget || 0);
-      const rawAdCost = (deltaClicks * costPerClick) + ((deltaViews / impressionBatchSize) * costPerImpressionBatch);
+
+      const hasRemainingViewsField = adData.remainingViews !== undefined;
+      const isPrepaid = hasRemainingViewsField || adData.autoRollover === true;
+      const clickCostPart = deltaClicks * costPerClick;
+      const viewCostPart = isPrepaid ? 0 : ((deltaViews / impressionBatchSize) * costPerImpressionBatch);
+      const rawAdCost = clickCostPart + viewCostPart;
       const adCost = rawAdCost > 0 && rawAdCost < 0.01 ? Math.round(rawAdCost * 10000) / 10000 : Math.round(rawAdCost * 100) / 100;
 
       let isExhausted = false;
 
       // 📦 จัดการโควต้าวิวคงเหลือสำหรับระบบ Prepaid & Auto-Rollover
-      const isPrepaid = adData.remainingViews !== undefined;
       const prepaidCost = Number(config.adImpressionCost ?? 15);
       const prepaidCount = Number(config.adImpressionCount ?? 100);
       const isAutoRolloverAllowed = adData.autoRollover !== false; // เปิด Auto-Rollover เป็นค่าเริ่มต้น
@@ -333,7 +338,7 @@ const commitTelemetryTransaction = async (db, adAggregates = {}, config = {}, st
       let newRemaining = null;
       let autoRolloverCost = 0;
 
-      if (isPrepaid) {
+      if (hasRemainingViewsField) {
         const curRemaining = Number(adData.remainingViews || 0);
         const rem = curRemaining - deltaViews;
 
@@ -360,7 +365,7 @@ const commitTelemetryTransaction = async (db, adAggregates = {}, config = {}, st
         } else {
           newRemaining = rem;
         }
-      } else if (adData.isActive !== false && ['APPROVED', 'ACTIVE'].includes(String(adData.status).toUpperCase())) {
+      } else if (deltaViews > 0 && adData.isActive !== false && ['APPROVED', 'ACTIVE'].includes(String(adData.status).toUpperCase())) {
         // กรณี Legacy Active Ad (เช่น 43 ร้านเดิมในระบบที่ยังไม่มีฟิลด์ remainingViews)
         // เมื่อมีวิวเข้ามา ให้ Auto-Enroll เข้าสู่ระบบโควต้าอัตโนมัติแบบเนียนๆ
         if (isAutoRolloverAllowed && ownerId) {
@@ -425,6 +430,7 @@ const commitTelemetryTransaction = async (db, adAggregates = {}, config = {}, st
       if (isExhausted && adData.type === 'BUSINESS_CARD' && ownerId) {
         const activePartnerRef = db.collection("ActivePartners").doc(ownerId);
         transaction.delete(activePartnerRef);
+        exhaustedBusinessCardOwnerIds.push(ownerId);
       }
       totalAdsUpdated++;
     }
@@ -447,15 +453,18 @@ const commitTelemetryTransaction = async (db, adAggregates = {}, config = {}, st
       currentAllocated = Math.max(0, Math.round((currentAllocated - safeDeduct) * 100) / 100);
       totalDeductionsAll = Math.round((totalDeductionsAll + safeDeduct) * 100) / 100;
 
+      const partnerName = userData.storeName || userData.displayName || userData.name || '';
       const txRef = db.collection("credit_transactions").doc();
       transaction.set(txRef, {
         transactionId: `TX-AD-BATCH-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         uid: ownerId,
         partnerId: ownerId,
+        partnerName,
         type: "deduct",
         category: "ads",
         module: "marketing_telemetry_batch",
         amount: safeDeduct,
+        balanceAfter: newPoints,
         details: ownerDeductions[ownerId].ads,
         note: `ตัดยอดโฆษณา Telemetry Batch (${ownerDeductions[ownerId].ads.length} รายการ)`,
         timestamp: FieldValue.serverTimestamp()
@@ -474,6 +483,33 @@ const commitTelemetryTransaction = async (db, adAggregates = {}, config = {}, st
       }, { merge: true });
     }
   });
+
+  // 🛡️ Non-blocking Bundle Sync: ตัดร้านที่แต้มหมดออกจาก catalogs/active_partners_bundle ทันที
+  if (exhaustedBusinessCardOwnerIds.length > 0) {
+    try {
+      const removedSet = new Set(exhaustedBusinessCardOwnerIds);
+      const bundleRef = db.collection("catalogs").doc("active_partners_bundle");
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(bundleRef);
+        if (!snap.exists) return;
+        const items = Array.isArray(snap.data().items) ? snap.data().items : [];
+        const nextItems = items.filter((i) => !removedSet.has(i.id || i.partnerId));
+        if (nextItems.length === items.length) return;
+        tx.set(
+          bundleRef,
+          {
+            items: nextItems,
+            bundledCount: nextItems.length,
+            totalActivePartners: nextItems.length,
+            updatedAt: FieldValue.serverTimestamp()
+          },
+          { merge: true }
+        );
+      });
+    } catch (bundleErr) {
+      console.warn("⚠️ [recordAdTelemetry] Bundle cleanup warning:", bundleErr?.message || bundleErr);
+    }
+  }
 
   return {
     success: true,

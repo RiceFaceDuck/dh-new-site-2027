@@ -15,6 +15,7 @@ import {
 import { LayoutGrid, RotateCcw } from 'lucide-react';
 import { WebTrafficCard } from '../../components/overview/WebTrafficCard';
 import { TopSkuSalesWidget } from '../../components/overview/TopSkuSalesWidget';
+import { TopCustomersWidget } from '../../components/overview/TopCustomersWidget';
 import { useOverviewWidgetOrder } from '../../components/overview/hooks/useOverviewWidgetOrder';
 
 const Overview = () => {
@@ -39,6 +40,7 @@ const Overview = () => {
   const renderWidget = (id) => {
     if (id === 'web_traffic') return <WebTrafficCard key={id} id={id} />;
     if (id === 'top_20_sku') return <TopSkuSalesWidget key={id} id={id} />;
+    if (id === 'top_20_customers') return <TopCustomersWidget key={id} id={id} />;
     return null;
   };
 

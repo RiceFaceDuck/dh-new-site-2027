@@ -3,7 +3,7 @@ import { arrayMove } from '@dnd-kit/sortable';
 import { useAuth } from '../../../contexts/AuthContext';
 import { saveUserOverviewLayout } from '../../../firebase/overviewSalesService';
 
-export const DEFAULT_OVERVIEW_WIDGET_ORDER = ['web_traffic', 'top_20_sku'];
+export const DEFAULT_OVERVIEW_WIDGET_ORDER = ['web_traffic', 'top_20_sku', 'top_20_customers'];
 
 const normalizeOrder = (candidate) => {
   if (!Array.isArray(candidate) || candidate.length === 0) {

@@ -20,7 +20,17 @@ const USER_ADS_CACHE_TTL = 3 * 60 * 1000;
 
 // 🛡️ Prismatic Quota Shield: SessionStorage Shield (30 นาที) + Single-Flight Concurrency Control
 const SESSION_ADS_CACHE_TTL = 30 * 60 * 1000;
-const singleFlightAdsMap = new Map(); 
+const singleFlightAdsMap = new Map();
+
+export const clearActiveAdsSessionCache = (specificType = null) => {
+  if (typeof window === 'undefined' || !window.sessionStorage) return;
+  const types = specificType ? [specificType] : ['BUSINESS_CARD', 'PRODUCT_LINK', 'BILLBOARD'];
+  types.forEach((t) => {
+    try {
+      window.sessionStorage.removeItem(`dh_ads_cache_${t}`);
+    } catch (_) {}
+  });
+};
 
 export const marketingService = {
   
@@ -239,6 +249,7 @@ export const marketingService = {
       console.log(`✅ [Marketing] ${adType} Ad submitted perfectly matching Manager's schema!`);
       // เคลียร์แคชเพื่อให้โหลดข้อมูลใหม่รอบถัดไป
       activeAdsCache.lastFetch[adType] = 0; 
+      clearActiveAdsSessionCache(adType);
       userAdsCache.delete(userId);
       return true;
     } catch (error) {
@@ -315,6 +326,7 @@ export const marketingService = {
 
       console.log(`✅ [Marketing] ${adType} Ad updated perfectly!`);
       activeAdsCache.lastFetch[adType] = 0; 
+      clearActiveAdsSessionCache(adType);
       userAdsCache.delete(userId);
       return true;
     } catch (error) {
@@ -473,6 +485,7 @@ export const marketingService = {
       }
 
       activeAdsCache.lastFetch = {}; // ล้าง cache
+      clearActiveAdsSessionCache();
       userAdsCache.clear();
       return { success: true, newStatus };
     } catch (err) {
@@ -546,6 +559,7 @@ export const marketingService = {
 
       await batch.commit();
       activeAdsCache.lastFetch = {};
+      clearActiveAdsSessionCache();
       userAdsCache.delete(userId);
       return { success: true };
     } catch (err) {

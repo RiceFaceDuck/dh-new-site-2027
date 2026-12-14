@@ -1,5 +1,8 @@
+import { RefreshCw } from 'lucide-react';
+
 export default function LedgerStatsCards({
   isLoading = false,
+  onRefresh = null,
   stats = {
     totalUserCredits: 0,
     systemLedgerBalance: 0,
@@ -78,9 +81,23 @@ export default function LedgerStatsCards({
             </h2>
           )}
         </div>
-        <p className={`text-[11px] mt-2 font-medium ${isDiscrepancyWarning ? 'text-red-500' : 'text-emerald-600'}`}>
-          {stats.discrepancy === 0 ? '✓ ตรวจสอบความถูกต้องสมบูรณ์' : '⚠ พบยอดคลาดเคลื่อนในระบบ'}
-        </p>
+        <div className="flex items-center justify-between gap-2 mt-2">
+          <p className={`text-[11px] font-medium ${isDiscrepancyWarning ? 'text-red-500' : 'text-emerald-600'}`}>
+            {stats.discrepancy === 0 ? '✓ ตรวจสอบความถูกต้องสมบูรณ์' : '⚠ พบยอดคลาดเคลื่อนในระบบ'}
+          </p>
+          {typeof onRefresh === 'function' && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={isLoading}
+              title="รีเฟรชยอดกองกลางทันที"
+              className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xs transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+            >
+              <RefreshCw size={10} className={isLoading ? 'animate-spin' : ''} />
+              รีเฟรช
+            </button>
+          )}
+        </div>
       </div>
 
     </div>

@@ -1,7 +1,7 @@
 import { toast } from 'react-hot-toast';
 import { useState, useEffect } from 'react';
 import { 
-  X, UserPlus, Save, Loader2, Sparkles
+  X, UserPlus, Save, Loader2, Sparkles, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { parseCustomerAddress } from 'dh-shared';
 import { generateAccountId, checkAccountIdExists } from '../../../../firebase/customer/accountIdService';
@@ -29,6 +29,7 @@ export default function CustomerModal({
   const [duplicateIdToSync, setDuplicateIdToSync] = useState(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [rawInputText, setRawInputText] = useState('');
+  const [showSmartPaste, setShowSmartPaste] = useState(!isEditMode);
   const [matchedCustomer, setMatchedCustomer] = useState(null);
   const [matchedCustomers, setMatchedCustomers] = useState([]);
   const [parsedDataState, setParsedDataState] = useState(null);
@@ -39,8 +40,10 @@ export default function CustomerModal({
       setMatchedCustomer(null);
       setMatchedCustomers([]);
       setParsedDataState(null);
+    } else {
+      setShowSmartPaste(!isEditMode);
     }
-  }, [isOpen]);
+  }, [isOpen, isEditMode]);
 
   const handlePasteTextChange = (text) => {
     setRawInputText(text);
@@ -172,18 +175,15 @@ export default function CustomerModal({
   };
 
   const handleSyncAccount = async (targetId) => {
-    if (!window.confirm('คุณแน่ใจหรือไม่ว่าต้องการโอนย้ายข้อมูลทั้งหมดไปยังบัญชีปลายทาง? (ข้อมูลคำสั่งซื้อและเครดิตจะถูกย้ายถาวร)')) return;
     setIsSyncing(true);
     setIdError('');
     try {
       const res = await syncCustomerAccount(formData.id, targetId);
-      alert(res.message);
+      toast.success(res.message || 'โอนย้ายข้อมูลสำเร็จ');
       onClose(); // ปิด Modal หลังจากซิงค์สำเร็จ
-      // หน้าจอหลักจะ Refresh อัตโนมัติเมื่อ Modal ปิด
     } catch (err) {
-    console.error("🔥 Error:", err);
-    toast.error(err?.message || "เกิดข้อผิดพลาด");
-
+      console.error("🔥 Error:", err);
+      toast.error(err?.message || "เกิดข้อผิดพลาด");
       setIdError(err.message);
     } finally {
       setIsSyncing(false);
@@ -213,54 +213,76 @@ export default function CustomerModal({
       ></div>
       
       {/* ตัวกล่อง Modal */}
-      <div className="relative bg-dh-base w-full max-w-3xl rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div className="relative bg-[#e8eff8] w-full max-w-3xl rounded-[12px] shadow-[0_24px_60px_-12px_rgba(15,23,42,0.45)] flex flex-col max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-dh-border flex justify-between items-center bg-dh-surface">
-          <h2 className="text-xl font-bold text-dh-main flex items-center gap-2">
-            {isEditMode ? (
-              <><Save className="text-dh-accent" size={24}/> แก้ไขข้อมูลลูกค้า</>
-            ) : (
-              <><UserPlus className="text-dh-accent" size={24}/> เพิ่มลูกค้าระบบ Manual</>
+        {/* Dark Obsidian Header */}
+        <div className="px-5 py-4 bg-[#0f172a] text-white flex justify-between items-center gap-3 shrink-0">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-bold flex items-center gap-2">
+                {isEditMode ? (
+                  <><Save className="text-sky-400" size={18}/> แก้ไขข้อมูลลูกค้า</>
+                ) : (
+                  <><UserPlus className="text-sky-400" size={18}/> เพิ่มลูกค้าระบบ Manual</>
+                )}
+              </h2>
+              {isEditMode && (formData.accountId || formData.customerCode) && (
+                <span className="px-2 py-0.5 rounded-[6px] bg-white/10 text-sky-300 font-mono text-[11px] font-bold">
+                  {formData.accountId || formData.customerCode}
+                </span>
+              )}
+            </div>
+            {isEditMode && (formData.storeName || formData.accountName) && (
+              <p className="text-xs text-slate-300 truncate mt-0.5">
+                {formData.storeName || formData.accountName}
+              </p>
             )}
-          </h2>
-          <div className="flex items-center gap-3">
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowSmartPaste(v => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 text-xs font-bold transition-colors"
+            >
+              <Sparkles size={13} />
+              <span>วางข้อมูลด่วน</span>
+              {showSmartPaste ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+            </button>
             <button 
               type="button"
               onClick={onClose}
-              className="p-2 hover:bg-dh-border text-dh-muted hover:text-dh-main rounded-full transition-colors"
+              className="p-2 bg-white/10 hover:bg-white/20 text-slate-300 rounded-[8px] transition-colors"
             >
-              <X size={20} />
+              <X size={18} />
             </button>
           </div>
         </div>
 
-        {/* Body (Form) */}
-        <form onSubmit={handleFormSubmit} className="flex-1 overflow-y-auto p-6 scrollbar-thin">
-          <div className="space-y-6">
-
-            {/* 🌟 Smart Quick Paste / Real-time Parser Section */}
-            <div className="p-4 bg-amber-50/50 dark:bg-amber-950/20 border border-amber-400 dark:border-amber-600 rounded-[0.1rem] shadow-md space-y-2.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-                  <Sparkles size={14} className="text-amber-500" />
-                  วางข้อมูลลูกค้าชุดเดียวที่นี่ (ก๊อปปี้จาก Chat / Line / FB)
-                </label>
-                <span className="text-[10px] text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/60 font-bold px-2 py-0.5 rounded-[0.1rem] border border-amber-400 dark:border-amber-600">
-                  Smart Real-time Parser
-                </span>
-              </div>
-              <textarea 
-                rows={2} 
-                value={rawInputText} 
-                onChange={e => handlePasteTextChange(e.target.value)} 
-                placeholder="ตัวอย่าง: ร้านดีไอวาย คอมพิวเตอร์ คุณ ภวัต บุญมา 065-4428822 91/364 ม.2 พฤกษา14บี ต.บางคูรัด อ.บางบัวทอง จ.นนทบุรี 11110" 
-                className="w-full p-2.5 border border-amber-400 dark:border-amber-600 focus:border-amber-500 focus:ring-2 focus:ring-amber-400/20 rounded-[0.1rem] shadow-inner text-xs bg-dh-surface text-dh-main placeholder:text-dh-muted outline-hidden transition-all resize-none font-sans" 
-              />
-              <p className="text-[10px] text-amber-600 dark:text-amber-400 flex items-center gap-1 font-medium">
-                ⚡ ระบบจะจำแนกชื่อร้าน, ชื่อผู้ติดต่อ, เบอร์โทรศัพท์, และที่อยู่อัตโนมัติลงในแบบฟอร์มด้านล่างทันที
-              </p>
+        {/* Collapsible Smart Paste Strip */}
+        {showSmartPaste && (
+          <div className="px-5 py-3 bg-amber-50 border-b border-amber-200/70 space-y-2 shrink-0">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                <Sparkles size={14} className="text-amber-600" />
+                วางข้อมูลลูกค้าชุดเดียวที่นี่ (ก๊อปปี้จาก Chat / Line / FB)
+              </label>
+              <span className="text-[10px] text-amber-800 bg-amber-200/60 font-bold px-2 py-0.5 rounded-[6px]">
+                Smart Real-time Parser
+              </span>
             </div>
+            <textarea 
+              rows={2} 
+              value={rawInputText} 
+              onChange={e => handlePasteTextChange(e.target.value)} 
+              placeholder="ตัวอย่าง: ร้านดีไอวาย คอมพิวเตอร์ คุณ ภวัต บุญมา 065-4428822 91/364 ม.2 พฤกษา14บี ต.บางคูรัด อ.บางบัวทอง จ.นนทบุรี 11110" 
+              className="w-full p-2.5 rounded-[8px] text-xs bg-white text-slate-900 placeholder:text-slate-400 focus:outline-2 focus:outline-amber-500 outline-hidden transition-all resize-none font-sans" 
+            />
+          </div>
+        )}
+
+        {/* Body (Color-Zoned Form on Recessed Slate Canvas) */}
+        <form onSubmit={handleFormSubmit} className="flex-1 overflow-y-auto p-4 md:p-5 scrollbar-thin">
+          <div className="space-y-3.5">
 
             {/* 🔍 Smart Customer Matching Suggestion Card */}
             {!isEditMode && (matchedCustomer || (matchedCustomers && matchedCustomers.length > 0)) && (
@@ -282,50 +304,65 @@ export default function CustomerModal({
               </div>
             )}
             
-            {/* ส่วนที่ 1: ข้อมูลหลัก */}
-            <MainInfoSection
-                formData={formData}
-                handleChange={handleChange}
-                isEditMode={isEditMode}
-                isValidatingId={isValidatingId}
-                isSyncing={isSyncing}
-                idSuccess={idSuccess}
-                idError={idError}
-                duplicateIdToSync={duplicateIdToSync}
-                handleGenerateId={handleGenerateId}
-                setFormData={setFormData}
-                handleSyncAccount={handleSyncAccount}
-            />
+            {/* Zone 1: ข้อมูลหลัก (Sky Accent) */}
+            <section className="bg-white rounded-[10px] overflow-hidden shadow-[0_2px_10px_rgba(15,23,42,0.06)]">
+              <div className="h-1 bg-sky-500" />
+              <div className="p-4">
+                <MainInfoSection
+                    formData={formData}
+                    handleChange={handleChange}
+                    isEditMode={isEditMode}
+                    isValidatingId={isValidatingId}
+                    isSyncing={isSyncing}
+                    idSuccess={idSuccess}
+                    idError={idError}
+                    duplicateIdToSync={duplicateIdToSync}
+                    handleGenerateId={handleGenerateId}
+                    setFormData={setFormData}
+                    handleSyncAccount={handleSyncAccount}
+                />
+              </div>
+            </section>
 
-            {/* ส่วนที่ 2: ข้อมูลการติดต่อ */}
-            <ContactInfoSection formData={formData} handleChange={handleChange} />
+            {/* Zone 2: ข้อมูลการติดต่อ (Indigo Accent) */}
+            <section className="bg-white rounded-[10px] overflow-hidden shadow-[0_2px_10px_rgba(15,23,42,0.06)]">
+              <div className="h-1 bg-indigo-500" />
+              <div className="p-4">
+                <ContactInfoSection formData={formData} handleChange={handleChange} />
+              </div>
+            </section>
 
-            {/* ส่วนที่ 3: การจัดส่ง */}
-            <ShippingInfoSection formData={formData} handleChange={handleChange} />
+            {/* Zone 3: การจัดส่ง (Emerald Accent) */}
+            <section className="bg-white rounded-[10px] overflow-hidden shadow-[0_2px_10px_rgba(15,23,42,0.06)]">
+              <div className="h-1 bg-emerald-500" />
+              <div className="p-4">
+                <ShippingInfoSection formData={formData} handleChange={handleChange} />
+              </div>
+            </section>
           </div>
         </form>
 
         {/* Footer (Actions) */}
-        <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/80 flex justify-end gap-3 rounded-b-2xl">
+        <div className="px-5 py-3.5 bg-white flex justify-end gap-2.5 shrink-0">
           <button 
             type="button" 
             onClick={onClose}
             disabled={isSubmitting}
-            className="px-5 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-100 font-medium text-sm transition-colors disabled:opacity-50"
+            className="px-4 py-2 bg-[#f4f7fb] text-slate-700 rounded-[8px] hover:bg-slate-200 font-bold text-xs transition-colors disabled:opacity-50"
           >
             ยกเลิก
           </button>
           <button 
             onClick={onSubmit}
             disabled={isSubmitting}
-            className="px-6 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-bold text-sm transition-all flex justify-center items-center gap-2 shadow-xs active:scale-95 disabled:opacity-70"
+            className="px-5 py-2 bg-[#0f172a] hover:bg-[#1e293b] text-white rounded-[8px] font-bold text-xs transition-all flex justify-center items-center gap-2 shadow-xs active:scale-95 disabled:opacity-70"
           >
             {isSubmitting ? (
-              <><Loader2 size={16} className="animate-spin"/> กำลังบันทึก...</>
+              <><Loader2 size={15} className="animate-spin"/> กำลังบันทึก...</>
             ) : isEditMode ? (
-              <><Save size={16} strokeWidth={2.5}/> บันทึกการแก้ไข</>
+              <><Save size={15} strokeWidth={2.5}/> บันทึกการแก้ไข</>
             ) : (
-              <><UserPlus size={16} strokeWidth={2.5}/> บันทึกลูกค้าระบบ</>
+              <><UserPlus size={15} strokeWidth={2.5}/> บันทึกลูกค้าระบบ</>
             )}
           </button>
         </div>

@@ -33,9 +33,22 @@ export default function CreditHistoryTab() {
   }, []);
 
   const loadMoreTransactions = async () => {
-    if (!lastDoc || isLoadingMore) return;
+    if (!hasMore || isLoadingMore) return;
     setIsLoadingMore(true);
     try {
+      if (!lastDoc) {
+        // กรณีเพิ่งโหลดมาจาก sessionStorage หลัง F5 (ยังไม่มี Firestore DocumentSnapshot cursor)
+        const nextLimit = transactions.length + 50;
+        const freshData = await creditHistoryService.getCachedCreditTransactions({
+          limitCount: nextLimit,
+          forceRefresh: true
+        });
+        setTransactions(freshData);
+        setLastDoc(freshData.lastDoc || null);
+        setHasMore(!!freshData.hasMore);
+        return;
+      }
+
       const nextData = await creditHistoryService.getCachedCreditTransactions({
         limitCount: 50,
         cursor: lastDoc
@@ -72,6 +85,50 @@ export default function CreditHistoryTab() {
     }
     return matchSearch && matchType;
   });
+
+  const handleExportCsv = () => {
+    if (filteredTransactions.length === 0) return;
+    const escapeCell = (val) => {
+      const str = String(val ?? '').replace(/"/g, '""');
+      return `"${str}"`;
+    };
+    const headers = [
+      'Date/Time',
+      'TX Reference',
+      'Account Name',
+      'Account ID',
+      'Type',
+      'Amount (Pts)',
+      'Balance After',
+      'Operator',
+      'Remark'
+    ];
+    const rows = filteredTransactions.map((tx) => {
+      const signedAmount = `${isPositiveType(tx.type) ? '+' : '-'}${Number(Math.abs(tx.amount || 0))}`;
+      return [
+        formatDate(tx.timestamp),
+        tx.id || tx.transactionId || '-',
+        tx.partnerName || tx.customerName || (tx.uid ? `พาร์ทเนอร์ (${tx.uid.substring(0, 8)})` : 'System'),
+        tx.partnerId || tx.uid || '-',
+        (tx.type || 'UNKNOWN').toUpperCase(),
+        signedAmount,
+        Number(tx.balanceAfter || 0),
+        tx.operatorUid || tx.recordedBy || 'System',
+        tx.remark || tx.note || '-'
+      ].map(escapeCell).join(',');
+    });
+
+    const csvContent = '\uFEFF' + [headers.map(escapeCell).join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `credit-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="flex flex-col h-full bg-white border border-slate-300 rounded-xs">
@@ -138,7 +195,13 @@ export default function CreditHistoryTab() {
           </button>
 
           {/* CSV Export */}
-          <button className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xs transition-none ml-auto md:ml-0">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filteredTransactions.length === 0}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xs transition-none ml-auto md:ml-0 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            title="ส่งออกรายการที่กรองอยู่เป็นไฟล์ CSV"
+          >
             <Download size={14} />
             CSV
           </button>

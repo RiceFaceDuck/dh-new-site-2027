@@ -1,8 +1,7 @@
-import { doc, runTransaction, serverTimestamp, getDoc } from 'firebase/firestore';
-import { db } from '../config';
-import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
+import { functions } from '../config';
+import { httpsCallable } from 'firebase/functions';
 import { getCreditSettings } from './creditActionService';
-import { COLLECTIONS } from 'dh-shared';
+import { clearActiveAdsSessionCache } from '../marketingService';
 
 /**
  * 📦 บริการจัดการโควต้าโฆษณาแบบเติมเงินล่วงหน้า (Prepaid Ad Quota Engine)
@@ -78,117 +77,18 @@ export const activateAdWithPrepaidQuota = async (userId, adId, adType, currentAd
     };
   }
 
-  // กรณีที่ 2: โควต้าหมดหรือเริ่มเปิดครั้งแรก -> หักแต้มล่วงหน้าแบบ Atomic Transaction
-  return await runTransaction(db, async (transaction) => {
-    // 1. Read Phase
-    const userRef = doc(db, getCollectionPath('users'), userId);
-    const primaryAdRef = doc(db, getCollectionPath('partner_ads'), adId);
-    const settingsRef = doc(db, getCollectionPath('settings'), 'credit_config');
+  // กรณีที่ 2: โควต้าหมดหรือเริ่มเปิดครั้งแรก -> เรียก Cloud Function เพื่อหักแต้มล่วงหน้าและอัปเดตสิทธิ์อย่างปลอดภัย
+  const callable = httpsCallable(functions, 'activateAdWithPrepaidQuota');
+  const res = await callable({ adId, adType });
 
-    const [userSnap, adSnap, settingsSnap] = await Promise.all([
-      transaction.get(userRef),
-      transaction.get(primaryAdRef),
-      transaction.get(settingsRef)
-    ]);
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const curAppId = window.__app_id || 'default-app-id';
+      window.localStorage.removeItem(`active_partners_cache_v6_${curAppId}`);
+      window.dispatchEvent(new CustomEvent('dh:partners_cache_invalidated'));
+    } catch (_) {}
+  }
+  clearActiveAdsSessionCache(adType);
 
-    if (!userSnap.exists()) throw new Error("ไม่พบบัญชีผู้ใช้งาน");
-    
-    // ตรวจสอบคอลเลกชันของป้ายโฆษณา (SSOT ใน partner_ads หรือ fallback)
-    let targetAdRef = primaryAdRef;
-    let actualAdData = adSnap.exists() ? adSnap.data() : null;
-
-    if (!actualAdData) {
-      const skuRef = doc(db, getCollectionPath('user_sku_ads'), adId);
-      const skuSnap = await transaction.get(skuRef);
-      if (skuSnap.exists()) {
-        targetAdRef = skuRef;
-        actualAdData = skuSnap.data();
-      }
-    }
-
-    if (!actualAdData) throw new Error("ไม่พบข้อมูลป้ายโฆษณา");
-
-    const userData = userSnap.data();
-    const currentPoints = Number(userData.creditPoints || 0);
-
-    // 🛡️ Gatekeeper Guard: แต้มต้องพอตามราคาแพ็กเกจ
-    if (currentPoints < pricing.cost) {
-      throw new Error(`เครดิตของคุณไม่เพียงพอ (มี ${currentPoints} Pts) ต้องใช้ ${pricing.cost} Pts ในการเปิดใช้งาน`);
-    }
-
-    // คำนวณยอดเงินและบัญชีกองกลาง
-    const sData = settingsSnap.exists() ? settingsSnap.data() : {};
-    const ledger = sData.ledger || { systemPoolMax: 10000000, totalAllocated: 0, status: "SECURE" };
-    const currentAllocated = Number(ledger.totalAllocated || 0);
-
-    const safeCost = Math.round(pricing.cost * 100) / 100;
-    const newPoints = Math.max(0, Math.round((currentPoints - safeCost) * 100) / 100);
-    const newAllocated = Math.max(0, Math.round((currentAllocated - safeCost) * 100) / 100);
-
-    // 2. Write Phase
-    // A. ตัดแต้มผู้ใช้
-    transaction.update(userRef, {
-      creditPoints: newPoints,
-      updatedAt: serverTimestamp()
-    });
-
-    // B. บันทึกบัญชีกองกลาง (Ledger Parity Guard)
-    transaction.update(settingsRef, {
-      "ledger.totalAllocated": newAllocated,
-      updatedAt: serverTimestamp()
-    });
-
-    // C. บันทึกประวัติธุรกรรมการซื้อโควต้าโฆษณา (Credit Transaction Audit Log)
-    const txId = `AD_QUOTA_${adId}_${Date.now()}`;
-    const txRef = doc(db, getCollectionPath(COLLECTIONS.CREDIT_TRANSACTIONS), txId);
-    transaction.set(txRef, {
-      id: txId,
-      uid: userId,
-      type: 'PREPAID_AD_IMPRESSION',
-      amount: safeCost,
-      balanceAfter: newPoints,
-      note: `ซื้อโควต้าแสดงผลโฆษณา ${pricing.count} ครั้ง (${safeCost} Pts)`,
-      adId,
-      adType: actualAdData.type || adType || 'BUSINESS_CARD',
-      quotaViews: pricing.count,
-      createdAt: serverTimestamp()
-    });
-
-    // D. อัปเดตสถานะและเติมโควต้าให้ป้ายโฆษณา
-    transaction.update(targetAdRef, {
-      status: 'active',
-      isActive: true,
-      quotaViews: pricing.count,
-      remainingViews: pricing.count,
-      activePackageCost: safeCost,
-      isQuotaExhausted: false,
-      autoRollover: true,
-      updatedAt: serverTimestamp()
-    });
-
-    // E. หากเป็นนามบัตรช่าง (BUSINESS_CARD) ให้คืนสถานะลง ActivePartners ทันที
-    if (actualAdData.type === 'BUSINESS_CARD') {
-      const activePartnerRef = doc(db, getCollectionPath('ActivePartners'), userId);
-      const storeName = actualAdData.title || actualAdData.partnerName || userData.storeName || userData.displayName || 'ช่างซ่อมคอมพิวเตอร์';
-      transaction.set(activePartnerRef, {
-        partnerId: userId,
-        storeName,
-        services: actualAdData.description || userData.services || 'บริการซ่อมคอมพิวเตอร์',
-        phone: actualAdData.phone || userData.phone || '',
-        latitude: actualAdData.latitude ?? userData.latitude ?? 0,
-        longitude: actualAdData.longitude ?? userData.longitude ?? 0,
-        storeImage: actualAdData.imageUrl || userData.storeImage || null,
-        points: newPoints,
-        isActive: true,
-        updatedAt: serverTimestamp()
-      }, { merge: true });
-    }
-
-    return {
-      success: true,
-      deducted: safeCost,
-      remainingViews: pricing.count,
-      resumed: false
-    };
-  });
+  return res.data;
 };

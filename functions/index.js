@@ -12,6 +12,7 @@ const ga4AdSync = require('./marketing/ga4AdSyncCron');
 // Note: partnerVisibilitySync (Firestore onDocumentWritten) excluded because Firestore asia-southeast3 blocks document triggers.
 // Credit/visibility parity is handled directly by recordAdTelemetry, ga4AdSyncCron, claimMonthlyCredit, and syncMyPartnerBundle.
 const recordAdTelemetry = require('./marketing/recordAdTelemetry');
+const activateAdWithPrepaidQuota = require('./marketing/activateAdWithPrepaidQuota');
 const claimMonthlyCredit = require('./marketing/claimMonthlyCredit');
 const syncMyPartnerBundle = require('./marketing/syncMyPartnerBundle');
 const resolveGoogleMapLink = require('./marketing/resolveGoogleMapLink');
@@ -23,6 +24,7 @@ module.exports = {
   ...walletFunctions,
   ...ga4AdSync,
   ...recordAdTelemetry,
+  ...activateAdWithPrepaidQuota,
   ...claimMonthlyCredit,
   ...syncMyPartnerBundle,
   ...resolveGoogleMapLink,
