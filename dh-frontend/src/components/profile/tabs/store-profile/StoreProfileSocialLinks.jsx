@@ -34,7 +34,7 @@ const StoreProfileSocialLinks = ({ storeData, setStoreData }) => {
           </label>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <img src="/images/messenger_logo.png" alt="Messenger" className="w-5 h-5 object-contain" />
+              <img src="/images/messenger_logo.webp" alt="Messenger" className="w-5 h-5 object-contain" />
             </div>
             <input 
               type="text" 
@@ -53,7 +53,7 @@ const StoreProfileSocialLinks = ({ storeData, setStoreData }) => {
           </label>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <img src="/images/line_logo.png" alt="LINE" className="w-5 h-5 object-contain" />
+              <img src="/images/line_logo.webp" alt="LINE" className="w-5 h-5 object-contain" />
             </div>
             <input 
               type="text" 
@@ -72,7 +72,7 @@ const StoreProfileSocialLinks = ({ storeData, setStoreData }) => {
           </label>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <img src="/images/website_logo.png" alt="Website" className="w-5 h-5 object-contain" />
+              <img src="/images/website_logo.webp" alt="Website" className="w-5 h-5 object-contain" />
             </div>
             <input 
               type="text" 
@@ -91,7 +91,7 @@ const StoreProfileSocialLinks = ({ storeData, setStoreData }) => {
           </label>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <img src="/images/youtube_logo.png" alt="YouTube" className="w-5 h-5 object-contain" />
+              <img src="/images/youtube_logo.webp" alt="YouTube" className="w-5 h-5 object-contain" />
             </div>
             <input 
               type="text" 
@@ -110,7 +110,7 @@ const StoreProfileSocialLinks = ({ storeData, setStoreData }) => {
           </label>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <img src="/images/tiktok_logo.png" alt="TikTok" className="w-5 h-5 object-contain" />
+              <img src="/images/tiktok_logo.webp" alt="TikTok" className="w-5 h-5 object-contain" />
             </div>
             <input 
               type="text" 
@@ -129,7 +129,7 @@ const StoreProfileSocialLinks = ({ storeData, setStoreData }) => {
           </label>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <img src="/images/shopee_logo.png" alt="Shopee" className="w-5 h-5 object-contain" />
+              <img src="/images/shopee_logo.webp" alt="Shopee" className="w-5 h-5 object-contain" />
             </div>
             <input 
               type="text" 
@@ -148,7 +148,7 @@ const StoreProfileSocialLinks = ({ storeData, setStoreData }) => {
           </label>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <img src="/images/lazada_logo.png" alt="Lazada" className="w-5 h-5 object-contain" />
+              <img src="/images/lazada_logo.webp" alt="Lazada" className="w-5 h-5 object-contain" />
             </div>
             <input 
               type="text" 

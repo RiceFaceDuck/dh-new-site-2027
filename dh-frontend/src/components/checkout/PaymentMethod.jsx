@@ -3,7 +3,7 @@ import { CreditCard, Upload, CheckCircle2, Copy, Image as ImageIcon, AlertCircle
 import { useCart } from '../../hooks/useCart';
 import { formatCredit } from '../../firebase/creditService';
 import { storefrontSettingsService, DEFAULT_PAYMENT_CONFIG } from '../../firebase/storefrontSettingsService';
-import bayAccountCardImg from '../../assets/bay_account_card.png';
+import bayAccountCardImg from '../../assets/bay_account_card.webp';
 
 export default function PaymentMethod({ orderMode = 'retail', onSlipChange, slipUrl, calculatedNetTotal }) {
   const { totals } = useCart();

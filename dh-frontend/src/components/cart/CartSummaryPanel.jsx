@@ -95,14 +95,14 @@ import { useNavigate } from 'react-router-dom';
                 onClick={() => window.open('https://line.me/R/ti/p/@dhnotebook', '_blank')}
                 className="w-full font-bold py-3.5 rounded-md text-sm transition-all duration-300 flex items-center justify-center gap-2 bg-[#00B900] hover:bg-[#009900] text-white shadow-xs hover:shadow-md active:scale-95"
               >
-                <img src="/images/line_logo.png" alt="LINE" className="w-4.5 h-4.5 object-contain shrink-0" />
+                <img src="/images/line_logo.webp" alt="LINE" className="w-4.5 h-4.5 object-contain shrink-0" />
                 <span>LINE</span>
               </button>
               <button 
                 onClick={() => window.open('https://m.me/dhnotebook', '_blank')}
                 className="w-full font-bold py-3.5 rounded-md text-sm transition-all duration-300 flex items-center justify-center gap-2 bg-[#0084FF] hover:bg-[#0070D6] text-white shadow-xs hover:shadow-md active:scale-95"
               >
-                <img src="/images/messenger_logo.png" alt="Messenger" className="w-4.5 h-4.5 object-contain shrink-0" />
+                <img src="/images/messenger_logo.webp" alt="Messenger" className="w-4.5 h-4.5 object-contain shrink-0" />
                 <span>Messenger</span>
               </button>
             </div>
@@ -151,7 +151,7 @@ import { useNavigate } from 'react-router-dom';
                 onClick={() => window.open('https://line.me/R/ti/p/@dhnotebook', '_blank', 'noopener,noreferrer')}
                 className="flex-1 py-2.5 px-3 rounded-full bg-[#06C755] hover:bg-[#05b34c] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs transition-all active:scale-95 cursor-pointer"
               >
-                <img src="/images/line_logo.png" alt="LINE" className="w-3.5 h-3.5 object-contain shrink-0" />
+                <img src="/images/line_logo.webp" alt="LINE" className="w-3.5 h-3.5 object-contain shrink-0" />
                 <span className="whitespace-nowrap">LINE Official</span>
                 <ExternalLink size={11} strokeWidth={2.5} className="shrink-0 opacity-80" />
               </button>
@@ -159,7 +159,7 @@ import { useNavigate } from 'react-router-dom';
                 onClick={() => window.open('https://m.me/dhnotebook', '_blank', 'noopener,noreferrer')}
                 className="flex-1 py-2.5 px-3 rounded-full bg-[#0084FF] hover:bg-[#0073e6] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs transition-all active:scale-95 cursor-pointer"
               >
-                <img src="/images/messenger_logo.png" alt="Messenger" className="w-3.5 h-3.5 object-contain shrink-0" />
+                <img src="/images/messenger_logo.webp" alt="Messenger" className="w-3.5 h-3.5 object-contain shrink-0" />
                 <span className="whitespace-nowrap">Messenger</span>
                 <ExternalLink size={11} strokeWidth={2.5} className="shrink-0 opacity-80" />
               </button>

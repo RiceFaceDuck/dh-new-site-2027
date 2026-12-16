@@ -61,7 +61,7 @@ const StoreMobileStickyBar = ({ partner }) => {
           rel="noopener noreferrer"
           className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-lg bg-white border border-slate-300 text-slate-800 text-[13px] font-semibold active:scale-[0.98]"
         >
-          <img src="/images/line_logo.png" alt="LINE" className="w-4 h-4 object-contain" />
+          <img src="/images/line_logo.webp" alt="LINE" className="w-4 h-4 object-contain" />
           <span>LINE</span>
         </a>
       )}

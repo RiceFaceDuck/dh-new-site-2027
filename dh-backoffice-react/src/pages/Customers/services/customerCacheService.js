@@ -154,6 +154,7 @@ export const filterAndSortCustomers = (users) => {
     users.filter(user =>
       (!user.role || !STAFF_ROLES.includes(user.role)) &&
       user.status !== 'deleted' &&
+      user.status !== 'merged' &&
       user.isActive !== false
     )
   );
@@ -319,6 +320,13 @@ export const fetchCustomerDirectoryChunk = async () => {
         lastOrderDate: parseTimestampNumber(item.lastOrderDate || item.stats?.lastOrderDate || 0),
         sales30Days: Number(item.sales30Days || 0),
         orderCount30Days: Number(item.orderCount30Days || 0),
+        email: item.email || '',
+        lastLogin: item.lastLogin || null,
+        photoURL: item.photoURL || '',
+        isManualCustomer: item.isManualCustomer,
+        source: item.source || '',
+        status: item.status || 'active',
+        isActive: item.isActive !== false,
         createdAt: item.createdAt?.toMillis ? item.createdAt.toMillis() : (typeof item.createdAt === 'number' ? item.createdAt : Date.now()),
         updatedAt: item.updatedAt?.toMillis ? item.updatedAt.toMillis() : (typeof item.updatedAt === 'number' ? item.updatedAt : Date.now())
       };
@@ -589,88 +597,157 @@ export const syncCustomerToDirectoryChunk = async (customer, action = 'upsert') 
 
   try {
     const dirRef = doc(db, getCollectionPath('catalogs'), 'customers_directory');
+    const dirMetaSnap = await getDoc(dirRef);
+    const dirMetaData = dirMetaSnap.exists() ? dirMetaSnap.data() : {};
+    const chunkCount = Number(dirMetaData.chunkCount || 0);
+    const hasRootCustomers = Array.isArray(dirMetaData.customers) && dirMetaData.customers.length > 0;
 
+    const buildEntry = () => {
+      const resolvedName = customer.storeName || customer.accountName || customer.displayName || customer.name || 'ลูกค้าทั่วไป';
+      const resolvedPhone = customer.phone && customer.phone !== '-' ? customer.phone : (customer.phoneNumber && customer.phoneNumber !== '-' ? customer.phoneNumber : '-');
+      const resolvedAccountId = customer.accountId || customer.customerCode || (targetId ? targetId.substring(0, 8).toUpperCase() : '');
+
+      return {
+        uid: targetId,
+        id: targetId,
+        name: resolvedName,
+        storeName: customer.storeName || resolvedName,
+        displayName: customer.displayName || resolvedName,
+        accountName: customer.accountName || resolvedName,
+        phone: resolvedPhone,
+        phoneNumber: resolvedPhone,
+        logisticProvider: customer.logisticProvider || customer.preferredCourier || '',
+        preferredCourier: customer.preferredCourier || customer.logisticProvider || '',
+        logisticNote: customer.logisticNote || customer.shippingNotes || '',
+        role: customer.role || customer.rank || 'Customer',
+        rank: customer.rank || customer.role || 'Customer',
+        accountId: resolvedAccountId,
+        customerCode: customer.customerCode || resolvedAccountId,
+        walletBalance: Number(customer.walletBalance || 0),
+        creditPoints: Number(customer.creditPoints || 0),
+        hasTaxInfo: Boolean(customer.hasTaxInfo || customer.taxId),
+        address: customer.address || null,
+        legacyAddress: customer.legacyAddress || null,
+        shippingAddress: customer.shippingAddress || null,
+        taxId: customer.taxId || null,
+        branch: customer.branch || customer.taxInvoice?.branch || '',
+        shippingNotes: customer.shippingNotes || customer.logisticNote || '',
+        contactName: customer.contactName || customer.firstName || '',
+        firstName: customer.firstName || customer.contactName || '',
+        lastOrderDate: Number(customer.lastOrderDate || 0),
+        sales30Days: Number(customer.sales30Days || 0),
+        orderCount30Days: Number(customer.orderCount30Days || 0),
+        email: customer.email || '',
+        lastLogin: customer.lastLogin || null,
+        photoURL: customer.photoURL || '',
+        isManualCustomer: customer.isManualCustomer,
+        source: customer.source || '',
+        isActive: customer.isActive !== false,
+        status: customer.status || 'active'
+      };
+    };
+
+    const applyToItemsList = (rawItems, allowInsertIfMissing = true) => {
+      let items = Array.isArray(rawItems) ? [...rawItems] : [];
+      if (action === 'delete') {
+        const beforeLen = items.length;
+        items = items.filter(c => c.id !== targetId && c.uid !== targetId);
+        return { items, mutated: items.length !== beforeLen };
+      }
+
+      const newEntry = buildEntry();
+      const newPhoneDigits = normalizePhone(newEntry.phone);
+      let existingIndex = targetId
+        ? items.findIndex(c => c.id === targetId || c.uid === targetId)
+        : -1;
+
+      if (existingIndex < 0 && !targetId && newPhoneDigits && newPhoneDigits.length >= 9) {
+        existingIndex = items.findIndex(c => {
+          const candPhoneDigits = normalizePhone(c.phone || c.phoneNumber);
+          return Boolean(candPhoneDigits && candPhoneDigits === newPhoneDigits);
+        });
+      }
+
+      if (existingIndex >= 0) {
+        const old = items[existingIndex] || {};
+        const mergedLastOrder = Math.max(
+          Number(customer.lastOrderDate || 0),
+          Number(old.lastOrderDate || 0)
+        );
+        items[existingIndex] = {
+          ...old,
+          ...newEntry,
+          lastOrderDate: mergedLastOrder > 0 ? mergedLastOrder : (old.lastOrderDate || null),
+          sales30Days: newEntry.sales30Days > 0 ? newEntry.sales30Days : (old.sales30Days || 0),
+          orderCount30Days: newEntry.orderCount30Days > 0 ? newEntry.orderCount30Days : (old.orderCount30Days || 0)
+        };
+        items = dedupeCustomersByUid(items);
+        return { items, mutated: true };
+      }
+
+      if (allowInsertIfMissing) {
+        items.unshift(newEntry);
+        items = dedupeCustomersByUid(items);
+        return { items, mutated: true };
+      }
+
+      return { items, mutated: false };
+    };
+
+    // กรณีแบ่งหลายก้อน (customers_directory_p1 .. pN)
+    if (!hasRootCustomers && chunkCount > 0) {
+      const allPartitionItems = [];
+      let totalCount = 0;
+      let upsertedInPartition = false;
+
+      for (let i = 1; i <= chunkCount; i++) {
+        const partRef = doc(db, getCollectionPath('catalogs'), `customers_directory_p${i}`);
+        const partResult = await runTransaction(db, async (transaction) => {
+          const partSnap = await transaction.get(partRef);
+          if (!partSnap.exists()) return { items: [], mutated: false };
+          const partData = partSnap.data();
+          const rawList = Array.isArray(partData.customers)
+            ? partData.customers
+            : (Array.isArray(partData.items) ? partData.items : []);
+          const allowInsert = action === 'upsert' && i === chunkCount && !upsertedInPartition;
+          const { items, mutated } = applyToItemsList(rawList, allowInsert);
+          if (mutated) {
+            const payloadField = Array.isArray(partData.items) && !Array.isArray(partData.customers) ? 'items' : 'customers';
+            transaction.set(partRef, {
+              [payloadField]: items,
+              updatedAt: Timestamp.now()
+            }, { merge: true });
+          }
+          return { items, mutated };
+        });
+        if (action === 'upsert' && partResult.mutated) {
+          upsertedInPartition = true;
+        }
+        totalCount += partResult.items.length;
+        allPartitionItems.push(...partResult.items);
+      }
+
+      await setDoc(dirRef, {
+        totalCustomers: totalCount,
+        generatedAt: Timestamp.now()
+      }, { merge: true });
+
+      writeCachedCustomers(allPartitionItems);
+      console.log(`✅ [Auto-Sync] Synchronized customer (${action}) across ${chunkCount} directory chunks. Total: ${allPartitionItems.length}`);
+      return;
+    }
+
+    // กรณีก้อนเดียว (customers_directory)
     const updatedItems = await runTransaction(db, async (transaction) => {
       const dirSnap = await transaction.get(dirRef);
-      let items = [];
+      let rawItems = [];
 
       if (dirSnap.exists()) {
         const data = dirSnap.data();
-        items = Array.isArray(data.customers) ? [...data.customers] : [];
+        rawItems = Array.isArray(data.customers) ? [...data.customers] : [];
       }
 
-      if (action === 'delete') {
-        items = items.filter(c => c.id !== targetId && c.uid !== targetId);
-      } else {
-        const resolvedName = customer.storeName || customer.accountName || customer.displayName || customer.name || 'ลูกค้าทั่วไป';
-        const resolvedPhone = customer.phone && customer.phone !== '-' ? customer.phone : (customer.phoneNumber && customer.phoneNumber !== '-' ? customer.phoneNumber : '-');
-        const resolvedAccountId = customer.accountId || customer.customerCode || (targetId ? targetId.substring(0, 8).toUpperCase() : '');
-
-        const newEntry = {
-          uid: targetId,
-          id: targetId,
-          name: resolvedName,
-          storeName: customer.storeName || resolvedName,
-          displayName: customer.displayName || resolvedName,
-          accountName: customer.accountName || resolvedName,
-          phone: resolvedPhone,
-          phoneNumber: resolvedPhone,
-          logisticProvider: customer.logisticProvider || customer.preferredCourier || '',
-          preferredCourier: customer.preferredCourier || customer.logisticProvider || '',
-          logisticNote: customer.logisticNote || customer.shippingNotes || '',
-          role: customer.role || customer.rank || 'Customer',
-          rank: customer.rank || customer.role || 'Customer',
-          accountId: resolvedAccountId,
-          customerCode: customer.customerCode || resolvedAccountId,
-          walletBalance: Number(customer.walletBalance || 0),
-          creditPoints: Number(customer.creditPoints || 0),
-          hasTaxInfo: Boolean(customer.hasTaxInfo || customer.taxId),
-          address: customer.address || null,
-          legacyAddress: customer.legacyAddress || null,
-          shippingAddress: customer.shippingAddress || null,
-          taxId: customer.taxId || null,
-          branch: customer.branch || customer.taxInvoice?.branch || '',
-          shippingNotes: customer.shippingNotes || customer.logisticNote || '',
-          contactName: customer.contactName || customer.firstName || '',
-          firstName: customer.firstName || customer.contactName || '',
-          lastOrderDate: Number(customer.lastOrderDate || 0),
-          sales30Days: Number(customer.sales30Days || 0),
-          orderCount30Days: Number(customer.orderCount30Days || 0),
-          isActive: customer.isActive !== false,
-          status: customer.status || 'active'
-        };
-
-        const newPhoneDigits = normalizePhone(newEntry.phone);
-        let existingIndex = targetId
-          ? items.findIndex(c => c.id === targetId || c.uid === targetId)
-          : -1;
-
-        if (existingIndex < 0 && !targetId && newPhoneDigits && newPhoneDigits.length >= 9) {
-          existingIndex = items.findIndex(c => {
-            const candPhoneDigits = normalizePhone(c.phone || c.phoneNumber);
-            return Boolean(candPhoneDigits && candPhoneDigits === newPhoneDigits);
-          });
-        }
-
-        if (existingIndex >= 0) {
-          const old = items[existingIndex] || {};
-          const mergedLastOrder = Math.max(
-            Number(customer.lastOrderDate || 0),
-            Number(old.lastOrderDate || 0)
-          );
-          items[existingIndex] = {
-            ...old,
-            ...newEntry,
-            lastOrderDate: mergedLastOrder > 0 ? mergedLastOrder : (old.lastOrderDate || null),
-            sales30Days: newEntry.sales30Days > 0 ? newEntry.sales30Days : (old.sales30Days || 0),
-            orderCount30Days: newEntry.orderCount30Days > 0 ? newEntry.orderCount30Days : (old.orderCount30Days || 0)
-          };
-        } else {
-          items.unshift(newEntry);
-        }
-
-        items = dedupeCustomersByUid(items);
-      }
+      const { items } = applyToItemsList(rawItems, true);
 
       transaction.set(dirRef, {
         chunkId: 'customers_directory',

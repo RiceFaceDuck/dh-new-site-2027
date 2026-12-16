@@ -3,13 +3,13 @@ import { Link2, ArrowUpRight } from 'lucide-react';
 import { resolveSocialLinks } from '../utils/storeUrlUtils';
 
 const CHANNEL_ITEMS = [
-  { key: 'lineUrl', label: 'LINE Official', img: '/images/line_logo.png', hoverText: 'group-hover:text-emerald-700' },
-  { key: 'messengerUrl', label: 'Messenger', img: '/images/messenger_logo.png', hoverText: 'group-hover:text-blue-700' },
-  { key: 'websiteUrl', label: 'เว็บไซต์ร้าน', img: '/images/website_logo.png', hoverText: 'group-hover:text-slate-900' },
-  { key: 'youtubeUrl', label: 'YouTube', img: '/images/youtube_logo.png', hoverText: 'group-hover:text-rose-700' },
-  { key: 'tiktokUrl', label: 'TikTok', img: '/images/tiktok_logo.png', hoverText: 'group-hover:text-slate-900' },
-  { key: 'shopeeUrl', label: 'Shopee', img: '/images/shopee_logo.png', hoverText: 'group-hover:text-orange-700' },
-  { key: 'lazadaUrl', label: 'Lazada', img: '/images/lazada_logo.png', hoverText: 'group-hover:text-indigo-700' }
+  { key: 'lineUrl', label: 'LINE Official', img: '/images/line_logo.webp', hoverText: 'group-hover:text-emerald-700' },
+  { key: 'messengerUrl', label: 'Messenger', img: '/images/messenger_logo.webp', hoverText: 'group-hover:text-blue-700' },
+  { key: 'websiteUrl', label: 'เว็บไซต์ร้าน', img: '/images/website_logo.webp', hoverText: 'group-hover:text-slate-900' },
+  { key: 'youtubeUrl', label: 'YouTube', img: '/images/youtube_logo.webp', hoverText: 'group-hover:text-rose-700' },
+  { key: 'tiktokUrl', label: 'TikTok', img: '/images/tiktok_logo.webp', hoverText: 'group-hover:text-slate-900' },
+  { key: 'shopeeUrl', label: 'Shopee', img: '/images/shopee_logo.webp', hoverText: 'group-hover:text-orange-700' },
+  { key: 'lazadaUrl', label: 'Lazada', img: '/images/lazada_logo.webp', hoverText: 'group-hover:text-indigo-700' }
 ];
 
 const StoreContactChannels = ({ partner = {} }) => {

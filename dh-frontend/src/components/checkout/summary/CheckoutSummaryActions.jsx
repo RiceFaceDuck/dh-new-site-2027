@@ -81,7 +81,7 @@ const CheckoutSummaryActions = ({
             }`}
         >
           <img 
-            src="/images/line_logo.png" 
+            src="/images/line_logo.webp" 
             alt="LINE" 
             className="w-5 h-5 object-contain shrink-0" 
           />

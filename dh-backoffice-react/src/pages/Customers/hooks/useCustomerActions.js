@@ -178,15 +178,31 @@ export const useCustomerActions = (customers, setCustomers, fetchCustomers, CACH
       }
     }
 
+    const initialAccountId = fullProfile.accountId || fullProfile.customerCode || targetId.substring(0, 8).toUpperCase();
+    const initialRole = fullProfile.rank || fullProfile.role || 'Customer';
+    const initialEmail = fullProfile.email || '';
+
     setEditFormData({
       id: targetId,
-      originalAccountId: fullProfile.accountId || fullProfile.customerCode || targetId.substring(0,8).toUpperCase(),
-      customerCode: fullProfile.accountId || fullProfile.customerCode || targetId.substring(0,8).toUpperCase(),
-      accountId: fullProfile.accountId || fullProfile.customerCode || targetId.substring(0,8).toUpperCase(),
+      originalAccountId: initialAccountId,
+      originalSnapshot: {
+        accountId: initialAccountId,
+        customerCode: fullProfile.customerCode || initialAccountId,
+        role: fullProfile.role || initialRole,
+        rank: initialRole,
+        email: initialEmail
+      },
+      // Read-only metadata for UI badge (stripped before Firestore write)
+      lastLogin: fullProfile.lastLogin || null,
+      photoURL: fullProfile.photoURL || '',
+      isManualCustomer: fullProfile.isManualCustomer,
+      source: fullProfile.source || '',
+      customerCode: initialAccountId,
+      accountId: initialAccountId,
       accountName: getCustomerDisplayName(fullProfile, ''),
       contactName: fullProfile.contactName || fullProfile.firstName || '',
       phone: fullProfile.phone || fullProfile.phoneNumber || '',
-      email: fullProfile.email || '',
+      email: initialEmail,
       address: fullProfile.address || fullProfile.legacyAddress || fullProfile.shippingAddress || '',
       logisticProvider: fullProfile.logisticProvider || fullProfile.preferredCourier || '',
       logisticNote: fullProfile.logisticNote || fullProfile.shippingNotes || '',
@@ -201,7 +217,7 @@ export const useCustomerActions = (customers, setCustomers, fetchCustomers, CACH
       otherSocial: fullProfile.otherSocial || '',
       taxId: fullProfile.taxId || fullProfile.taxInvoice?.taxId || '',
       branch: fullProfile.branch || fullProfile.taxInvoice?.branch || '',
-      rank: fullProfile.rank || fullProfile.role || 'Customer',
+      rank: initialRole,
       accountRank: fullProfile.accountRank || '' 
     });
     setIsEditMode(true);
@@ -219,7 +235,44 @@ export const useCustomerActions = (customers, setCustomers, fetchCustomers, CACH
     setIsSavingEdit(true);
     try {
       const targetId = selectedCustomer.uid || selectedCustomer.id;
+      const orig = editFormData.originalSnapshot || {};
       const payloadToUpdate = { ...editFormData };
+
+      // Strip UI-only / read-only metadata before writing to Firestore
+      delete payloadToUpdate.id;
+      delete payloadToUpdate.originalAccountId;
+      delete payloadToUpdate.originalSnapshot;
+      delete payloadToUpdate.lastLogin;
+      delete payloadToUpdate.photoURL;
+      delete payloadToUpdate.isManualCustomer;
+      delete payloadToUpdate.source;
+
+      // Sync display name across all canonical keys so table & DetailPanel reflect edits immediately
+      const cleanAccountName = String(editFormData.accountName || '').trim();
+      payloadToUpdate.accountName = cleanAccountName;
+      payloadToUpdate.storeName = cleanAccountName;
+      payloadToUpdate.displayName = cleanAccountName;
+      payloadToUpdate.name = cleanAccountName;
+
+      // Sync dual-key contact, courier, and social fields
+      if (payloadToUpdate.contactName !== undefined) {
+        payloadToUpdate.firstName = payloadToUpdate.contactName;
+      }
+      if (payloadToUpdate.phone !== undefined) {
+        payloadToUpdate.phoneNumber = payloadToUpdate.phone;
+      }
+      if (payloadToUpdate.logisticProvider !== undefined) {
+        payloadToUpdate.preferredCourier = payloadToUpdate.logisticProvider;
+      }
+      if (payloadToUpdate.logisticNote !== undefined) {
+        payloadToUpdate.shippingNotes = payloadToUpdate.logisticNote;
+      }
+      if (payloadToUpdate.facebook !== undefined || payloadToUpdate.facebookUrl !== undefined) {
+        const fb = payloadToUpdate.facebook || payloadToUpdate.facebookUrl || '';
+        payloadToUpdate.facebook = fb;
+        payloadToUpdate.facebookUrl = fb;
+      }
+
       const cleanTaxId = String(payloadToUpdate.taxId || '').replace(/\D/g, '').slice(0, 13);
       const cleanBranch = String(payloadToUpdate.branch || '').trim();
       payloadToUpdate.taxId = cleanTaxId;
@@ -261,6 +314,19 @@ export const useCustomerActions = (customers, setCustomers, fetchCustomers, CACH
       if (payloadToUpdate.rank) {
         payloadToUpdate.role = payloadToUpdate.rank;
       }
+
+      // 🔒 Strip unchanged restricted fields so Staff users don't trigger firestore.rules affectedKeys() rejection
+      const origRole = orig.role || selectedCustomer.role || 'Customer';
+      const origRank = orig.rank || selectedCustomer.rank || origRole;
+      const origEmail = orig.email ?? selectedCustomer.email ?? '';
+      const origAccId = orig.accountId || selectedCustomer.accountId || '';
+      const origCustCode = orig.customerCode || selectedCustomer.customerCode || origAccId;
+
+      if (payloadToUpdate.role === origRole) delete payloadToUpdate.role;
+      if (payloadToUpdate.rank === origRank) delete payloadToUpdate.rank;
+      if ((payloadToUpdate.email || '') === (origEmail || '')) delete payloadToUpdate.email;
+      if ((payloadToUpdate.accountId || '') === (origAccId || '')) delete payloadToUpdate.accountId;
+      if ((payloadToUpdate.customerCode || '') === (origCustCode || '')) delete payloadToUpdate.customerCode;
 
       await userService.updateCustomerProfile(targetId, payloadToUpdate);
       

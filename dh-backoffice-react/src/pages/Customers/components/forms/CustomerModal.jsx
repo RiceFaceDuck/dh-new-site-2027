@@ -353,8 +353,9 @@ export default function CustomerModal({
             ยกเลิก
           </button>
           <button 
-            onClick={onSubmit}
-            disabled={isSubmitting}
+            type="button"
+            onClick={handleFormSubmit}
+            disabled={isSubmitting || Boolean(idError) || isValidatingId}
             className="px-5 py-2 bg-[#0f172a] hover:bg-[#1e293b] text-white rounded-[8px] font-bold text-xs transition-all flex justify-center items-center gap-2 shadow-xs active:scale-95 disabled:opacity-70"
           >
             {isSubmitting ? (

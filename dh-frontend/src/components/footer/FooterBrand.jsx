@@ -3,10 +3,10 @@ import { ShieldCheck, Award, CheckCircle2, Truck } from 'lucide-react';
 import { trackFooterClick } from '../../firebase/footerAnalyticsService';
 import { useWebTrafficAllTime } from '../../hooks/useWebTrafficAllTime';
 import VisitorCounterBadge from '../common/VisitorCounterBadge';
-import b2bBadgeImg from '../../assets/footer/badge-b2b-partner.png';
-import dbdBadgeImg from '../../assets/footer/badge-dbd-registered.png';
-import warrantyBadgeImg from '../../assets/footer/badge-genuine-warranty.png';
-import deliveryBadgeImg from '../../assets/footer/badge-express-delivery.png';
+import b2bBadgeImg from '../../assets/footer/badge-b2b-partner.webp';
+import dbdBadgeImg from '../../assets/footer/badge-dbd-registered.webp';
+import warrantyBadgeImg from '../../assets/footer/badge-genuine-warranty.webp';
+import deliveryBadgeImg from '../../assets/footer/badge-express-delivery.webp';
 
 const BADGE_IMAGES = {
   b2bPartner: b2bBadgeImg,

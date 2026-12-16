@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Building2, Hash, Wand2, CheckCircle2, X, Loader2, AlertCircle, RefreshCw, Crown } from 'lucide-react';
 import { settingsService } from '../../../../../firebase/settingsService';
+import { isRealWebAccount, hasEmailOnly } from '../../../services/customerMergeAnalyzer';
 
 export default function MainInfoSection({
     formData,
@@ -41,18 +42,30 @@ export default function MainInfoSection({
                         <label className="text-xs font-semibold text-dh-muted flex items-center gap-1">
                             <Hash size={12}/> รหัสลูกค้า (Account ID)
                         </label>
-                        {isEditMode && formData.originalAccountId && (
-                            <span
-                                className={`px-2 py-0.5 rounded-[6px] text-[10px] font-bold ${
-                                    formData.email
-                                        ? 'bg-emerald-50 text-emerald-700'
-                                        : 'bg-slate-100 text-slate-500'
-                                }`}
-                                title={formData.email ? `ซิงค์กับอีเมล: ${formData.email}` : 'ยังไม่เชื่อมต่อบัญชีหน้าเว็บ'}
-                            >
-                                {formData.email ? 'เชื่อมเว็บแล้ว' : 'ยังไม่เชื่อมเว็บ'}
-                            </span>
-                        )}
+                        {isEditMode && formData.originalAccountId && (() => {
+                            const realWeb = isRealWebAccount(formData);
+                            const emailOnly = hasEmailOnly(formData);
+                            return (
+                                <span
+                                    className={`px-2 py-0.5 rounded-[6px] text-[10px] font-bold ${
+                                        realWeb
+                                            ? 'bg-emerald-50 text-emerald-700'
+                                            : emailOnly
+                                            ? 'bg-amber-50 text-amber-700'
+                                            : 'bg-slate-100 text-slate-500'
+                                    }`}
+                                    title={
+                                        realWeb
+                                            ? `บัญชีเว็บจริง: ${formData.email}`
+                                            : emailOnly
+                                            ? `มีเฉพาะอีเมลติดต่อ (${formData.email}) ยังไม่เคยล็อกอินเว็บ`
+                                            : 'ยังไม่เชื่อมต่อบัญชีหน้าเว็บ'
+                                    }
+                                >
+                                    {realWeb ? 'เชื่อมเว็บแล้ว' : emailOnly ? 'มีอีเมล (ยังไม่เชื่อมเว็บ)' : 'ยังไม่เชื่อมเว็บ'}
+                                </span>
+                            );
+                        })()}
                     </div>
                     <div className="flex items-center gap-1.5">
                         <div className="relative flex-1">

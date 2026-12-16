@@ -178,8 +178,8 @@ const HeroSection = () => {
             gradientBackground = overlayColor;
           }
 
-          const rawImageUrl = banner.imageUrl || '/user-bg.jpg';
-          const imageUrl = getRenderableImageUrl(rawImageUrl) || '/user-bg.jpg';
+          const rawImageUrl = banner.imageUrl || '/user-bg.webp';
+          const imageUrl = getRenderableImageUrl(rawImageUrl) || '/user-bg.webp';
 
           const slideStyle = transitionEffect === 'fade' 
             ? {} 
@@ -207,7 +207,7 @@ const HeroSection = () => {
                     loading={index === 0 ? "eager" : "lazy"}
                     fetchPriority={index === 0 ? "high" : "auto"}
                     referrerPolicy="no-referrer"
-                    onError={(e) => { e.target.onerror = null; e.target.src = '/user-bg.jpg'; }}
+                    onError={(e) => { e.target.onerror = null; e.target.src = '/user-bg.webp'; }}
                     className={`w-full h-full ${
                       isContain ? 'object-contain object-center' : 'object-cover object-center'
                     }`}
@@ -227,7 +227,7 @@ const HeroSection = () => {
                       alt="Hero Banner"
                       loading={index === 0 ? "eager" : "lazy"}
                       referrerPolicy="no-referrer"
-                      onError={(e) => { e.target.onerror = null; e.target.src = '/user-bg.jpg'; }}
+                      onError={(e) => { e.target.onerror = null; e.target.src = '/user-bg.webp'; }}
                       className={`w-full h-full ${
                         isContain ? 'object-contain object-center' : 'object-cover object-center'
                       }`}

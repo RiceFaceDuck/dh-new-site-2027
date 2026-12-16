@@ -16,7 +16,7 @@ export const DEFAULT_HERO_CONFIG = {
     { text: 'SPARES.', color: '', isHighlight: false, isBold: false, isItalic: false, isUnderline: false, isStrikethrough: false, breakDesktop: false, breakAll: false }
   ],
   subtitle: { text: '', isActive: false },
-  imageUrl: '/user-bg.jpg',
+  imageUrl: '/user-bg.webp',
   imageLayout: 'split',
   bannerHeight: 'standard',
   textAlignment: 'left',

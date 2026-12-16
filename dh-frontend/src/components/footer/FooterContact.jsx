@@ -1,9 +1,9 @@
 import { Clock } from 'lucide-react';
 import { trackFooterClick } from '../../firebase/footerAnalyticsService';
-import locationPinImg from '../../assets/footer/contact-location-pin.png';
-import lineOaImg from '../../assets/footer/contact-line-oa.png';
-import phoneCallImg from '../../assets/footer/contact-phone-call.png';
-import clockImg from '../../assets/footer/contact-business-clock.png';
+import locationPinImg from '../../assets/footer/contact-location-pin.webp';
+import lineOaImg from '../../assets/footer/contact-line-oa.webp';
+import phoneCallImg from '../../assets/footer/contact-phone-call.webp';
+import clockImg from '../../assets/footer/contact-business-clock.webp';
 
 const FooterContact = ({ companyConfig, businessHoursConfig }) => {
   const lineUrl =

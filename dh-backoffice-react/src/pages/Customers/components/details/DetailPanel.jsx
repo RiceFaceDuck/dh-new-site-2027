@@ -17,6 +17,7 @@ import { getCollectionPath, formatDate, formatCurrency } from 'dh-shared';
 
 import { getUserTier } from '../../../../firebase/credit/creditFormatService';
 import { getUserProfile } from '../../../../firebase/userProfileService';
+import { isRealWebAccount, hasEmailOnly } from '../../services/customerMergeAnalyzer';
 
 const resolveRoleHeaderTheme = (roleVal) => {
   const r = String(roleVal || '').toLowerCase();
@@ -226,7 +227,8 @@ export default function DetailPanel({
       0
   );
   const tier = getUserTier(points);
-  const isWebSynced = Boolean(activeCustomer.email);
+  const isWebSynced = isRealWebAccount(activeCustomer);
+  const isEmailOnly = hasEmailOnly(activeCustomer);
 
   return (
     <aside className="flex flex-col h-full bg-[#e8eff8] overflow-hidden shadow-[0_8px_28px_-6px_rgba(15,23,42,0.16)]">
@@ -252,10 +254,21 @@ export default function DetailPanel({
               )}
               <span
                 className={`px-2 py-0.5 rounded-[6px] text-[11px] font-semibold ${
-                  isWebSynced ? 'bg-emerald-400/20 text-emerald-200' : 'bg-amber-400/15 text-amber-200'
+                  isWebSynced
+                    ? 'bg-emerald-400/20 text-emerald-200'
+                    : isEmailOnly
+                    ? 'bg-sky-400/15 text-sky-200'
+                    : 'bg-amber-400/15 text-amber-200'
                 }`}
+                title={
+                  isWebSynced
+                    ? `บัญชีเว็บจริง (${activeCustomer.email || 'Web'})`
+                    : isEmailOnly
+                    ? `มีเฉพาะอีเมลติดต่อ (${activeCustomer.email}) ยังไม่เคยล็อกอินเว็บ`
+                    : 'บัญชีหลังบ้าน (ยังไม่เชื่อมเว็บ)'
+                }
               >
-                {isWebSynced ? 'เชื่อมเว็บแล้ว' : 'ยังไม่เชื่อมเว็บ'}
+                {isWebSynced ? 'เชื่อมเว็บแล้ว' : isEmailOnly ? 'มีอีเมล (ยังไม่เชื่อมเว็บ)' : 'ยังไม่เชื่อมเว็บ'}
               </span>
             </div>
             <h2 className="text-[15px] font-bold leading-snug text-white break-words" title={displayName}>

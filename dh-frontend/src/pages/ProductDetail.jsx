@@ -3,7 +3,7 @@ import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useProductDetail } from './hooks/useProductDetail';
 import { calculateEarnedPoints } from '../firebase/creditService';
 import { ChevronLeft, ShieldAlert, ShoppingCart, CheckCircle2, Zap } from 'lucide-react';
-import addToCartImg from '../assets/add-to-cart-btn.png';
+import addToCartImg from '../assets/add-to-cart-btn.webp';
 import { trackMarketplaceClick } from '../firebase/productAnalyticsService';
 
 import useMediaQuery from '../hooks/useMediaQuery';

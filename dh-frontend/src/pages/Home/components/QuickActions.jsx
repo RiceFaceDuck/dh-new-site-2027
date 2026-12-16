@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
-import partsToolboxImg from '../../../assets/parts-toolbox-3d.png';
-import aiSparklesImg from '../../../assets/ai-sparkles-3d.png';
-import serviceMapPinImg from '../../../assets/service-map-pin.png';
+import partsToolboxImg from '../../../assets/parts-toolbox-3d.webp';
+import aiSparklesImg from '../../../assets/ai-sparkles-3d.webp';
+import serviceMapPinImg from '../../../assets/service-map-pin.webp';
 
 const QuickActions = () => {
   const actions = [

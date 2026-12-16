@@ -3,7 +3,7 @@ import { Cpu, Package, Truck, ShoppingCart, Heart, CheckCircle2, Minus, Plus, Za
 import VariantSelector from './VariantSelector';
 import { useFavorites } from '../../context/FavoritesProvider';
 import { trackMarketplaceClick } from '../../firebase/productAnalyticsService';
-import addToCartImg from '../../assets/add-to-cart-btn.png';
+import addToCartImg from '../../assets/add-to-cart-btn.webp';
 
 export default function ProductPricingSection({
   product,
@@ -123,7 +123,7 @@ export default function ProductPricingSection({
               title="แชร์ไปยัง Facebook"
               aria-label="Share on Facebook"
             >
-              <img src="/images/share_fb.png" alt="Facebook" className="w-full h-full object-contain rounded-sm" />
+              <img src="/images/share_fb.webp" alt="Facebook" className="w-full h-full object-contain rounded-sm" />
             </button>
 
             {/* X */}
@@ -134,7 +134,7 @@ export default function ProductPricingSection({
               title="แชร์ไปยัง X (Twitter)"
               aria-label="Share on X"
             >
-              <img src="/images/share_x.png" alt="X" className="w-full h-full object-contain rounded-sm" />
+              <img src="/images/share_x.webp" alt="X" className="w-full h-full object-contain rounded-sm" />
             </button>
 
             {/* Pinterest */}
@@ -145,7 +145,7 @@ export default function ProductPricingSection({
               title="แชร์ไปยัง Pinterest"
               aria-label="Share on Pinterest"
             >
-              <img src="/images/share_pinterest.png" alt="Pinterest" className="w-full h-full object-contain rounded-sm" />
+              <img src="/images/share_pinterest.webp" alt="Pinterest" className="w-full h-full object-contain rounded-sm" />
             </button>
 
             {/* LINE */}
@@ -156,7 +156,7 @@ export default function ProductPricingSection({
               title="แชร์ไปยัง LINE"
               aria-label="Share on LINE"
             >
-              <img src="/images/share_line.png" alt="LINE" className="w-full h-full object-contain rounded-sm" />
+              <img src="/images/share_line.webp" alt="LINE" className="w-full h-full object-contain rounded-sm" />
             </button>
           </div>
 
@@ -204,7 +204,7 @@ export default function ProductPricingSection({
             title="แชร์ไปยัง Facebook"
             aria-label="Share on Facebook"
           >
-            <img src="/images/share_fb.png" alt="Facebook" className="w-full h-full object-contain rounded-sm" />
+            <img src="/images/share_fb.webp" alt="Facebook" className="w-full h-full object-contain rounded-sm" />
           </button>
           <button
             type="button"
@@ -213,7 +213,7 @@ export default function ProductPricingSection({
             title="แชร์ไปยัง X (Twitter)"
             aria-label="Share on X"
           >
-            <img src="/images/share_x.png" alt="X" className="w-full h-full object-contain rounded-sm" />
+            <img src="/images/share_x.webp" alt="X" className="w-full h-full object-contain rounded-sm" />
           </button>
           <button
             type="button"
@@ -222,7 +222,7 @@ export default function ProductPricingSection({
             title="แชร์ไปยัง Pinterest"
             aria-label="Share on Pinterest"
           >
-            <img src="/images/share_pinterest.png" alt="Pinterest" className="w-full h-full object-contain rounded-sm" />
+            <img src="/images/share_pinterest.webp" alt="Pinterest" className="w-full h-full object-contain rounded-sm" />
           </button>
           <button
             type="button"
@@ -231,7 +231,7 @@ export default function ProductPricingSection({
             title="แชร์ไปยัง LINE"
             aria-label="Share on LINE"
           >
-            <img src="/images/share_line.png" alt="LINE" className="w-full h-full object-contain rounded-sm" />
+            <img src="/images/share_line.webp" alt="LINE" className="w-full h-full object-contain rounded-sm" />
           </button>
         </div>
       </div>
@@ -328,7 +328,7 @@ export default function ProductPricingSection({
               title="สั่งซื้อผ่าน Shopee"
             >
               <img 
-                src="/images/shopee_circle.png" 
+                src="/images/shopee_circle.webp" 
                 alt="Shopee" 
                 className="w-10 h-10 object-contain rounded-full" 
               />
@@ -340,7 +340,7 @@ export default function ProductPricingSection({
               aria-disabled="true"
             >
               <img 
-                src="/images/shopee_circle.png" 
+                src="/images/shopee_circle.webp" 
                 alt="Shopee" 
                 className="w-10 h-10 object-contain pointer-events-none rounded-full" 
               />
@@ -358,7 +358,7 @@ export default function ProductPricingSection({
               title="สั่งซื้อผ่าน Lazada"
             >
               <img 
-                src="/images/lazada_quick_badge.png" 
+                src="/images/lazada_quick_badge.webp" 
                 alt="Lazada" 
                 className="w-10 h-10 object-contain rounded-full" 
               />
@@ -370,7 +370,7 @@ export default function ProductPricingSection({
               aria-disabled="true"
             >
               <img 
-                src="/images/lazada_quick_badge.png" 
+                src="/images/lazada_quick_badge.webp" 
                 alt="Lazada" 
                 className="w-10 h-10 object-contain pointer-events-none rounded-full" 
               />
@@ -505,7 +505,7 @@ export default function ProductPricingSection({
               title="สั่งซื้อผ่าน Shopee"
             >
               <img 
-                src="/images/shopee_btn.png" 
+                src="/images/shopee_btn.webp" 
                 alt="Shopee" 
                 className="w-full h-auto max-h-10 sm:max-h-9 object-contain cursor-pointer transition-all duration-300"
               />
@@ -517,7 +517,7 @@ export default function ProductPricingSection({
               aria-disabled="true"
             >
               <img 
-                src="/images/shopee_btn.png" 
+                src="/images/shopee_btn.webp" 
                 alt="Shopee" 
                 className="w-full h-auto max-h-10 sm:max-h-9 object-contain pointer-events-none"
               />
@@ -535,7 +535,7 @@ export default function ProductPricingSection({
               title="สั่งซื้อผ่าน Lazada"
             >
               <img 
-                src="/images/lazada_btn.png" 
+                src="/images/lazada_btn.webp" 
                 alt="Lazada" 
                 className="w-full h-auto max-h-10 sm:max-h-9 object-contain cursor-pointer transition-all duration-300"
               />
@@ -547,7 +547,7 @@ export default function ProductPricingSection({
               aria-disabled="true"
             >
               <img 
-                src="/images/lazada_btn.png" 
+                src="/images/lazada_btn.webp" 
                 alt="Lazada" 
                 className="w-full h-auto max-h-10 sm:max-h-9 object-contain pointer-events-none"
               />
@@ -565,7 +565,7 @@ export default function ProductPricingSection({
               title="สั่งซื้อผ่าน TikTok Shop"
             >
               <img 
-                src="/images/tiktok_btn.png" 
+                src="/images/tiktok_btn.webp" 
                 alt="TikTok" 
                 className="w-full h-auto max-h-10 sm:max-h-9 object-contain cursor-pointer transition-all duration-300"
               />
@@ -577,7 +577,7 @@ export default function ProductPricingSection({
               aria-disabled="true"
             >
               <img 
-                src="/images/tiktok_btn.png" 
+                src="/images/tiktok_btn.webp" 
                 alt="TikTok" 
                 className="w-full h-auto max-h-10 sm:max-h-9 object-contain pointer-events-none"
               />
@@ -595,7 +595,7 @@ export default function ProductPricingSection({
               title="สั่งซื้อผ่าน Facebook Shop"
             >
               <img 
-                src="/images/facebook_btn.png" 
+                src="/images/facebook_btn.webp" 
                 alt="Facebook" 
                 className="w-full h-auto max-h-10 sm:max-h-9 object-contain cursor-pointer transition-all duration-300"
               />
@@ -607,7 +607,7 @@ export default function ProductPricingSection({
               aria-disabled="true"
             >
               <img 
-                src="/images/facebook_btn.png" 
+                src="/images/facebook_btn.webp" 
                 alt="Facebook" 
                 className="w-full h-auto max-h-10 sm:max-h-9 object-contain pointer-events-none"
               />

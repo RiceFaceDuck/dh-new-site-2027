@@ -4,10 +4,12 @@ import { historyService } from './historyService';
 import { generateAccountId } from './customer/accountIdService';
 import { gasHistoryService } from './gasHistoryService';
 import { computeCustomerChanges } from '../utils/customerDiffUtils';
-import { cascadeDisableCustomer, cleanupOrphanedTodos, cascadeDeleteCustomer } from './customer/customerCascadeService';
+import { cascadeDisableCustomer, cleanupOrphanedTodos, cascadeDeleteCustomer, commitBatchChunks } from './customer/customerCascadeService';
 import { getCollectionPath, formatCurrency } from 'dh-shared';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { syncCustomerToDirectoryChunk } from '../pages/Customers/services/customerCacheService';
+import { clearCustomerStatsCache, recomputeActive30dCatalog } from '../pages/Customers/services/customerOrderStatsService';
+import { clearCustomerAdsCache } from '../pages/Customers/services/customerSearchService';
 
 const getUserDocRef = (uid) => doc(db, getCollectionPath('users'), uid);
 
@@ -234,21 +236,29 @@ export const deleteCustomer = async (targetUid, customerName) => {
 export const syncCustomerAccount = async (manualUid, targetAccountId, options = {}) => {
     const {
         mergeMode = 'full_merge', // 'full_merge' | 'transfer_stats_only'
-        profileStrategy = 'keep_target_fill_empty' // 'keep_target_fill_empty' | 'prefer_source'
+        profileStrategy = 'keep_target_fill_empty', // 'keep_target_fill_empty' | 'prefer_source' | 'field_resolved'
+        resolvedFields = null,
+        transferPartnerData = true,
+        transferPartnerAds = true,
+        preserveSourceAccountId = false
     } = options || {};
     try {
         const { query, where, getDocs, runTransaction } = await import('firebase/firestore');
         const usersRef = collection(db, getCollectionPath('users'));
         
-        // 1. หาบัญชี Web ปลายทาง (Target)
+        // 1. หาบัญชี Web ปลายทาง (Target) — กรองบัญชีที่ถูก merged/deleted ออกเสมอ
         const q = query(usersRef, where('accountId', '==', targetAccountId), limit(300));
         const querySnapshot = await getDocs(q);
+        const activeTargetDocs = querySnapshot.docs.filter((d) => {
+            const data = d.data() || {};
+            return data.status !== 'merged' && data.status !== 'deleted';
+        });
         
-        if (querySnapshot.empty) {
+        if (activeTargetDocs.length === 0) {
             throw new Error(`ไม่พบบัญชีลูกค้าระบบที่มี ID: ${targetAccountId}`);
         }
         
-        const targetDoc = querySnapshot.docs[0];
+        const targetDoc = activeTargetDocs[0];
         const targetData = targetDoc.data();
         const targetUid = targetDoc.id;
         const targetDocRef = targetDoc.ref;
@@ -274,34 +284,68 @@ export const syncCustomerAccount = async (manualUid, targetAccountId, options = 
             });
         });
 
-        // --- C. ย้ายรายการ Todos ---
+        // --- C. ย้ายรายการ Todos (รวม partnerId สำหรับงานอนุมัติร้าน/โฆษณา) ---
         const todosRef = collection(db, getCollectionPath('todos'));
-        const todosQ1 = query(todosRef, where('customerUid', '==', manualUid), limit(300));
-        const todosSnap1 = await getDocs(todosQ1);
+        const [todosSnap1, todosSnap2, todosSnap3] = await Promise.all([
+            getDocs(query(todosRef, where('customerUid', '==', manualUid), limit(300))),
+            getDocs(query(todosRef, where('payload.customerUid', '==', manualUid), limit(300))),
+            getDocs(query(todosRef, where('partnerId', '==', manualUid), limit(300)))
+        ]);
 
-        const todosQ2 = query(todosRef, where('payload.customerUid', '==', manualUid), limit(300));
-        const todosSnap2 = await getDocs(todosQ2);
-
-        // --- D. ย้ายรายการ Claims ---
+        // --- D. ย้ายรายการ Claims (ทั้ง root และ payload.customerUid) ---
         const claimsRef = collection(db, getCollectionPath('claims'));
-        const claimsQ = query(claimsRef, where('customerUid', '==', manualUid), limit(300));
-        const claimsSnap = await getDocs(claimsQ);
+        const [claimsSnap1, claimsSnap2] = await Promise.all([
+            getDocs(query(claimsRef, where('customerUid', '==', manualUid), limit(300))),
+            getDocs(query(claimsRef, where('payload.customerUid', '==', manualUid), limit(300)))
+        ]);
+        const claimsMap = new Map();
+        [claimsSnap1, claimsSnap2].forEach((snap) => {
+            snap.forEach((docSnap) => {
+                if (!claimsMap.has(docSnap.id)) claimsMap.set(docSnap.id, docSnap);
+            });
+        });
 
-        // --- E. ย้ายรายการ Partners ---
+        // --- E. ย้ายรายการ Partners (Legacy) ---
         const partnersRef = collection(db, getCollectionPath('partners'));
-        const partnersQ = query(partnersRef, where('ownerId', '==', manualUid), limit(300));
-        const partnersSnap = await getDocs(partnersQ);
+        const partnersSnap = await getDocs(query(partnersRef, where('ownerId', '==', manualUid), limit(300)));
         
         // --- F.2 ย้ายรายการ Wallet Transactions ---
         const oldWalletTxRef = collection(db, getCollectionPath('users'), manualUid, 'wallet_transactions');
-        const walletTxSnap = await getDocs(oldWalletTxRef);
+        const walletTxSnap = await getDocs(query(oldWalletTxRef, limit(300)));
+
+        // --- G. ย้ายข้อมูลโฆษณา & สถิติร้าน Partner (partner_ads, storeProfile, ActivePartners, partner_reviews) ---
+        let partnerAdsSnap = { docs: [], size: 0 };
+        let srcStoreSnap = null;
+        let tgtStoreSnap = null;
+        let srcActivePartnerSnap = null;
+        let tgtActivePartnerSnap = null;
+        let reviewsSnap = { docs: [], size: 0 };
+
+        if (transferPartnerData) {
+            const partnerAdsRef = collection(db, getCollectionPath('partner_ads'));
+            const srcStoreRef = doc(db, getCollectionPath('users'), manualUid, 'storeProfile', 'main');
+            const tgtStoreRef = doc(db, getCollectionPath('users'), targetUid, 'storeProfile', 'main');
+            const srcActiveRef = doc(db, getCollectionPath('ActivePartners'), manualUid);
+            const tgtActiveRef = doc(db, getCollectionPath('ActivePartners'), targetUid);
+            const reviewsRef = collection(db, getCollectionPath('partner_reviews'), manualUid, 'comments');
+
+            [partnerAdsSnap, srcStoreSnap, tgtStoreSnap, srcActivePartnerSnap, tgtActivePartnerSnap, reviewsSnap] = await Promise.all([
+                getDocs(query(partnerAdsRef, where('ownerId', '==', manualUid), limit(300))),
+                getDoc(srcStoreRef),
+                getDoc(tgtStoreRef),
+                getDoc(srcActiveRef),
+                getDoc(tgtActiveRef),
+                getDocs(query(reviewsRef, limit(300)))
+            ]);
+        }
 
         let logManualData = {};
         let mergedTargetData = null;
+        let finalTargetAccountId = targetAccountId;
+        let combinedPointsResult = 0;
 
-        // 3. เริ่มโอนย้ายข้อมูล (Transaction ป้องกันเงินหาย)
+        // 3. เริ่มโอนย้ายบัญชีหลักและการเงินแบบ Pessimistic Lock (เฉพาะเอกสารหลัก ไม่ยัดลูกหลานกันชน Transaction 500 Limit)
         await runTransaction(db, async (transaction) => {
-            // A. ดึงข้อมูลล่าสุดแบบล็อก (Pessimistic Lock)
             const tTargetSnap = await transaction.get(targetDocRef);
             const tManualSnap = await transaction.get(manualRef);
             
@@ -313,12 +357,12 @@ export const syncCustomerAccount = async (manualUid, targetAccountId, options = 
             const tManualData = tManualSnap.data();
             logManualData = tManualData;
 
-            // คำนวณเงินและพ้อยท์แบบสดๆ ณ วินาทีนั้น
             const sourcePoints = Number(tManualData.creditPoints || tManualData.stats?.rewardPoints || 0);
             const combinedWallet = Number(tTargetData.walletBalance || 0) + Number(tManualData.walletBalance || 0);
             const combinedPoints = Number(tTargetData.creditPoints || tTargetData.stats?.rewardPoints || 0) + sourcePoints;
             const combinedAccumulated = Number(tTargetData.totalAccumulatedPoints || tTargetData.creditPoints || 0) + Number(tManualData.totalAccumulatedPoints || tManualData.creditPoints || 0);
-            
+            combinedPointsResult = combinedPoints;
+
             const updatePayload = {
                 walletBalance: combinedWallet,
                 creditPoints: combinedPoints,
@@ -326,23 +370,76 @@ export const syncCustomerAccount = async (manualUid, targetAccountId, options = 
                 updatedAt: serverTimestamp()
             };
 
-            // โอนย้ายข้อมูลติดต่อและโปรไฟล์ตาม profileStrategy
-            if (profileStrategy === 'prefer_source') {
-                if (tManualData.storeName) updatePayload.storeName = tManualData.storeName;
-                if (tManualData.displayName) updatePayload.displayName = tManualData.displayName;
-                if (tManualData.accountName) updatePayload.accountName = tManualData.accountName;
-                if (tManualData.phone) updatePayload.phone = tManualData.phone;
-                if (tManualData.address) updatePayload.address = tManualData.address;
-                if (tManualData.taxId) updatePayload.taxId = tManualData.taxId;
-                if (tManualData.rank) updatePayload.rank = tManualData.rank;
-                if (!tTargetData.email && tManualData.email) updatePayload.email = tManualData.email;
+            const pickSide = (fieldKey) => {
+                if (resolvedFields && resolvedFields[fieldKey]) {
+                    return resolvedFields[fieldKey] === 'source' ? 'source' : 'target';
+                }
+                if (profileStrategy === 'prefer_source') return 'source';
+                return 'target';
+            };
+
+            const resolveVal = (fieldKey, getVal) => {
+                const sVal = getVal(tManualData);
+                const tVal = getVal(tTargetData);
+                if (sVal && tVal) {
+                    return pickSide(fieldKey) === 'source' ? sVal : tVal;
+                }
+                return tVal || sVal || '';
+            };
+
+            // ชื่อร้าน / ชื่อแสดงผล (ซิงค์ครบทุก key)
+            const winningName = resolveVal('storeName', (d) => getCustomerDisplayName(d, ''));
+            if (winningName) {
+                updatePayload.storeName = winningName;
+                updatePayload.displayName = winningName;
+                updatePayload.accountName = winningName;
+                updatePayload.name = winningName;
+            }
+
+            const winningPhone = resolveVal('phone', (d) => (d.phone && d.phone !== '-' ? d.phone : d.phoneNumber && d.phoneNumber !== '-' ? d.phoneNumber : ''));
+            if (winningPhone) {
+                updatePayload.phone = winningPhone;
+                updatePayload.phoneNumber = winningPhone;
+            }
+
+            const winningAddress = resolveVal('address', (d) => d.address || d.legacyAddress || d.shippingAddress || null);
+            if (winningAddress) {
+                updatePayload.address = winningAddress;
+                if (typeof winningAddress === 'object') {
+                    updatePayload.shippingAddress = winningAddress;
+                }
+            }
+
+            const winningTaxId = resolveVal('taxId', (d) => d.taxId || d.taxInvoice?.taxId || '');
+            if (winningTaxId) {
+                updatePayload.taxId = winningTaxId;
+            }
+
+            const winningRank = resolveVal('rank', (d) => d.rank || d.role || '');
+            if (winningRank) {
+                updatePayload.rank = winningRank;
+                updatePayload.role = winningRank;
+            }
+
+            const winningCourier = resolveVal('logisticProvider', (d) => d.logisticProvider || d.preferredCourier || '');
+            if (winningCourier) {
+                updatePayload.logisticProvider = winningCourier;
+                updatePayload.preferredCourier = winningCourier;
+            }
+
+            const winningEmail = resolveVal('email', (d) => d.email || '');
+            if (winningEmail) {
+                updatePayload.email = winningEmail;
+            }
+
+            // กรณีขอเก็บรหัส Account ID เดิมของฝั่งต้นทางไว้แสดงผลต่อบนบัญชีปลายทาง
+            if (preserveSourceAccountId && mergeMode === 'full_merge' && (tManualData.accountId || tManualData.customerCode)) {
+                const preservedCode = tManualData.accountId || tManualData.customerCode;
+                updatePayload.accountId = preservedCode;
+                updatePayload.customerCode = preservedCode;
+                finalTargetAccountId = preservedCode;
             } else {
-                if (!tTargetData.email && tManualData.email) updatePayload.email = tManualData.email;
-                if (!tTargetData.phone && tManualData.phone) updatePayload.phone = tManualData.phone;
-                if (!tTargetData.address && tManualData.address) updatePayload.address = tManualData.address;
-                if (!tTargetData.taxId && tManualData.taxId) updatePayload.taxId = tManualData.taxId;
-                if ((!tTargetData.accountName || tTargetData.accountName === tTargetData.displayName) && tManualData.accountName) updatePayload.accountName = tManualData.accountName;
-                if (tManualData.rank && !tTargetData.rank) updatePayload.rank = tManualData.rank;
+                finalTargetAccountId = tTargetData.accountId || tTargetData.customerCode || targetAccountId;
             }
 
             mergedTargetData = {
@@ -386,54 +483,268 @@ export const syncCustomerAccount = async (manualUid, targetAccountId, options = 
                         status: 'merged',
                         isActive: false,
                         mergedInto: targetUid,
+                        mergedIntoEmail: tTargetData.email || '',
+                        ...(preserveSourceAccountId && tManualData.accountId ? {
+                            previousAccountId: tManualData.accountId,
+                            accountId: `MERGED_${tManualData.accountId}`,
+                            customerCode: `MERGED_${tManualData.customerCode || tManualData.accountId}`
+                        } : {}),
                         mergedAt: serverTimestamp(),
                         mergedBy: auth.currentUser?.uid || null
                     })
             };
             transaction.update(manualRef, sourceUpdatePayload);
+        });
 
-            // อัปเดตข้อมูลลูกหลานทั้งหมด
-            ordersMap.forEach((docSnap) => {
-                const currentCustomer = docSnap.data().customer || {};
-                transaction.update(docSnap.ref, { 
+        // 4. Chunked Batch สำหรับข้อมูลลูกหลาน + ข้อมูลโฆษณาและสถิติ Partner ทั้งหมด
+        const chunkOperations = [];
+        const targetCustomerName = getCustomerDisplayName(mergedTargetData || targetData, 'ลูกค้าทั่วไป');
+        const targetPhoneVal = (mergedTargetData?.phone || targetData.phone || '');
+
+        ordersMap.forEach((docSnap) => {
+            const currentCustomer = docSnap.data().customer || {};
+            chunkOperations.push({
+                type: 'update',
+                ref: docSnap.ref,
+                data: {
                     userId: targetUid,
                     customerUid: targetUid,
-                    customer: { 
-                        ...currentCustomer, 
+                    customer: {
+                        ...currentCustomer,
                         uid: targetUid,
-                        ...(targetAccountId ? { accountId: targetAccountId } : {})
+                        ...(finalTargetAccountId ? { accountId: finalTargetAccountId } : {}),
+                        accountName: targetCustomerName,
+                        storeName: targetCustomerName,
+                        displayName: targetCustomerName,
+                        name: targetCustomerName,
+                        phone: targetPhoneVal || currentCustomer.phone || ''
                     },
                     updatedAt: serverTimestamp()
-                });
-            });
-
-            todosSnap1.forEach((docSnap) => {
-                transaction.update(docSnap.ref, { customerUid: targetUid });
-            });
-
-            todosSnap2.forEach((docSnap) => {
-                const currentPayload = docSnap.data().payload || {};
-                transaction.update(docSnap.ref, { payload: { ...currentPayload, customerUid: targetUid } });
-            });
-
-            claimsSnap.forEach((docSnap) => {
-                transaction.update(docSnap.ref, { customerUid: targetUid });
-            });
-
-            partnersSnap.forEach((docSnap) => {
-                transaction.update(docSnap.ref, { ownerId: targetUid });
-            });
-
-            walletTxSnap.forEach((docSnap) => {
-                const newTxRef = doc(collection(db, getCollectionPath('users'), targetUid, 'wallet_transactions'), docSnap.id);
-                transaction.set(newTxRef, docSnap.data());
-                transaction.delete(docSnap.ref);
+                }
             });
         });
 
-        // 4. บันทึก Audit Log อย่างละเอียด
+        const seenTodoIds = new Set();
+        todosSnap1.forEach((docSnap) => {
+            seenTodoIds.add(docSnap.id);
+            chunkOperations.push({ type: 'update', ref: docSnap.ref, data: { customerUid: targetUid } });
+        });
+        todosSnap2.forEach((docSnap) => {
+            const currentPayload = docSnap.data().payload || {};
+            const updateData = { payload: { ...currentPayload, customerUid: targetUid } };
+            if (!seenTodoIds.has(docSnap.id)) {
+                seenTodoIds.add(docSnap.id);
+                updateData.customerUid = targetUid;
+            }
+            chunkOperations.push({ type: 'update', ref: docSnap.ref, data: updateData });
+        });
+        todosSnap3.forEach((docSnap) => {
+            const tData = docSnap.data() || {};
+            const updateData = {
+                partnerId: targetUid,
+                customerId: finalTargetAccountId,
+                accountId: finalTargetAccountId
+            };
+            if (tData.targetSkuId === `AD-CARD-${manualUid}`) {
+                updateData.targetSkuId = `AD-CARD-${targetUid}`;
+            }
+            chunkOperations.push({ type: 'update', ref: docSnap.ref, data: updateData });
+        });
+
+        claimsMap.forEach((docSnap) => {
+            const cData = docSnap.data() || {};
+            const updateData = { customerUid: targetUid };
+            if (cData.payload) {
+                updateData.payload = { ...cData.payload, customerUid: targetUid };
+            }
+            chunkOperations.push({ type: 'update', ref: docSnap.ref, data: updateData });
+        });
+
+        partnersSnap.forEach((docSnap) => {
+            chunkOperations.push({ type: 'update', ref: docSnap.ref, data: { ownerId: targetUid } });
+        });
+
+        walletTxSnap.forEach((docSnap) => {
+            const newTxRef = doc(collection(db, getCollectionPath('users'), targetUid, 'wallet_transactions'), docSnap.id);
+            chunkOperations.push({ type: 'set', ref: newTxRef, data: docSnap.data() });
+            chunkOperations.push({ type: 'delete', ref: docSnap.ref });
+        });
+
+        let partnerAdsMovedCount = 0;
+        let storeProfileTransferred = false;
+        let reviewsMovedCount = 0;
+
+        if (transferPartnerData) {
+            // 4.1 โอนป้ายโฆษณา + สินค้าฝาก + นามบัตร (partner_ads)
+            const targetCardRef = doc(db, getCollectionPath('partner_ads'), `AD-CARD-${targetUid}`);
+            let existingTargetCard = null;
+            try {
+                const targetCardSnap = await getDoc(targetCardRef);
+                if (targetCardSnap.exists()) existingTargetCard = targetCardSnap.data();
+            } catch (cardErr) {
+                console.warn('⚠️ Check target business card warning:', cardErr?.message);
+            }
+
+            partnerAdsSnap.docs.forEach((docSnap) => {
+                const ad = docSnap.data() || {};
+                if (docSnap.id === `AD-CARD-${manualUid}` || ad.type === 'BUSINESS_CARD') {
+                    partnerAdsMovedCount++;
+                    const srcViews = Number(ad.stats?.views || 0);
+                    const srcClicks = Number(ad.stats?.clicks || 0);
+                    const srcRem = Number(ad.remainingViews || 0);
+                    const srcSpent = Number(ad.spentBudget || 0);
+                    const cardWinnerIsSource = resolvedFields?.storeProfileWinner === 'source';
+
+                    if (existingTargetCard) {
+                        const cardUpdate = {
+                            accountId: finalTargetAccountId,
+                            customerId: finalTargetAccountId,
+                            stats: {
+                                views: Number(existingTargetCard.stats?.views || 0) + srcViews,
+                                clicks: Number(existingTargetCard.stats?.clicks || 0) + srcClicks
+                            },
+                            remainingViews: Number(existingTargetCard.remainingViews || 0) + srcRem,
+                            spentBudget: Number(existingTargetCard.spentBudget || 0) + srcSpent,
+                            updatedAt: serverTimestamp()
+                        };
+                        if (cardWinnerIsSource) {
+                            const copyKeys = [
+                                'title', 'partnerName', 'description', 'services', 'richDescription',
+                                'imageUrl', 'galleryImages', 'address', 'landmarks', 'openHours',
+                                'phone', 'latitude', 'longitude', 'googleMapLink', 'messengerUrl',
+                                'lineUrl', 'websiteUrl', 'youtubeUrl', 'tiktokUrl', 'shopeeUrl', 'lazadaUrl'
+                            ];
+                            copyKeys.forEach((k) => {
+                                if (ad[k] !== undefined) cardUpdate[k] = ad[k];
+                            });
+                        }
+                        chunkOperations.push({
+                            type: 'update',
+                            ref: targetCardRef,
+                            data: cardUpdate
+                        });
+                    } else {
+                        chunkOperations.push({
+                            type: 'set',
+                            ref: targetCardRef,
+                            data: {
+                                ...ad,
+                                id: `AD-CARD-${targetUid}`,
+                                ownerId: targetUid,
+                                accountId: finalTargetAccountId,
+                                customerId: finalTargetAccountId,
+                                updatedAt: serverTimestamp()
+                            }
+                        });
+                    }
+                    chunkOperations.push({ type: 'delete', ref: docSnap.ref });
+                } else if (transferPartnerAds) {
+                    partnerAdsMovedCount++;
+                    chunkOperations.push({
+                        type: 'update',
+                        ref: docSnap.ref,
+                        data: {
+                            ownerId: targetUid,
+                            accountId: finalTargetAccountId,
+                            customerId: finalTargetAccountId,
+                            updatedAt: serverTimestamp()
+                        }
+                    });
+                }
+            });
+
+            // 4.2 โอนโปรไฟล์ร้านค้า (users/{uid}/storeProfile/main)
+            if (srcStoreSnap && srcStoreSnap.exists()) {
+                storeProfileTransferred = true;
+                const srcStore = srcStoreSnap.data() || {};
+                const tgtStore = tgtStoreSnap && tgtStoreSnap.exists() ? tgtStoreSnap.data() || {} : null;
+                const tgtStoreRef = doc(db, getCollectionPath('users'), targetUid, 'storeProfile', 'main');
+                const srcStoreRef = doc(db, getCollectionPath('users'), manualUid, 'storeProfile', 'main');
+                const storeWinner = resolvedFields?.storeProfileWinner || 'target';
+
+                const mergedStore = tgtStore
+                    ? (storeWinner === 'source' ? { ...tgtStore, ...srcStore } : { ...srcStore, ...tgtStore })
+                    : { ...srcStore };
+
+                mergedStore.viewCount = Number(tgtStore?.viewCount || 0) + Number(srcStore.viewCount || 0);
+                mergedStore.likeCount = Number(tgtStore?.likeCount || 0) + Number(srcStore.likeCount || 0);
+                mergedStore.updatedAt = serverTimestamp();
+
+                chunkOperations.push({ type: 'set', ref: tgtStoreRef, data: mergedStore, merge: true });
+                chunkOperations.push({ type: 'update', ref: srcStoreRef, data: { isSupportActive: false, updatedAt: serverTimestamp() } });
+            }
+
+            // 4.3 โอนสถิติและหมุดร้านบนเรดาร์ (ActivePartners)
+            if (srcActivePartnerSnap && srcActivePartnerSnap.exists()) {
+                const srcAp = srcActivePartnerSnap.data() || {};
+                const tgtAp = tgtActivePartnerSnap && tgtActivePartnerSnap.exists() ? tgtActivePartnerSnap.data() || {} : null;
+                const tgtApRef = doc(db, getCollectionPath('ActivePartners'), targetUid);
+                const srcApRef = doc(db, getCollectionPath('ActivePartners'), manualUid);
+
+                const totalViews = Number(tgtAp?.viewCount || tgtAp?.views?.allTime || 0) + Number(srcAp.viewCount || srcAp.views?.allTime || 0);
+                const totalLikes = Number(tgtAp?.likeCount || 0) + Number(srcAp.likeCount || 0);
+                const apWinnerIsSource = resolvedFields?.storeProfileWinner === 'source';
+
+                if (tgtAp) {
+                    const apUpdate = {
+                        points: combinedPointsResult,
+                        viewCount: totalViews,
+                        likeCount: totalLikes,
+                        views: {
+                            ...(tgtAp.views || {}),
+                            allTime: Math.max(totalViews, Number(tgtAp.views?.allTime || 0) + Number(srcAp.views?.allTime || 0)),
+                            today: Number(tgtAp.views?.today || 0) + Number(srcAp.views?.today || 0)
+                        },
+                        updatedAt: serverTimestamp()
+                    };
+                    if (apWinnerIsSource) {
+                        const apCopyKeys = ['storeName', 'services', 'phone', 'address', 'latitude', 'longitude', 'storeImage', 'openHours', 'googleMapLink'];
+                        apCopyKeys.forEach((k) => {
+                            if (srcAp[k] !== undefined) apUpdate[k] = srcAp[k];
+                        });
+                    }
+                    chunkOperations.push({
+                        type: 'update',
+                        ref: tgtApRef,
+                        data: apUpdate
+                    });
+                } else {
+                    chunkOperations.push({
+                        type: 'set',
+                        ref: tgtApRef,
+                        data: {
+                            ...srcAp,
+                            id: targetUid,
+                            partnerId: targetUid,
+                            ownerId: targetUid,
+                            points: combinedPointsResult,
+                            viewCount: totalViews,
+                            likeCount: totalLikes,
+                            updatedAt: serverTimestamp()
+                        }
+                    });
+                }
+                chunkOperations.push({ type: 'delete', ref: srcApRef });
+            }
+
+            // 4.4 โอนรีวิวร้านค้า (partner_reviews/{uid}/comments)
+            if (reviewsSnap && reviewsSnap.docs && reviewsSnap.docs.length > 0) {
+                reviewsSnap.docs.forEach((docSnap) => {
+                    reviewsMovedCount++;
+                    const newRevRef = doc(collection(db, getCollectionPath('partner_reviews'), targetUid, 'comments'), docSnap.id);
+                    chunkOperations.push({ type: 'set', ref: newRevRef, data: docSnap.data() });
+                    chunkOperations.push({ type: 'delete', ref: docSnap.ref });
+                });
+            }
+        }
+
+        if (chunkOperations.length > 0) {
+            await commitBatchChunks(db, chunkOperations);
+        }
+
+        // 5. บันทึก Audit Log อย่างละเอียด
         const sourceName = getCustomerDisplayName(logManualData, manualUid);
-        const targetName = getCustomerDisplayName(targetData, targetUid);
+        const targetName = getCustomerDisplayName(mergedTargetData || targetData, targetUid);
         
         gasHistoryService.log({
             level: 'WARNING',
@@ -441,21 +752,24 @@ export const syncCustomerAccount = async (manualUid, targetAccountId, options = 
             action: 'Merge',
             target: { id: manualUid, name: sourceName },
             details: {
-                legacy_details: `โอนย้ายข้อมูลจากบัญชี: ${sourceName} ไปยังบัญชี: ${targetName} (${targetAccountId}) สำเร็จ [${mergeMode}]`,
+                legacy_details: `โอนย้ายข้อมูลจากบัญชี: ${sourceName} ไปยังบัญชี: ${targetName} (${finalTargetAccountId}) สำเร็จ [${mergeMode}]`,
                 mergeMode,
                 profileStrategy,
                 merge_stats: {
                     walletTransferred: logManualData.walletBalance || 0,
                     pointsTransferred: logManualData.creditPoints || 0,
                     ordersMoved: ordersMap.size,
-                    claimsMoved: claimsSnap.size,
-                    todosMoved: todosSnap1.size + todosSnap2.size,
-                    partnersMoved: partnersSnap.size
+                    claimsMoved: claimsMap.size,
+                    todosMoved: seenTodoIds.size,
+                    partnersMoved: partnersSnap.size,
+                    partnerAdsMoved: partnerAdsMovedCount,
+                    storeProfileTransferred,
+                    reviewsMoved: reviewsMovedCount
                 }
             }
         });
 
-        // 5. Non-blocking sync to catalogs/customers_directory chunk
+        // 6. ซิงค์ Directory Chunk + ล้างแคชสถิติ 30D และโฆษณาทันที
         try {
             if (mergeMode === 'transfer_stats_only') {
                 await syncCustomerToDirectoryChunk({
@@ -476,10 +790,19 @@ export const syncCustomerAccount = async (manualUid, targetAccountId, options = 
             console.warn("⚠️ [CustomerAdminService] Non-blocking directory chunk sync error on merge:", syncErr);
         }
 
+        try {
+            clearCustomerStatsCache();
+            clearCustomerAdsCache();
+            await recomputeActive30dCatalog();
+        } catch (cacheErr) {
+            console.warn('⚠️ Post-merge cache cleanup warning:', cacheErr?.message);
+        }
+
         return { 
             success: true, 
-            targetUid, 
-            message: `โอนย้ายสำเร็จ (บิล ${ordersMap.size} รายการ, เงิน ${formatCurrency(logManualData.walletBalance || 0)} บาท)` 
+            targetUid,
+            targetAccountId: finalTargetAccountId,
+            message: `โอนย้ายสำเร็จ (บิล ${ordersMap.size} รายการ, โฆษณา ${partnerAdsMovedCount} ป้าย, เงิน ${formatCurrency(logManualData.walletBalance || 0)} บาท)` 
         };
     } catch (error) {
         console.error("❌ [CustomerAdminService] Sync Customer Account Error:", error);

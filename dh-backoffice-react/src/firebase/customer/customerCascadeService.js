@@ -172,7 +172,11 @@ export const commitBatchChunks = async (dbInstance, operations = []) => {
             } else if (op.type === 'delete') {
                 batch.delete(op.ref);
             } else if (op.type === 'set') {
-                batch.set(op.ref, op.data);
+                if (op.merge) {
+                    batch.set(op.ref, op.data, { merge: true });
+                } else {
+                    batch.set(op.ref, op.data);
+                }
             }
         });
         await batch.commit();

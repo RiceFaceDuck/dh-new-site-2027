@@ -9,17 +9,17 @@ service cloud.firestore {
     
     function isStaff() {
       return isAuthenticated() && (
-        request.auth.token.role in ['staff', 'manager', 'admin', 'owner', 'vp', 'vp 1', 'VP 1', 'Staff', 'Manager', 'Admin', 'Owner', 'VP', 'packer', 'Packer', 'finance', 'Finance', 'developer', 'Developer', 'พนักงานทั่วไป', 'ช่าง', 'พนักงานแพ็ค', 'จัดแพ็ค', 'บัญชี', 'การบัญชี', 'admin ฝ่ายขาย', 'อื่นๆ', 'แอดมิน', 'ผู้จัดการ', 'เจ้าของ'] ||
-        request.auth.token.isStaff == true ||
-        (request.auth.token.email in ['dh1notebook@gmail.com', 'dh2notebook@gmail.com', 'zhoulinjuan1@gmail.com', 'bentshan@gmail.com'] && request.auth.token.email_verified == true) ||
+        request.auth.token.get('role', '') in ['staff', 'manager', 'admin', 'owner', 'vp', 'vp 1', 'VP 1', 'Staff', 'Manager', 'Admin', 'Owner', 'VP', 'packer', 'Packer', 'finance', 'Finance', 'developer', 'Developer', 'พนักงานทั่วไป', 'ช่าง', 'พนักงานแพ็ค', 'จัดแพ็ค', 'บัญชี', 'การบัญชี', 'admin ฝ่ายขาย', 'อื่นๆ', 'แอดมิน', 'ผู้จัดการ', 'เจ้าของ'] ||
+        request.auth.token.get('isStaff', false) == true ||
+        (request.auth.token.get('email', '') in ['dh1notebook@gmail.com', 'dh2notebook@gmail.com', 'zhoulinjuan1@gmail.com', 'bentshan@gmail.com'] && request.auth.token.get('email_verified', false) == true) ||
         request.auth.uid == '8rP6WhimrqOILBId86bkTsvNHFf1' || // System Admin UID fallback
         (
           // 🛡️ ป้องกัน Quota Read รั่วไหล: รัน DB Fallback เฉพาะผู้ใช้เก่าที่ยังไม่ได้รับ Custom Claims บน Token เท่านั้น
           !('role' in request.auth.token) && !('isStaff' in request.auth.token) &&
           exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
           (
-            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isStaff == true ||
-            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['staff', 'manager', 'admin', 'owner', 'vp', 'vp 1', 'Staff', 'Manager', 'Admin', 'Owner', 'VP', 'VP 1', 'packer', 'Packer', 'finance', 'Finance', 'developer', 'Developer', 'พนักงานทั่วไป', 'ช่าง', 'พนักงานแพ็ค', 'จัดแพ็ค', 'บัญชี', 'การบัญชี', 'admin ฝ่ายขาย', 'อื่นๆ', 'แอดมิน', 'ผู้จัดการ', 'เจ้าของ']
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isStaff', false) == true ||
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') in ['staff', 'manager', 'admin', 'owner', 'vp', 'vp 1', 'Staff', 'Manager', 'Admin', 'Owner', 'VP', 'VP 1', 'packer', 'Packer', 'finance', 'Finance', 'developer', 'Developer', 'พนักงานทั่วไป', 'ช่าง', 'พนักงานแพ็ค', 'จัดแพ็ค', 'บัญชี', 'การบัญชี', 'admin ฝ่ายขาย', 'อื่นๆ', 'แอดมิน', 'ผู้จัดการ', 'เจ้าของ']
           )
         )
       );
@@ -27,15 +27,15 @@ service cloud.firestore {
 
     function isManagerOrAdmin() {
       return isAuthenticated() && (
-        request.auth.token.role in ['manager', 'admin', 'owner', 'vp', 'vp 1', 'VP 1', 'Manager', 'Admin', 'Owner', 'VP', 'ผู้จัดการ', 'เจ้าของ', 'แอดมิน'] ||
-        (request.auth.token.email in ['dh1notebook@gmail.com', 'dh2notebook@gmail.com', 'zhoulinjuan1@gmail.com', 'bentshan@gmail.com'] && request.auth.token.email_verified == true) ||
+        request.auth.token.get('role', '') in ['manager', 'admin', 'owner', 'vp', 'vp 1', 'VP 1', 'Manager', 'Admin', 'Owner', 'VP', 'ผู้จัดการ', 'เจ้าของ', 'แอดมิน'] ||
+        (request.auth.token.get('email', '') in ['dh1notebook@gmail.com', 'dh2notebook@gmail.com', 'zhoulinjuan1@gmail.com', 'bentshan@gmail.com'] && request.auth.token.get('email_verified', false) == true) ||
         request.auth.uid == '8rP6WhimrqOILBId86bkTsvNHFf1' || // System Admin UID fallback
         (
           // 🛡️ ป้องกัน Quota Read รั่วไหล: รัน DB Fallback เฉพาะผู้ใช้เก่าที่ยังไม่ได้รับ Custom Claims บน Token เท่านั้น
           !('role' in request.auth.token) &&
           exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
           (
-            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['manager', 'admin', 'owner', 'vp', 'vp 1', 'Manager', 'Admin', 'Owner', 'VP', 'VP 1', 'ผู้จัดการ', 'เจ้าของ', 'แอดมิน']
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') in ['manager', 'admin', 'owner', 'vp', 'vp 1', 'Manager', 'Admin', 'Owner', 'VP', 'VP 1', 'ผู้จัดการ', 'เจ้าของ', 'แอดมิน']
           )
         )
       );
@@ -55,7 +55,7 @@ service cloud.firestore {
         isAuthenticated() && request.auth.uid == userId &&
         (
           !request.resource.data.keys().hasAny(['email']) ||
-          request.resource.data.email == request.auth.token.email
+          request.resource.data.email == request.auth.token.get('email', null)
         ) &&
         (
           !request.resource.data.keys().hasAny(['walletBalance', 'creditPoints', 'totalAccumulatedPoints']) ||
@@ -86,12 +86,13 @@ service cloud.firestore {
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['walletBalance', 'lastWalletTxId']) ||
           (
             request.resource.data.get('walletBalance', 0) >= 0 &&
+            'lastWalletTxId' in request.resource.data &&
             existsAfter(/databases/$(database)/documents/users/$(userId)/wallet_transactions/$(request.resource.data.lastWalletTxId)) &&
             (
               request.resource.data.get('walletBalance', 0) < resource.data.get('walletBalance', 0) ||
               (
                 request.resource.data.get('walletBalance', 0) > resource.data.get('walletBalance', 0) &&
-                getAfter(/databases/$(database)/documents/users/$(userId)/wallet_transactions/$(request.resource.data.lastWalletTxId)).data.type == 'REFUND'
+                getAfter(/databases/$(database)/documents/users/$(userId)/wallet_transactions/$(request.resource.data.lastWalletTxId)).data.get('type', '') == 'REFUND'
               )
             )
           )
@@ -101,7 +102,7 @@ service cloud.firestore {
         (
           // Allow setting or requesting pending_approval / pending status for oneself if isStaff remains false
           (
-            request.resource.data.role in ['pending_approval', 'pending', 'user', 'customer'] &&
+            request.resource.data.get('role', '') in ['pending_approval', 'pending', 'user', 'customer'] &&
             request.resource.data.get('isStaff', false) == false &&
             request.resource.data.get('isApproved', false) == false &&
             request.resource.data.get('isActive', false) == false &&
@@ -125,6 +126,7 @@ service cloud.firestore {
               (
                 request.resource.data.get('walletBalance', 0) < resource.data.get('walletBalance', 0) &&
                 request.resource.data.get('walletBalance', 0) >= 0 &&
+                'lastWalletTxId' in request.resource.data &&
                 existsAfter(/databases/$(database)/documents/users/$(userId)/wallet_transactions/$(request.resource.data.lastWalletTxId)) &&
                 (
                   request.resource.data.get('pendingWithdrawal', 0) == resource.data.get('pendingWithdrawal', 0) ||
@@ -142,10 +144,10 @@ service cloud.firestore {
         // 🚀 THE FIX: อนุญาตให้ลูกค้าระบุยอดตัด Wallet ตอนสั่งซื้อ โดยเช็คว่ายอดหักตรงกับ walletBalance ที่ลดลงจริงใน users
         allow create: if isStaff() || (
           isAuthenticated() && request.auth.uid == userId &&
-          request.resource.data.type == 'SPEND' &&
-          request.resource.data.amount > 0 &&
-          request.resource.data.status == 'SUCCESS' &&
-          request.resource.data.transactionId == txId &&
+          request.resource.data.get('type', '') == 'SPEND' &&
+          request.resource.data.get('amount', 0) > 0 &&
+          request.resource.data.get('status', '') == 'SUCCESS' &&
+          request.resource.data.get('transactionId', '') == txId &&
           request.resource.data.keys().hasAll(['transactionId', 'type', 'amount', 'balanceAfter', 'status', 'timestamp']) &&
           existsAfter(/databases/$(database)/documents/users/$(userId)) &&
           request.resource.data.balanceAfter == getAfter(/databases/$(database)/documents/users/$(userId)).data.get('walletBalance', 0)
@@ -201,6 +203,7 @@ service cloud.firestore {
           (
             request.resource.data.get('walletBalance', 0) < resource.data.get('walletBalance', 0) &&
             request.resource.data.get('walletBalance', 0) >= 0 &&
+            'lastWalletTxId' in request.resource.data &&
             existsAfter(/databases/$(database)/documents/artifacts/$(appId)/users/$(userId)/wallet_transactions/$(request.resource.data.lastWalletTxId)) &&
             (
               request.resource.data.get('pendingWithdrawal', 0) == resource.data.get('pendingWithdrawal', 0) ||
@@ -216,10 +219,10 @@ service cloud.firestore {
         // 🚀 THE FIX: อนุญาตให้ลูกค้าระบุยอดตัด Wallet ตอนสั่งซื้อ โดยเช็คว่ายอดหักตรงกับ walletBalance ที่ลดลงจริงใน users
         allow create: if isStaff() || (
           isAuthenticated() && request.auth.uid == userId &&
-          request.resource.data.type == 'SPEND' &&
-          request.resource.data.amount > 0 &&
-          request.resource.data.status == 'SUCCESS' &&
-          request.resource.data.transactionId == txId &&
+          request.resource.data.get('type', '') == 'SPEND' &&
+          request.resource.data.get('amount', 0) > 0 &&
+          request.resource.data.get('status', '') == 'SUCCESS' &&
+          request.resource.data.get('transactionId', '') == txId &&
           request.resource.data.keys().hasAll(['transactionId', 'type', 'amount', 'balanceAfter', 'status', 'timestamp']) &&
           existsAfter(/databases/$(database)/documents/artifacts/$(appId)/users/$(userId)) &&
           request.resource.data.balanceAfter == getAfter(/databases/$(database)/documents/artifacts/$(appId)/users/$(userId)).data.get('walletBalance', 0)
@@ -284,8 +287,9 @@ service cloud.firestore {
           (
             request.resource.data.get('stockQuantity', 0) >= 0 &&
             request.resource.data.get('stockQuantity', 0) < resource.data.get('stockQuantity', 0) &&
+            'lastOrderId' in request.resource.data &&
             existsAfter(/databases/$(database)/documents/orders/$(request.resource.data.lastOrderId)) &&
-            getAfter(/databases/$(database)/documents/orders/$(request.resource.data.lastOrderId)).data.userId == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/orders/$(request.resource.data.lastOrderId)).data.get('userId', '') == request.auth.uid &&
             request.resource.data.get('stockQuantity', 0) == (resource.data.get('stockQuantity', 0) - (request.resource.data.get('stats', {}).get('sold', 0) - resource.data.get('stats', {}).get('sold', 0)))
           )
         )
@@ -306,10 +310,10 @@ service cloud.firestore {
     // 3. ระบบบิลและการเงิน (Orders & Credit)
     match /orders/{orderId} {
       // 🛡️ Short-circuit customer ownership before isStaff() to eliminate spurious DB reads for customers lacking claims
-      allow read: if (isAuthenticated() && (resource == null || resource.data.userId == request.auth.uid || resource.data.customer.uid == request.auth.uid)) || isStaff();
+      allow read: if (isAuthenticated() && (resource == null || resource.data.get('userId', '') == request.auth.uid || resource.data.get('customer', {}).get('uid', '') == request.auth.uid)) || isStaff();
       // 🚀 THE FIX: อนุญาตให้สร้างออเดอร์โดยจำกัดสถานะ แต่ลบเพดาน pendingCredits ออกเพราะ Backoffice จะคำนวณใหม่เสมอ (Zero-Trust)
       allow create: if isStaff() || (
-        isAuthenticated() && request.auth.uid == request.resource.data.userId &&
+        isAuthenticated() && request.auth.uid == request.resource.data.get('userId', '') &&
         (!request.resource.data.keys().hasAny(['paymentStatus']) || request.resource.data.paymentStatus == 'pending') &&
         (!request.resource.data.keys().hasAny(['status']) || request.resource.data.status in ['pending', 'pending_payment', 'pending_payment_verification']) &&
         (!request.resource.data.keys().hasAny(['orderStatus']) || request.resource.data.orderStatus in ['pending', 'pending_payment', 'pending_payment_verification']) &&
@@ -318,21 +322,21 @@ service cloud.firestore {
         (!request.resource.data.keys().hasAny(['totals']) || request.resource.data.totals.netTotal >= 0)
       );
       allow update: if isStaff() || (
-        isAuthenticated() && resource.data.userId == request.auth.uid &&
+        isAuthenticated() && resource.data.get('userId', '') == request.auth.uid &&
         (
           (
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'orderStatus', 'receivedAt', 'cancelledBy', 'cancelledAt', 'updatedAt', 'pendingCredits', 'paymentSlipUrl']) &&
             (
-              (request.resource.data.status == 'received' && resource.data.status in ['shipped', 'completed', 'approved', 'paid']) ||
-              (request.resource.data.status == 'cancelled' && resource.data.status in ['pending', 'pending_payment']) ||
-              (request.resource.data.status == 'pending_payment_verification' && resource.data.status in ['pending', 'pending_payment', 'pending_payment_verification'])
+              (request.resource.data.get('status', '') == 'received' && resource.data.get('status', '') in ['shipped', 'completed', 'approved', 'paid']) ||
+              (request.resource.data.get('status', '') == 'cancelled' && resource.data.get('status', '') in ['pending', 'pending_payment']) ||
+              (request.resource.data.get('status', '') == 'pending_payment_verification' && resource.data.get('status', '') in ['pending', 'pending_payment', 'pending_payment_verification'])
             )
           ) ||
           (
             // 🛡️ PDPA Right to Erasure: อนุญาตให้เจ้าของออเดอร์เซ็นเซอร์ข้อมูลส่วนบุคคลของตัวเองในออเดอร์เก่าได้ (ห้ามแก้ข้อมูลการเงิน)
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customer', 'updatedAt']) &&
-            request.resource.data.customer.displayName == 'ผู้ใช้งานที่ถูกลบ' &&
-            request.resource.data.customer.phone == ''
+            request.resource.data.get('customer', {}).get('displayName', '') == 'ผู้ใช้งานที่ถูกลบ' &&
+            request.resource.data.get('customer', {}).get('phone', '') == ''
           )
         )
       );
@@ -344,18 +348,18 @@ service cloud.firestore {
 
     match /credit_transactions/{txId} {
       // ลูกค้าดูประวัติเครดิตตัวเองได้ หรือพนักงานดูได้ทั้งหมด
-      allow read: if isStaff() || (isAuthenticated() && resource.data.uid == request.auth.uid);
+      allow read: if isStaff() || (isAuthenticated() && resource.data.get('uid', '') == request.auth.uid);
       // 🔒 Immutability Guard: อนุญาตเฉพาะสร้างรายการใหม่ (Append-Only) ห้ามแก้ไขหรือลบประวัติการเงิน
-      allow create: if isStaff() || (isAuthenticated() && request.resource.data.uid == request.auth.uid);
+      allow create: if isStaff() || (isAuthenticated() && request.resource.data.get('uid', '') == request.auth.uid);
       allow update, delete: if false;
     }
 
     // 3.1 ธุรกรรมสต๊อกและประวัติการเคลื่อนไหวสินค้ากลาง (Canonical Transactions Ledger)
     match /transactions/{txId} {
       // พนักงานดูได้ทั้งหมด หรือลูกค้าดูเฉพาะธุรกรรมที่ตนเองสร้างได้
-      allow read: if isStaff() || (isAuthenticated() && (resource == null || resource.data.createdBy == request.auth.uid));
+      allow read: if isStaff() || (isAuthenticated() && (resource == null || resource.data.get('createdBy', '') == request.auth.uid));
       // อนุญาตให้พนักงาน หรือลูกค้า (กดยกเลิกออเดอร์หน้าร้าน) สร้างได้
-      allow create: if isStaff() || (isAuthenticated() && request.resource.data.createdBy == request.auth.uid);
+      allow create: if isStaff() || (isAuthenticated() && request.resource.data.get('createdBy', '') == request.auth.uid);
       allow update, delete: if isStaff();
     }
 
@@ -371,22 +375,22 @@ service cloud.firestore {
     match /todos/{todoId} {
       allow read: if isStaff() || (isAuthenticated() && (
         resource == null ||
-        resource.data.createdByUid == request.auth.uid || 
-        resource.data.createdBy == request.auth.uid || 
-        resource.data.customerUid == request.auth.uid || 
-        resource.data.uid == request.auth.uid ||
-        resource.data.userId == request.auth.uid ||
-        resource.data.partnerId == request.auth.uid
+        resource.data.get('createdByUid', '') == request.auth.uid || 
+        resource.data.get('createdBy', '') == request.auth.uid || 
+        resource.data.get('customerUid', '') == request.auth.uid || 
+        resource.data.get('uid', '') == request.auth.uid ||
+        resource.data.get('userId', '') == request.auth.uid ||
+        resource.data.get('partnerId', '') == request.auth.uid
       ));
       allow create: if isStaff() || (isAuthenticated() && (
-        request.resource.data.createdByUid == request.auth.uid || 
-        request.resource.data.createdBy == request.auth.uid ||
-        request.resource.data.userId == request.auth.uid ||
-        request.resource.data.targetUid == request.auth.uid ||
-        request.resource.data.partnerId == request.auth.uid
+        request.resource.data.get('createdByUid', '') == request.auth.uid || 
+        request.resource.data.get('createdBy', '') == request.auth.uid ||
+        request.resource.data.get('userId', '') == request.auth.uid ||
+        request.resource.data.get('targetUid', '') == request.auth.uid ||
+        request.resource.data.get('partnerId', '') == request.auth.uid
       ) && (
         // 🚀 THE FIX: บังคับสถานะ Todo ให้เป็น pending หรือ todo เท่านั้น ป้องกันแฮกสร้างงานที่ผ่านการอนุมัติแล้ว
-        request.resource.data.status in ['todo', 'pending', 'pending_manager', 'waiting_item', 'PENDING']
+        request.resource.data.get('status', '') in ['todo', 'pending', 'pending_manager', 'waiting_item', 'PENDING']
       ) && (
         // 🛡️ ป้องกันแฮกเกอร์แอบสร้างงานสงวนสิทธิ์ของพนักงาน/ผู้จัดการ (อนุญาตเฉพาะ STAFF_APPROVAL หรือ PRODUCT_KNOWLEDGE_APPROVAL ที่มีแต้มรางวัล <= 2)
         (
@@ -424,12 +428,12 @@ service cloud.firestore {
           'WALLET_WITHDRAWAL', 'LEAVE_APPROVAL'
         ])
       )) || (isAuthenticated() && (
-        resource.data.createdByUid == request.auth.uid || 
-        resource.data.createdBy == request.auth.uid || 
-        resource.data.customerUid == request.auth.uid || 
-        resource.data.uid == request.auth.uid ||
-        resource.data.userId == request.auth.uid ||
-        resource.data.partnerId == request.auth.uid
+        resource.data.get('createdByUid', '') == request.auth.uid || 
+        resource.data.get('createdBy', '') == request.auth.uid || 
+        resource.data.get('customerUid', '') == request.auth.uid || 
+        resource.data.get('uid', '') == request.auth.uid ||
+        resource.data.get('userId', '') == request.auth.uid ||
+        resource.data.get('partnerId', '') == request.auth.uid
       ) && (
         // 🚀 THE FIX: กรณีคำร้องโฆษณา/นามบัตร พาร์ทเนอร์แก้ไขรายละเอียดเพื่อส่งตรวจใหม่ได้ โดยสถานะต้องคงเป็น pending
         (
@@ -441,34 +445,34 @@ service cloud.firestore {
         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'type', 'amount', 'completedAt', 'title', 'description', 'taskType'])
       ));
       allow delete: if isStaff() || (isAuthenticated() && (
-        resource.data.createdByUid == request.auth.uid || 
-        resource.data.createdBy == request.auth.uid ||
-        resource.data.partnerId == request.auth.uid
+        resource.data.get('createdByUid', '') == request.auth.uid || 
+        resource.data.get('createdBy', '') == request.auth.uid ||
+        resource.data.get('partnerId', '') == request.auth.uid
       ));
     }
     
     // 4.1 สินค้ายังไม่มีจำหน่าย (Sourcing Requests)
     match /sourcing_requests/{reqId} {
       // 🛡️ คุ้มครองข้อมูลส่วนบุคคล (PII & IDOR Protection): สงวนสิทธิ์การอ่านเฉพาะเจ้าของคำขอหรือพนักงานร้านเท่านั้น
-      allow read: if isStaff() || (isAuthenticated() && (resource == null || resource.data.userId == request.auth.uid || resource.data.createdByUid == request.auth.uid));
+      allow read: if isStaff() || (isAuthenticated() && (resource == null || resource.data.get('userId', '') == request.auth.uid || resource.data.get('createdByUid', '') == request.auth.uid));
       allow create: if isAuthenticated() || isStaff();
-      allow update: if isStaff() || (isAuthenticated() && (resource.data.userId == request.auth.uid || resource.data.createdByUid == request.auth.uid));
-      allow delete: if isStaff() || (isAuthenticated() && (resource.data.userId == request.auth.uid || resource.data.createdByUid == request.auth.uid));
+      allow update: if isStaff() || (isAuthenticated() && (resource.data.get('userId', '') == request.auth.uid || resource.data.get('createdByUid', '') == request.auth.uid));
+      allow delete: if isStaff() || (isAuthenticated() && (resource.data.get('userId', '') == request.auth.uid || resource.data.get('createdByUid', '') == request.auth.uid));
     }
 
     match /claims/{claimId} {
       allow read: if isStaff() || (isAuthenticated() && (
         resource == null ||
-        resource.data.customerUid == request.auth.uid ||
-        resource.data.createdByUid == request.auth.uid ||
-        resource.data.requestedBy == request.auth.uid ||
-        (('payload' in resource.data) && resource.data.payload.customerUid == request.auth.uid)
+        resource.data.get('customerUid', '') == request.auth.uid ||
+        resource.data.get('createdByUid', '') == request.auth.uid ||
+        resource.data.get('requestedBy', '') == request.auth.uid ||
+        resource.data.get('payload', {}).get('customerUid', '') == request.auth.uid
       ));
       allow create: if isStaff() || (isAuthenticated() && (
-        request.resource.data.customerUid == request.auth.uid ||
-        request.resource.data.createdByUid == request.auth.uid ||
-        request.resource.data.requestedBy == request.auth.uid ||
-        (('payload' in request.resource.data) && request.resource.data.payload.customerUid == request.auth.uid)
+        request.resource.data.get('customerUid', '') == request.auth.uid ||
+        request.resource.data.get('createdByUid', '') == request.auth.uid ||
+        request.resource.data.get('requestedBy', '') == request.auth.uid ||
+        request.resource.data.get('payload', {}).get('customerUid', '') == request.auth.uid
       ) && (
         !('status' in request.resource.data) || 
         request.resource.data.status in ['pending_manager', 'pending']
@@ -476,22 +480,22 @@ service cloud.firestore {
       allow update: if isManagerOrAdmin() || (
         isStaff() && (
           (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['type', 'amount']) ||
-           (request.resource.data.type in ['CANCEL_CLAIM_APPROVAL', 'CANCEL_EXCHANGE_APPROVAL', 'CANCEL_RETURN_APPROVAL'] &&
-            request.resource.data.status == 'pending_manager' &&
+           (request.resource.data.get('type', '') in ['CANCEL_CLAIM_APPROVAL', 'CANCEL_EXCHANGE_APPROVAL', 'CANCEL_RETURN_APPROVAL'] &&
+            request.resource.data.get('status', '') == 'pending_manager' &&
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['amount']))) &&
           (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['status']) || 
            request.resource.data.status in ['pending_manager', 'approved', 'arrived', 'processing'])
         )
       ) || (isAuthenticated() && (
         resource == null ||
-        resource.data.customerUid == request.auth.uid ||
-        resource.data.createdByUid == request.auth.uid ||
-        resource.data.requestedBy == request.auth.uid ||
-        (('payload' in resource.data) && resource.data.payload.customerUid == request.auth.uid)
+        resource.data.get('customerUid', '') == request.auth.uid ||
+        resource.data.get('createdByUid', '') == request.auth.uid ||
+        resource.data.get('requestedBy', '') == request.auth.uid ||
+        resource.data.get('payload', {}).get('customerUid', '') == request.auth.uid
       ) && (
         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'type', 'amount', 'payload']) ||
         (
-          resource.data.status == 'waiting_item' &&
+          resource.data.get('status', '') == 'waiting_item' &&
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'type', 'amount']) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payload', 'updatedAt', 'trackingNo'])
         )

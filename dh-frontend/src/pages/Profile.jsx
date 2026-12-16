@@ -134,6 +134,28 @@ const Profile = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-in fade-in duration-500">
+      {effectiveUser?.status === 'merged' && (
+        <div className="mb-6 rounded-[8px] bg-amber-50 border border-amber-200 px-4 py-3.5 text-amber-950 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-sm font-bold">
+              บัญชีนี้ถูกรวมข้อมูลไปยังบัญชีหลักเรียบร้อยแล้ว
+            </p>
+            <p className="text-xs text-amber-800">
+              {effectiveUser?.mergedIntoEmail
+                ? `กรุณาออกจากระบบและเข้าสู่ระบบด้วยอีเมลหลัก (${effectiveUser.mergedIntoEmail}) เพื่อใช้งานแต้ม ประวัติบิล และข้อมูลร้านทั้งหมด`
+                : 'กรุณาออกจากระบบและเข้าสู่ระบบด้วยอีเมลบัญชีหลักของคุณ เพื่อใช้งานแต้มและประวัติทั้งหมด'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="px-3.5 py-2 rounded-[6px] bg-amber-900 hover:bg-amber-800 text-white text-xs font-bold shrink-0 transition-colors"
+          >
+            ออกจากระบบเพื่อสลับบัญชี
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-col lg:flex-row gap-8">
         
         {/* 📚 Sidebar Navigation */}
