@@ -42,6 +42,24 @@ import {
 } from '../utils/billingV2SmartSearch';
 import BillingV2SearchToolbar from './BillingV2SearchToolbar';
 
+function buildSuggestedReceiptId(rawQuery) {
+  const q = String(rawQuery || '').trim();
+  if (!q) return null;
+  const yy = String(new Date().getFullYear()).slice(-2);
+  if (/^\d{1,5}$/.test(q)) {
+    return `DH-${yy}-${q.padStart(4, '0')}`;
+  }
+  const shortMatch = q.match(/^(\d{2})-(\d{1,5})$/);
+  if (shortMatch) {
+    return `DH-${shortMatch[1]}-${shortMatch[2].padStart(4, '0')}`;
+  }
+  const fullMatch = q.match(/^dh-?(\d{2})-?(\d{1,5})$/i);
+  if (fullMatch) {
+    return `DH-${fullMatch[1]}-${fullMatch[2].padStart(4, '0')}`;
+  }
+  return null;
+}
+
 export default function ReceiptListView({
   orders,
   filteredOrders,
@@ -100,6 +118,10 @@ export default function ReceiptListView({
     [smartQueryText, dynamicOptions.staffList, dynamicOptions.banks]
   );
   const parsedQuery = controlledParsedQuery ?? localParsedQuery;
+  const suggestedReceiptId = useMemo(
+    () => buildSuggestedReceiptId(smartQueryText),
+    [smartQueryText]
+  );
 
   const handleChangeSmartQuery =
     controlledOnChangeSmartQuery ??
@@ -353,6 +375,36 @@ export default function ReceiptListView({
                     <p className="text-[13px]">
                       ลองเปลี่ยนคำค้นหา หรือล้างตัวกรองสถานะเพื่อดูรายการทั้งหมด
                     </p>
+                    <div className="mt-1.5 px-4 py-2.5 rounded-xl bg-amber-50/90 border border-amber-200 text-slate-700 text-[13px] max-w-lg leading-relaxed shadow-xs">
+                      <span className="mr-1.5" aria-hidden="true">⚠️</span>
+                      <strong className="text-red-600">หากเป็นใบเสร็จเก่า</strong> กรุณาใส่
+                      <span className="text-red-600 font-semibold">เลขที่ใบเสร็จแบบเต็ม</span> เช่น{' '}
+                      <code className="px-1.5 py-0.5 rounded bg-white border border-amber-300 font-semibold text-slate-900 bv2-num">
+                        DH-XX-XXXX
+                      </code>{' '}
+                      แล้วกด <span className="text-red-600 font-semibold">Enter</span> เพื่อค้นหาจากระบบทั้งหมด
+                    </div>
+                    {suggestedReceiptId && (
+                      <div className="mt-1 flex flex-wrap items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-50/90 border border-blue-200 text-[13px] text-slate-700 max-w-lg">
+                        <span>
+                          คุณกำลังจะหาใบเสร็จ{' '}
+                          <strong className="text-blue-800 bv2-num">{suggestedReceiptId}</strong>{' '}
+                          ใช่หรือไม่?
+                        </span>
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[12.5px] font-semibold shadow-xs transition-colors cursor-pointer"
+                          onClick={() => {
+                            handleChangeSmartQuery(suggestedReceiptId);
+                            if (typeof onTriggerServerSearch === 'function') {
+                              onTriggerServerSearch(suggestedReceiptId);
+                            }
+                          }}
+                        >
+                          ค้นหา {suggestedReceiptId} ทันที
+                        </button>
+                      </div>
+                    )}
                     {(filter !== 'All' || smartQueryText || periodPreset !== 'recent' || advancedResult.count !== filteredOrders.length) && (
                       <button
                         type="button"

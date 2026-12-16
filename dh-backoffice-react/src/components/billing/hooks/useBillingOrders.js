@@ -652,8 +652,9 @@ export default function useBillingOrders({
         };
     }, [searchQuery, autoServerSearch, enableFullSearchIndex, mergeIndexMatchesWithRecent]);
 
-    const triggerServerSearch = useCallback(() => {
-        return runSearchQuery(searchQuery, true);
+    const triggerServerSearch = useCallback((overrideQuery) => {
+        const target = typeof overrideQuery === 'string' ? overrideQuery : searchQuery;
+        return runSearchQuery(target, true);
     }, [runSearchQuery, searchQuery]);
 
     // Memoize enriched orders to avoid rebuilding objects on every UI re-render
