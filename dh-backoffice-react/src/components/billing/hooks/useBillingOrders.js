@@ -5,11 +5,33 @@ import { billingQueryService } from '../../../firebase/billingQueryService';
 import { getStaffNickname } from 'dh-shared/src/utils/staffUtils';
 import { readCachedOrders, writeCachedOrders } from '../../../firebase/orderCacheService';
 import {
+    fetchFullOrderById,
     getOrderSearchIndexCount,
     getRecentOrdersFromLocalIndex,
     hydrateOrderSearchIndex,
-    searchOrdersInLocalIndex
+    searchOrdersInLocalIndex,
+    upsertOrderInSearchIndex
 } from '../../../firebase/orderSearchIndexService';
+
+const probedMissingReceiptIds = new Set();
+
+const resolveCandidateReceiptId = (rawTerm) => {
+    const q = String(rawTerm || '').trim();
+    if (!q) return null;
+    const yy = String(new Date().getFullYear()).slice(-2);
+    if (/^\d{3,5}$/.test(q)) {
+        return `DH-${yy}-${q.padStart(4, '0')}`;
+    }
+    const shortMatch = q.match(/^(\d{2})-(\d{3,5})$/);
+    if (shortMatch) {
+        return `DH-${shortMatch[1]}-${shortMatch[2].padStart(4, '0')}`;
+    }
+    const fullMatch = q.match(/^dh-?(\d{2})-?(\d{3,5})$/i);
+    if (fullMatch) {
+        return `DH-${fullMatch[1]}-${fullMatch[2].padStart(4, '0')}`;
+    }
+    return null;
+};
 
 const getTodayIsoLocal = () => {
     const d = new Date();
@@ -108,6 +130,7 @@ export function resetBillingOrdersSingleton() {
     singletonServiceMap = {};
     singletonStaffMap = null;
     singletonStaffPromise = null;
+    probedMissingReceiptIds.clear();
     singletonOrderListeners.clear();
     singletonTodoListeners.clear();
     if (typeof window !== 'undefined') {
@@ -608,8 +631,28 @@ export default function useBillingOrders({
                 }
                 const indexMatches = searchOrdersInLocalIndex(trimmedQuery);
                 if (isCancelled) return;
+                const merged = mergeIndexMatchesWithRecent(indexMatches);
                 hasServerSearchResultsRef.current = indexMatches.length > 0;
-                setOrders(mergeIndexMatchesWithRecent(indexMatches));
+                setOrders(merged);
+
+                // Auto 1-Read Smart Lookup: if user typed 3-5 digits (e.g. "0634") or partial/full DH-XX-XXXX
+                // and the exact receipt is missing from local cache, fetch that single doc directly and auto-heal index.
+                const candidateId = resolveCandidateReceiptId(trimmedQuery);
+                const alreadyInResults = candidateId && merged.some(
+                    (o) => String(o.orderId || o.id || '').toUpperCase() === candidateId
+                );
+                if (candidateId && !alreadyInResults && !probedMissingReceiptIds.has(candidateId)) {
+                    const directOrder = await fetchFullOrderById(candidateId);
+                    if (isCancelled) return;
+                    const stat = String(directOrder?.orderStatus || directOrder?.status || '').toLowerCase();
+                    if (directOrder && stat !== 'superseded') {
+                        upsertOrderInSearchIndex(directOrder, candidateId).catch(() => {});
+                        hasServerSearchResultsRef.current = true;
+                        setOrders(mergeOrderIntoList(merged, directOrder));
+                    } else {
+                        probedMissingReceiptIds.add(candidateId);
+                    }
+                }
             };
             const timer = setTimeout(runLocalIndexSearch, 180);
             return () => {

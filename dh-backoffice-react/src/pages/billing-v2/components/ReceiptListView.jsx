@@ -41,6 +41,7 @@ import {
   parseSmartQuery
 } from '../utils/billingV2SmartSearch';
 import BillingV2SearchToolbar from './BillingV2SearchToolbar';
+import { HighlightText } from './form/HighlightMatch';
 
 function buildSuggestedReceiptId(rawQuery) {
   const q = String(rawQuery || '').trim();
@@ -118,6 +119,10 @@ export default function ReceiptListView({
     [smartQueryText, dynamicOptions.staffList, dynamicOptions.banks]
   );
   const parsedQuery = controlledParsedQuery ?? localParsedQuery;
+  const highlightTerms = useMemo(
+    () => (parsedQuery?.freeTokens || []).filter((t) => t && t.length >= 2),
+    [parsedQuery?.freeTokens]
+  );
   const suggestedReceiptId = useMemo(
     () => buildSuggestedReceiptId(smartQueryText),
     [smartQueryText]
@@ -452,7 +457,7 @@ export default function ReceiptListView({
                     <td>
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-blue-600 font-semibold bv2-num whitespace-nowrap">
-                          {orderId}
+                          <HighlightText text={orderId} strongTerms={highlightTerms} />
                         </span>
                         {fromWeb && (
                           <span
@@ -502,7 +507,9 @@ export default function ReceiptListView({
                         {trackingNum ? (
                           <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-mono font-medium max-w-[180px]">
                             <Package size={11} className="text-teal-600 shrink-0" />
-                            <span className="truncate">{trackingNum}</span>
+                            <span className="truncate">
+                              <HighlightText text={trackingNum} strongTerms={highlightTerms} />
+                            </span>
                             <button
                               type="button"
                               onClick={(e) => handleCopyRowTracking(e, rowKey, trackingNum)}
@@ -524,16 +531,20 @@ export default function ReceiptListView({
 
                     <td>
                       <div className="font-medium text-slate-900 max-w-[240px] truncate">
-                        {customerName}
+                        <HighlightText text={customerName} strongTerms={highlightTerms} />
                       </div>
-                      <div className="text-[11.5px] text-slate-500 bv2-num">{customerPhone}</div>
+                      <div className="text-[11.5px] text-slate-500 bv2-num">
+                        <HighlightText text={customerPhone} strongTerms={highlightTerms} />
+                      </div>
                     </td>
 
                     <td className="text-slate-700 whitespace-nowrap">{bankLabel}</td>
 
                     <td>
                       {staffNick ? (
-                        <span className="text-slate-700">{staffNick}</span>
+                        <span className="text-slate-700">
+                          <HighlightText text={staffNick} strongTerms={highlightTerms} />
+                        </span>
                       ) : (
                         <span className="text-amber-600 font-medium text-[12.5px]">
                           ยังไม่ตรวจสอบ
