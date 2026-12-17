@@ -12,8 +12,10 @@ const ImageCard = ({ image, onCompare, isComparing }) => {
   };
 
   return (
-    <div className={`group relative break-inside-avoid mb-4 rounded-md overflow-hidden bg-(--dh-bg-base) shadow-xs hover:shadow-lg transition-all duration-300 border ${isComparing ? 'border-(--dh-accent) shadow-[0_0_15px_var(--dh-accent-light)]' : 'border-(--dh-border)'}`}>
-      <img src={image.url} alt={image.title} className="w-full object-cover" loading="lazy" />
+    <div className={`group relative rounded-md overflow-hidden bg-(--dh-bg-base) shadow-xs hover:shadow-lg transition-all duration-300 border ${isComparing ? 'border-(--dh-accent) shadow-[0_0_15px_var(--dh-accent-light)]' : 'border-(--dh-border)'}`}>
+      <div className="aspect-square w-full bg-slate-100 overflow-hidden">
+        <img src={image.url} alt={image.title} className="w-full h-full object-cover" loading="lazy" />
+      </div>
       
       {/* Hover Overlay */}
       <div className={`absolute inset-0 bg-black/60 transition-opacity duration-300 flex flex-col justify-between p-4 ${isComparing ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
