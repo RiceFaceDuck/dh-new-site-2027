@@ -138,10 +138,10 @@ export default function ReceiptOverlayLeftRail({
           type="button"
           disabled={isSaving}
           onClick={() => onSaveNotes?.()}
-          className="w-full h-9 px-3.5 rounded-[8px] bg-emerald-600 hover:bg-emerald-700 text-white text-[12.5px] font-semibold shadow-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-55"
+          className="w-full h-10 px-4 rounded-[10px] bg-gradient-to-b from-amber-300 via-yellow-400 to-amber-500 hover:from-amber-200 hover:via-yellow-300 hover:to-amber-400 active:scale-[0.99] text-slate-950 border border-slate-900/25 text-[13.5px] font-bold shadow-[0_3px_10px_rgba(15,23,42,0.18)] flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-55"
         >
-          <Save size={14} />
-          <span>{isSaving ? 'กำลังบันทึก...' : 'บันทึกโน๊ตติดบิล'}</span>
+          <Save size={15} strokeWidth={2.4} />
+          <span>{isSaving ? 'กำลังบันทึก...' : 'บันทึก'}</span>
         </button>
       )}
     </div>
