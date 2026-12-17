@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Printer, Truck, X, ZoomIn } from 'lucide-react';
 import { convertToThaiBahtText, getRenderableImageUrl, handleImageError } from 'dh-shared';
 import { ReceiptA5Sheets } from '../../../../components/billing/pos/ReceiptTemplate';
+import ReceiptItemsOverlayLayer from '../overlay-notes/ReceiptItemsOverlayLayer';
 
 const A5_BASE_W = 559;
 const A5_BASE_H = 794;
@@ -344,6 +345,13 @@ export function FullscreenA5Modal({
                 format={a5Format}
                 convertToThaiBahtText={convertToThaiBahtText}
                 containerId="bv2-fullscreen-printable-receipt"
+                renderItemsOverlay={({ pageIndex }) => (
+                  <ReceiptItemsOverlayLayer
+                    notes={selectedOrder?.receiptOverlayNotes || []}
+                    pageIndex={pageIndex}
+                    interactive={false}
+                  />
+                )}
               />
             </div>
           </div>

@@ -275,6 +275,36 @@ export function useReceiptSplitActions({
     }
   }, [currentStaffNickname, docId, isUploadingTrackingImage, onTrackingUpdated, selectedOrder, userUid]);
 
+  const handleSaveOverlayNotes = useCallback(
+    async (overlayNotes) => {
+      if (!docId) return false;
+      try {
+        const savedNotes = await billingStatusTransaction.updateOrderOverlayNotes(
+          docId,
+          overlayNotes,
+          selectedOrder,
+          userUid || 'system',
+          currentStaffNickname
+        );
+        onTrackingUpdated?.({
+          ...selectedOrder,
+          id: docId,
+          receiptOverlayNotes: savedNotes
+        });
+        toast.success(
+          savedNotes.length > 0
+            ? `บันทึกโน๊ตติดบิล (${savedNotes.length} ข้อความ) เรียบร้อย`
+            : 'ล้างโน๊ตติดบิลเรียบร้อย'
+        );
+        return true;
+      } catch (err) {
+        console.error('[BillingV2] Save overlay notes error:', err);
+        return false;
+      }
+    },
+    [currentStaffNickname, docId, onTrackingUpdated, selectedOrder, userUid]
+  );
+
   return {
     hasManagerAccess,
     currentStaffNickname,
@@ -291,6 +321,7 @@ export function useReceiptSplitActions({
     handleDeleteDraft,
     handleSaveTracking,
     handleUploadTrackingImage,
-    handleRemoveTrackingImage
+    handleRemoveTrackingImage,
+    handleSaveOverlayNotes
   };
 }

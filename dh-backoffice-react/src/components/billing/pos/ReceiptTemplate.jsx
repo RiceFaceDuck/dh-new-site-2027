@@ -409,9 +409,17 @@ export function printA5Element(printContent, orderId = 'Draft', printMode = 'bot
                 .copy-page .receipt-signatures-row.has-copy-slip > .receipt-sig-col {
                     padding-top: 18px !important;
                 }
-                .copy-page .receipt-page-container *:not(.receipt-qty-multi) {
+                .copy-page .receipt-page-container *:not(.receipt-qty-multi):not(.receipt-overlay-note-text) {
                     color: #0f172a !important;
                     border-color: #cbd5e1 !important;
+                }
+                .receipt-overlay-ui-only {
+                    display: none !important;
+                }
+                .receipt-overlay-note-box {
+                    border-color: transparent !important;
+                    background: transparent !important;
+                    box-shadow: none !important;
                 }
                 .copy-page .receipt-page-container .text-slate-300 {
                     color: #cbd5e1 !important;
@@ -562,6 +570,7 @@ export function ReceiptA5Sheets({
     convertToThaiBahtText,
     containerId = 'printable-receipt',
     onItemNameClick = null,
+    renderItemsOverlay = null,
     ...restProps
 }) {
     const { profile } = useAuth();
@@ -648,14 +657,19 @@ export function ReceiptA5Sheets({
                             totalPages={pageChunks.length}
                         />
 
-                        <ReceiptItems
-                            items={paddedChunk}
-                            startIndex={pageIdx * 8}
-                            format={format}
-                            vatType={vatBreakdown?.vatType}
-                            vatRate={vatBreakdown?.vatRate}
-                            onItemNameClick={onItemNameClick}
-                        />
+                        <div className="relative">
+                            <ReceiptItems
+                                items={paddedChunk}
+                                startIndex={pageIdx * 8}
+                                format={format}
+                                vatType={vatBreakdown?.vatType}
+                                vatRate={vatBreakdown?.vatRate}
+                                onItemNameClick={onItemNameClick}
+                            />
+                            {typeof renderItemsOverlay === 'function'
+                                ? renderItemsOverlay({ pageIndex: pageIdx })
+                                : null}
+                        </div>
 
                         <ReceiptFooter
                             _thaiBahtText={convertToThaiBahtText ? convertToThaiBahtText(_payableTotal) : ''}

@@ -545,6 +545,39 @@ export const billingStatusTransaction = {
     })(), 'เกิดข้อผิดพลาดในการบันทึกเลขพัสดุ');
   },
 
+  /**
+   * Update only receiptOverlayNotes on an order (0 Reads, 1 Write)
+   * without touching stock, financial totals, or order status.
+   */
+  updateOrderOverlayNotes: async (docId, overlayNotes = [], currentOrder = null, actorUid = 'system', actorName = '') => {
+    return withToastError((async () => {
+      if (!docId) throw new Error('ไม่พบรหัสเอกสารของบิล');
+      const actualActorUid = actorUid || 'system';
+      const safeNotes = Array.isArray(overlayNotes) ? overlayNotes : [];
+      const docRef = doc(db, COLLECTION_NAME, docId);
+
+      await updateDoc(docRef, {
+        receiptOverlayNotes: safeNotes,
+        updatedAt: serverTimestamp(),
+        overlayNotesUpdatedAt: serverTimestamp(),
+        overlayNotesUpdatedBy: actorName || actualActorUid
+      });
+
+      const displayId = currentOrder?.orderId || docId;
+      await historyService.addLog(
+        'Billing',
+        'Update',
+        displayId,
+        safeNotes.length > 0
+          ? `บันทึกข้อความโน๊ตบนบิล (${safeNotes.length} รายการ)`
+          : 'ล้างข้อความโน๊ตบนบิล',
+        actualActorUid
+      );
+
+      return safeNotes;
+    })(), 'เกิดข้อผิดพลาดในการบันทึกโน๊ตบนบิล');
+  },
+
   markOrderAsCompleted: async (orderId, actorUid) => {
     return withToastError((async () => {
       const actualActorUid = actorUid || 'system';

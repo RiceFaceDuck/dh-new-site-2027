@@ -28,6 +28,9 @@ const getDefaultA5Format = (order) => {
   return order?.receiptFormat || 'short';
 };
 import { useReceiptSplitActions } from '../hooks/useReceiptSplitActions';
+import { useReceiptOverlayNotes } from '../hooks/useReceiptOverlayNotes';
+import ReceiptOverlayLeftRail from './overlay-notes/ReceiptOverlayLeftRail';
+import ReceiptItemsOverlayLayer from './overlay-notes/ReceiptItemsOverlayLayer';
 import CompactChatReceipt from './CompactChatReceipt';
 import TrackingInspectorCard from './TrackingInspectorCard';
 import { FullscreenA5Modal, SlipLightboxModal, TrackingImageLightboxModal } from './modals/ReceiptSplitLightboxes';
@@ -115,7 +118,8 @@ export default function ReceiptSplitView({
     handleDeleteDraft,
     handleSaveTracking,
     handleUploadTrackingImage,
-    handleRemoveTrackingImage
+    handleRemoveTrackingImage,
+    handleSaveOverlayNotes
   } = useReceiptSplitActions({
     selectedOrder,
     orderId,
@@ -126,6 +130,26 @@ export default function ReceiptSplitView({
     onOrderMutated,
     onTrackingUpdated,
     onCloseMoreMenu: closeMoreMenu
+  });
+
+  const {
+    notes: overlayNotes,
+    selectedNoteId: selectedOverlayNoteId,
+    selectedNote: selectedOverlayNote,
+    editingNoteId: editingOverlayNoteId,
+    isDirty: isOverlayDirty,
+    isSaving: isSavingOverlayNotes,
+    setSelectedNoteId: setSelectedOverlayNoteId,
+    setEditingNoteId: setEditingOverlayNoteId,
+    addNote: handleAddOverlayNote,
+    updateNote: handleUpdateOverlayNote,
+    deleteNote: handleDeleteOverlayNote,
+    clearSelection: clearOverlaySelection,
+    saveNotes: handlePersistOverlayNotes
+  } = useReceiptOverlayNotes({
+    orderKey: docId,
+    initialNotes: selectedOrder?.receiptOverlayNotes,
+    onSaveNotes: handleSaveOverlayNotes
   });
 
   // Sync format when switching selected order
@@ -190,7 +214,7 @@ export default function ReceiptSplitView({
       const el = canvasRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const railReserveW = rect.width >= 760 ? 256 : 48;
+      const railReserveW = rect.width >= 960 ? 452 : rect.width >= 760 ? 256 : 48;
       const availW = Math.max(240, rect.width - 40 - railReserveW);
       const availH = Math.max(280, rect.height - 40);
       const nextScale = Math.min(1, availW / A5_BASE_W, availH / A5_BASE_H);
@@ -230,7 +254,10 @@ export default function ReceiptSplitView({
 
   const onConfirmPrintMode = (mode) => {
     setIsPrintPopupOpen(false);
-    handleSelectPrintMode(mode);
+    clearOverlaySelection();
+    window.requestAnimationFrame(() => {
+      handleSelectPrintMode(mode);
+    });
   };
 
   const handleItemNameClick = useCallback((item, e) => {
@@ -477,9 +504,25 @@ export default function ReceiptSplitView({
         {/* R9 + R10 + R16: True A5 Auto-Fit WYSIWYG Canvas */}
         <div
           ref={canvasRef}
+          onMouseDown={(e) => {
+            if (e.target === canvasRef.current) clearOverlaySelection();
+          }}
           className="flex-1 overflow-auto min-h-0 flex justify-center items-start p-5"
         >
           <div className="flex flex-wrap lg:flex-nowrap items-start justify-center gap-3">
+            {/* Left Auxiliary Column: "+ เพิ่มข้อความ" Overlay Note Controls */}
+            <ReceiptOverlayLeftRail
+              notesCount={overlayNotes.length}
+              selectedNote={selectedOverlayNote}
+              isDirty={isOverlayDirty}
+              isSaving={isSavingOverlayNotes}
+              canSave={Boolean(docId)}
+              onAddNote={handleAddOverlayNote}
+              onUpdateSelectedNote={handleUpdateOverlayNote}
+              onDeleteSelectedNote={handleDeleteOverlayNote}
+              onSaveNotes={handlePersistOverlayNotes}
+            />
+
             {/* Off-screen Compact Chat Receipt for instant PNG snip */}
             <div
               style={{ position: 'fixed', left: '-9999px', top: 0, pointerEvents: 'none', zIndex: -1 }}
@@ -508,6 +551,20 @@ export default function ReceiptSplitView({
                   convertToThaiBahtText={convertToThaiBahtText}
                   containerId="bv2-split-printable-receipt"
                   onItemNameClick={handleItemNameClick}
+                  renderItemsOverlay={({ pageIndex }) => (
+                    <ReceiptItemsOverlayLayer
+                      notes={overlayNotes}
+                      pageIndex={pageIndex}
+                      interactive={true}
+                      selectedNoteId={selectedOverlayNoteId}
+                      editingNoteId={editingOverlayNoteId}
+                      onSelectNote={setSelectedOverlayNoteId}
+                      onEditNote={setEditingOverlayNoteId}
+                      onUpdateNote={handleUpdateOverlayNote}
+                      onDeleteNote={handleDeleteOverlayNote}
+                      onClearSelection={clearOverlaySelection}
+                    />
+                  )}
                 />
               </div>
             </div>
