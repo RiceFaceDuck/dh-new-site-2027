@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Search, Loader2, Copy, Check, Users, ShieldAlert, BadgeInfo, RefreshCw } from 'lucide-react';
-import { getPartnersWithCredits } from '../../../../../firebase/userManagementService';
+import { getPartnersWithCredits, searchPartnerCreditByQuery } from '../../../../../firebase/userManagementService';
 
 // 🛡️ App ID สำหรับกำหนด Scope การเข้าถึง Database
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
@@ -13,6 +13,8 @@ export default function PartnerCreditsTab() {
   const [lastDoc, setLastDoc] = useState(null);
   const [hasMore, setHasMore] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [remoteSearchResults, setRemoteSearchResults] = useState(null);
+  const [isSearchingRemote, setIsSearchingRemote] = useState(false);
 
   // ==========================================================
   // 🚀 ดึงข้อมูลบัญชีที่มียอดเครดิต (Cursor-Paginated Query)
@@ -50,13 +52,55 @@ export default function PartnerCreditsTab() {
     fetchPartners(false);
   }, [fetchPartners]);
 
-  // กรองข้อมูลด้วยคำค้นหา
-  const filteredPartners = partners.filter(p => 
-    p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    p.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    p.phone.includes(searchTerm) ||
-    p.email.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // กรองข้อมูลด้วยคำค้นหา (รองรับชื่อ, accountId, UID, เบอร์โทร, อีเมล)
+  const trimmedSearch = searchTerm.trim().toLowerCase();
+  const cleanSearchDigits = searchTerm.replace(/\D/g, '');
+  const localFilteredPartners = partners.filter(p => {
+    if (!trimmedSearch) return true;
+    const phoneDigits = String(p.phone || '').replace(/\D/g, '');
+    return (
+      (p.name || '').toLowerCase().includes(trimmedSearch) ||
+      (p.id || '').toLowerCase().includes(trimmedSearch) ||
+      (p.accountId || '').toLowerCase().includes(trimmedSearch) ||
+      (p.phone || '').includes(searchTerm.trim()) ||
+      (cleanSearchDigits.length >= 4 && phoneDigits.includes(cleanSearchDigits)) ||
+      (p.email || '').toLowerCase().includes(trimmedSearch)
+    );
+  });
+
+  // 🔍 เมื่อค้นหาแล้วไม่พบในชุดที่โหลดมา ให้ค้นหาเพิ่มจาก Directory Cache / Firestore (Debounced)
+  useEffect(() => {
+    const q = searchTerm.trim();
+    if (q.length < 2 || localFilteredPartners.length > 0) {
+      setRemoteSearchResults(null);
+      setIsSearchingRemote(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsSearchingRemote(true);
+    const timer = setTimeout(async () => {
+      try {
+        const found = await searchPartnerCreditByQuery(q);
+        if (!cancelled) {
+          setRemoteSearchResults(found);
+        }
+      } catch (err) {
+        if (!cancelled) setRemoteSearchResults([]);
+      } finally {
+        if (!cancelled) setIsSearchingRemote(false);
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchTerm, localFilteredPartners.length]);
+
+  const filteredPartners = (trimmedSearch && localFilteredPartners.length === 0 && Array.isArray(remoteSearchResults))
+    ? remoteSearchResults
+    : localFilteredPartners;
 
   // คำนวณยอดเงินรวมของตารางที่แสดงผลอยู่ปัจจุบัน
   const totalDisplayedCredit = filteredPartners.reduce((sum, p) => sum + p.balance, 0);
@@ -138,12 +182,14 @@ export default function PartnerCreditsTab() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-sm text-slate-700 bg-white">
-            {isLoading ? (
+            {isLoading || isSearchingRemote ? (
               <tr>
                 <td colSpan="6" className="px-4 py-16 text-center text-slate-500">
                   <div className="flex flex-col items-center justify-center gap-3">
                     <Loader2 size={24} className="animate-spin text-indigo-500" />
-                    <span className="text-xs font-semibold tracking-wider">กำลังเชื่อมต่อฐานข้อมูลบัญชี...</span>
+                    <span className="text-xs font-semibold tracking-wider">
+                      {isSearchingRemote ? 'กำลังค้นหาบัญชีในระบบ...' : 'กำลังเชื่อมต่อฐานข้อมูลบัญชี...'}
+                    </span>
                   </div>
                 </td>
               </tr>
@@ -170,6 +216,11 @@ export default function PartnerCreditsTab() {
                     <div className="flex flex-col gap-0.5">
                       <span className="font-bold text-slate-800 tracking-wide text-sm">{partner.name}</span>
                       <div className="flex items-center gap-2">
+                        {partner.accountId && (
+                          <span className="font-mono text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded-sm border border-indigo-100">
+                            {partner.accountId}
+                          </span>
+                        )}
                         <span className="font-mono text-[9px] text-slate-400 bg-slate-100 px-1 py-0.5 rounded-sm" title={partner.id}>
                           {partner.id.substring(0, 10)}...
                         </span>

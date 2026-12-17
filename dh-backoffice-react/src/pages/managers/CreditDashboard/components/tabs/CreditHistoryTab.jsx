@@ -11,6 +11,8 @@ export default function CreditHistoryTab() {
   const [lastDoc, setLastDoc] = useState(null);
   const [hasMore, setHasMore] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [remoteTxResults, setRemoteTxResults] = useState(null);
+  const [isSearchingRemote, setIsSearchingRemote] = useState(false);
 
   // ==========================================================
   // ดึงข้อมูลประวัติการทำรายการ (Cursor-Paginated Audit Trail)
@@ -67,24 +69,67 @@ export default function CreditHistoryTab() {
     fetchTransactions(false);
   }, [fetchTransactions]);
 
-  const isPositiveType = (type) => ['add', 'earn', 'deposit', 'refund'].includes((type || '').toLowerCase());
+  const isPositiveType = (type) => ['add', 'earn', 'deposit', 'refund', 'merge_in'].includes((type || '').toLowerCase());
 
-  // ลอจิกการกรองข้อมูล
-  const filteredTransactions = transactions.filter(tx => {
-    const q = searchTerm.toLowerCase();
-    const matchSearch = (tx.partnerId || tx.uid || '').toLowerCase().includes(q) || 
-                        (tx.partnerName || tx.customerName || '').toLowerCase().includes(q) ||
-                        (tx.id || tx.transactionId || '').toLowerCase().includes(q) ||
-                        (tx.remark || tx.note || '').toLowerCase().includes(q);
-    
-    let matchType = true;
+  const matchesTypeFilter = (tx) => {
     if (filterType === 'positive' || filterType === 'add') {
-      matchType = isPositiveType(tx.type);
-    } else if (filterType === 'negative' || filterType === 'deduct') {
-      matchType = !isPositiveType(tx.type);
+      return isPositiveType(tx.type);
     }
-    return matchSearch && matchType;
+    if (filterType === 'negative' || filterType === 'deduct') {
+      return !isPositiveType(tx.type);
+    }
+    return true;
+  };
+
+  // ลอจิกการกรองข้อมูลในชุดที่โหลดมา
+  const trimmedSearch = searchTerm.trim();
+  const localMatchedBySearch = transactions.filter(tx => {
+    if (!trimmedSearch) return true;
+    const q = trimmedSearch.toLowerCase();
+    return (
+      (tx.partnerId || tx.uid || '').toLowerCase().includes(q) ||
+      (tx.accountId || '').toLowerCase().includes(q) ||
+      (tx.partnerName || tx.customerName || '').toLowerCase().includes(q) ||
+      (tx.id || tx.transactionId || '').toLowerCase().includes(q) ||
+      (tx.remark || tx.note || '').toLowerCase().includes(q)
+    );
   });
+
+  // 🔍 เมื่อพิมพ์ค้นหาแล้วไม่พบใน 50 แถวที่โหลดมา ให้ค้นหาตรงจาก Firestore ด้วย Smart UID Resolver (Debounced)
+  useEffect(() => {
+    const q = searchTerm.trim();
+    if (q.length < 3 || localMatchedBySearch.length > 0) {
+      setRemoteTxResults(null);
+      setIsSearchingRemote(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsSearchingRemote(true);
+    const timer = setTimeout(async () => {
+      try {
+        const found = await creditHistoryService.searchTransactionsByAccount(q, 50);
+        if (!cancelled) {
+          setRemoteTxResults(found);
+        }
+      } catch (err) {
+        if (!cancelled) setRemoteTxResults([]);
+      } finally {
+        if (!cancelled) setIsSearchingRemote(false);
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchTerm, localMatchedBySearch.length]);
+
+  const activeSourceList = (trimmedSearch && localMatchedBySearch.length === 0 && Array.isArray(remoteTxResults))
+    ? remoteTxResults
+    : localMatchedBySearch;
+
+  const filteredTransactions = activeSourceList.filter(matchesTypeFilter);
 
   const handleExportCsv = () => {
     if (filteredTransactions.length === 0) return;
@@ -224,11 +269,11 @@ export default function CreditHistoryTab() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200 text-xs">
-            {isLoading ? (
+            {isLoading || isSearchingRemote ? (
               <tr>
                 <td colSpan="8" className="px-4 py-12 text-center text-slate-500">
                   <Loader2 size={24} className="animate-spin text-blue-600 mx-auto mb-2" />
-                  Fetching Audit Trail...
+                  {isSearchingRemote ? 'Searching Account Audit Trail...' : 'Fetching Audit Trail...'}
                 </td>
               </tr>
             ) : filteredTransactions.length === 0 ? (

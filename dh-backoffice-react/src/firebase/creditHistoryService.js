@@ -2,6 +2,15 @@ import { collection, query, orderBy, limit, getDocs, doc, runTransaction, server
 import { db } from './config';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 import { creditCacheManager, CREDIT_CACHE_KEYS, CREDIT_CACHE_TTL } from './credit/creditCacheManager';
+import { resolveSmartUid } from './credit/creditActionService';
+
+const resolveTxTimestampIso = (d) => {
+  const raw = d?.timestamp || d?.createdAt;
+  if (!raw) return new Date(0).toISOString();
+  if (typeof raw.toDate === 'function') return raw.toDate().toISOString();
+  if (raw.seconds !== undefined) return new Date(raw.seconds * 1000).toISOString();
+  return String(raw);
+};
 
 export const creditHistoryService = {
   getCachedCreditTransactions: async ({ limitCount = 50, forceRefresh = false, cursor = null } = {}) => {
@@ -75,6 +84,39 @@ export const creditHistoryService = {
       return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     } catch (error) {
       console.error("🔥 System Error [getPointsHistory]:", error);
+      return [];
+    }
+  },
+
+  /**
+   * 🔍 ค้นหาประวัติธุรกรรมเครดิตเฉพาะบัญชี (รองรับ Account ID / เบอร์โทร / อีเมล / UID)
+   * ไม่ใส่ orderBy('timestamp') ใน Firestore query เพื่อไม่ให้เอกสาร MERGE_IN เดิมที่ขาด timestamp ตกหล่น แล้วค่อย sort ใน JS
+   */
+  searchTransactionsByAccount: async (queryText, limitCount = 50) => {
+    const clean = String(queryText || '').trim();
+    if (!clean || clean.length < 3) return [];
+    try {
+      const resolvedUid = await resolveSmartUid(clean);
+      if (!resolvedUid) return [];
+
+      const q = query(
+        collection(db, getCollectionPath('credit_transactions')),
+        where('uid', '==', resolvedUid),
+        limit(limitCount)
+      );
+      const snapshot = await getDocs(q);
+      const list = snapshot.docs.map(docSnap => {
+        const d = docSnap.data();
+        return {
+          id: docSnap.id,
+          ...d,
+          timestamp: resolveTxTimestampIso(d)
+        };
+      });
+      list.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      return list;
+    } catch (error) {
+      console.error("🔥 System Error [searchTransactionsByAccount]:", error);
       return [];
     }
   },

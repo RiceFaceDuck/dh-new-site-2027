@@ -4,6 +4,8 @@ import { historyService } from './historyService';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { creditCacheManager, CREDIT_CACHE_KEYS, CREDIT_CACHE_TTL } from './credit/creditCacheManager';
+import { resolveSmartUid } from './credit/creditActionService';
+import { readCachedCustomers } from '../pages/Customers/services/customerCacheService';
 
 
 
@@ -310,8 +312,9 @@ export const getPartnersWithCredits = async (options = false) => {
             if (d.role === 'partner' || balance > 0) {
                 data.push({
                     id: doc.id,
+                    accountId: d.accountId || d.customerCode || doc.id.substring(0, 8).toUpperCase(),
                     name: getCustomerDisplayName(d, d) || (d.firstName ? `${d.firstName} ${d.lastName || ''}`.trim() : null) || (d.email ? d.email.split('@')[0] : null) || d.phone || d.phoneNumber || 'Unknown Account',
-                    phone: d.phone || '-',
+                    phone: d.phone || d.phoneNumber || '-',
                     email: d.email || '-',
                     role: d.role || 'user',
                     balance: balance,
@@ -331,5 +334,82 @@ export const getPartnersWithCredits = async (options = false) => {
     } catch (error) {
         console.error("🔥 [UserManagementService] getPartnersWithCredits Error:", error);
         throw error;
+    }
+};
+
+/**
+ * 🔍 ค้นหาบัญชีลูกค้าใน Credit Ledger ด้วย Account ID / ชื่อ / เบอร์โทร / อีเมล / UID
+ * ใช้ Local Customer Cache ก่อน (0 Firestore Reads) และ fallback ไป resolveSmartUid + getDoc (1 Read)
+ */
+export const searchPartnerCreditByQuery = async (searchText) => {
+    const clean = String(searchText || '').trim();
+    if (!clean || clean.length < 2) return [];
+
+    const lower = clean.toLowerCase();
+    const cleanDigits = clean.replace(/\D/g, '');
+    const isPhoneLike = /^[\d\s\-+()]+$/.test(lower) && cleanDigits.length >= 4;
+    const resultsMap = new Map();
+
+    const mapUserDoc = (id, d) => ({
+        id,
+        accountId: d.accountId || d.customerCode || String(id).substring(0, 8).toUpperCase(),
+        name: getCustomerDisplayName(d, d) || (d.firstName ? `${d.firstName} ${d.lastName || ''}`.trim() : null) || (d.email ? d.email.split('@')[0] : null) || d.phone || d.phoneNumber || 'Unknown Account',
+        phone: d.phone || d.phoneNumber || '-',
+        email: d.email || '-',
+        role: d.role || 'user',
+        balance: Number(d.creditPoints || 0),
+        status: d.status || 'active',
+    });
+
+    try {
+        // 1. ค้นใน Local Directory Cache ก่อน (0 Firestore Reads)
+        const { cachedUsers } = await readCachedCustomers();
+        if (Array.isArray(cachedUsers) && cachedUsers.length > 0) {
+            for (const c of cachedUsers) {
+                if (!c || c.status === 'merged' || c.status === 'deleted') continue;
+                const cId = c.uid || c.id;
+                if (!cId) continue;
+
+                const nameStr = String(c.storeName || c.displayName || c.accountName || c.name || '').toLowerCase();
+                const accStr = String(c.accountId || c.customerCode || '').toLowerCase();
+                const idStr = String(cId).toLowerCase();
+                const emailStr = String(c.email || '').toLowerCase();
+                const phoneDigits = String(c.phone || c.phoneNumber || '').replace(/\D/g, '');
+
+                const matched =
+                    accStr.includes(lower) ||
+                    idStr.includes(lower) ||
+                    nameStr.includes(lower) ||
+                    emailStr.includes(lower) ||
+                    (isPhoneLike && phoneDigits.includes(cleanDigits));
+
+                if (matched) {
+                    const mapped = mapUserDoc(cId, c);
+                    if (mapped.role === 'partner' || mapped.balance > 0) {
+                        resultsMap.set(cId, mapped);
+                    }
+                    if (resultsMap.size >= 25) break;
+                }
+            }
+        }
+
+        // 2. Fallback: ถ้ายังไม่เจอใน Cache ลอง resolveSmartUid แล้วดึงเอกสารจริงจาก Firestore (1-2 Reads)
+        if (resultsMap.size === 0) {
+            const resolvedUid = await resolveSmartUid(clean);
+            if (resolvedUid && resolvedUid.length >= 15) {
+                const snap = await getDoc(getUserDocRef(resolvedUid));
+                if (snap.exists()) {
+                    const d = snap.data();
+                    if (d.status !== 'merged' && d.status !== 'deleted') {
+                        resultsMap.set(snap.id, mapUserDoc(snap.id, d));
+                    }
+                }
+            }
+        }
+
+        return Array.from(resultsMap.values()).sort((a, b) => b.balance - a.balance);
+    } catch (error) {
+        console.error("🔥 [UserManagementService] searchPartnerCreditByQuery Error:", error);
+        return [];
     }
 };

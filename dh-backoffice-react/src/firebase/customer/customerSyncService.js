@@ -121,16 +121,23 @@ export const syncCustomerAccount = async (manualUid, targetAccountId) => {
             // F. บันทึกรายการรับโอนแต้มแบบ Append-Only (ไม่แก้ไข credit_transactions เก่า)
             if (sourcePoints > 0) {
                 const mergeCreditRef = doc(collection(db, getCollectionPath('credit_transactions')));
+                const targetDisplayName = tTargetData.storeName || tTargetData.displayName || tTargetData.accountName || tTargetData.name || '';
+                const operatorUid = auth.currentUser?.uid || null;
                 transaction.set(mergeCreditRef, {
                     uid: targetUid,
+                    accountId: tTargetData.accountId || tTargetData.customerCode || '',
+                    partnerName: targetDisplayName,
                     type: 'MERGE_IN',
                     amount: sourcePoints,
                     balanceAfter: combinedPoints,
                     sourceUid: manualUid,
                     sourceAccountId: tManualData.accountId || '',
                     note: 'โอนย้ายแต้มจากการควบรวมบัญชี',
+                    remark: 'โอนย้ายแต้มจากการควบรวมบัญชี',
+                    timestamp: serverTimestamp(),
                     createdAt: serverTimestamp(),
-                    createdBy: auth.currentUser?.uid || null
+                    operatorUid,
+                    createdBy: operatorUid
                 });
             }
 

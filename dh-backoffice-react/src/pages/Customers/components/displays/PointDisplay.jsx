@@ -10,9 +10,10 @@ export default function PointDisplay({ customerId, customer, className = '', liv
   const hookFinancials = useCustomerFinancials(targetId);
   const { creditPoints, loading } = financials || hookFinancials;
 
-  let points = (live || financials) 
-    ? (loading ? (customer?.totalAccumulatedPoints ?? customer?.creditPoints ?? 0) : (creditPoints ?? 0))
-    : Number(customer?.totalAccumulatedPoints ?? customer?.creditPoints ?? customer?.points ?? 0);
+  const fallbackPoints = Number(customer?.creditPoints ?? customer?.points ?? 0);
+  const points = (live || financials)
+    ? (loading ? fallbackPoints : Number(creditPoints ?? 0))
+    : fallbackPoints;
 
   if ((live || financials) && loading && (targetId || financials) && creditPoints === undefined) {
     return (
@@ -22,7 +23,7 @@ export default function PointDisplay({ customerId, customer, className = '', liv
     );
   }
 
-  const formatted = points.toLocaleString('th-TH');
+  const formatted = points.toLocaleString('th-TH', { maximumFractionDigits: 2 });
 
   return (
     <span 
