@@ -9,7 +9,9 @@ import {
   ShieldAlert,
   Megaphone,
   Loader2,
-  Sparkles
+  Sparkles,
+  Lock,
+  Unlock
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { collection, doc, getDoc, getDocs, limit, query, where } from 'firebase/firestore';
@@ -151,6 +153,8 @@ export default function CustomerSyncModal({
   const [businessCardSide, setBusinessCardSide] = useState('left');
   const [keepLeftAds, setKeepLeftAds] = useState(true);
   const [keepRightAds, setKeepRightAds] = useState(true);
+  const [isWebLoginUnlocked, setIsWebLoginUnlocked] = useState(false);
+  const [showUnlockConfirm, setShowUnlockConfirm] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [hydrating, setHydrating] = useState(false);
@@ -180,6 +184,8 @@ export default function CustomerSyncModal({
       setMergeMode('full_merge');
       setKeepLeftAds(true);
       setKeepRightAds(true);
+      setIsWebLoginUnlocked(false);
+      setShowUnlockConfirm(false);
       setIsConfirmed(false);
       setError(null);
     }
@@ -296,6 +302,8 @@ export default function CustomerSyncModal({
     }
     setKeepLeftAds(true);
     setKeepRightAds(true);
+    setIsWebLoginUnlocked(false);
+    setShowUnlockConfirm(false);
     setIsConfirmed(false);
   }, [leftAccount?.id, rightAccount?.id, comparison.defaultChoices, Boolean(leftPartner.card), Boolean(rightPartner.card)]);
 
@@ -307,6 +315,16 @@ export default function CustomerSyncModal({
 
   const leftWeb = isRealWebAccount(leftAccount);
   const rightWeb = rightAccount ? isRealWebAccount(rightAccount) : false;
+
+  const hasSingleRealWeb = Boolean(rightAccount && leftWeb !== rightWeb);
+  const lockedWebSide = hasSingleRealWeb ? (leftWeb ? 'left' : 'right') : null;
+  const lockedWebEmail =
+    lockedWebSide === 'left'
+      ? (leftAccount.email || leftCode)
+      : lockedWebSide === 'right'
+      ? (rightAccount?.email || rightCode)
+      : '';
+  const isWebLoginRowLocked = hasSingleRealWeb && !isWebLoginUnlocked;
 
   const trimmedQuery = searchTerm.trim().toUpperCase();
   const looksLikeAccountId = /^[A-Z0-9]{5,12}$/.test(trimmedQuery);
@@ -395,6 +413,8 @@ export default function CustomerSyncModal({
     if (leftPartner.card && !rightPartner.card) setBusinessCardSide('left');
     else if (!leftPartner.card && rightPartner.card) setBusinessCardSide('right');
     else setBusinessCardSide(comparison.defaultChoices.webLogin || 'left');
+    setIsWebLoginUnlocked(false);
+    setShowUnlockConfirm(false);
     toast.success('เลือกค่าแนะนำให้อัตโนมัติครบทุกช่องแล้ว');
   };
 
@@ -606,6 +626,8 @@ export default function CustomerSyncModal({
                           setRightUid('');
                           setManualRightCode('');
                           setFetchedRightAccount(null);
+                          setIsWebLoginUnlocked(false);
+                          setShowUnlockConfirm(false);
                           setIsConfirmed(false);
                         }}
                         className="text-[11px] font-bold text-emerald-700 hover:underline shrink-0"
@@ -725,74 +747,147 @@ export default function CustomerSyncModal({
                   const selected = choices[row.key] || row.recommendedSide || 'left';
                   const hasLeft = Boolean(row.leftVal);
                   const hasRight = Boolean(row.rightVal);
+                  const isRowLocked = row.key === 'webLogin' && isWebLoginRowLocked;
+                  const leftDisabled = !hasLeft || (isRowLocked && lockedWebSide !== 'left');
+                  const rightDisabled = !hasRight || (isRowLocked && lockedWebSide !== 'right');
 
                   return (
-                    <div
-                      key={row.key}
-                      className="grid grid-cols-[120px_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[160px_minmax(0,1fr)_minmax(0,1fr)] gap-0 items-stretch"
-                    >
-                      <div className="bg-white px-4 py-3 flex flex-col justify-center min-w-0">
-                        <span className="text-xs font-bold text-slate-700">{row.label}</span>
-                        {row.isConflict && (
-                          <span className="text-[10px] font-semibold text-amber-600 mt-0.5">ข้อมูลต่างกัน</span>
-                        )}
+                    <div key={row.key}>
+                      <div className="grid grid-cols-[120px_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[160px_minmax(0,1fr)_minmax(0,1fr)] gap-0 items-stretch">
+                        <div className="bg-white px-4 py-3 flex flex-col justify-center min-w-0 gap-1">
+                          <span className="text-xs font-bold text-slate-700">{row.label}</span>
+                          {row.isConflict && !isRowLocked && (
+                            <span className="text-[10px] font-semibold text-amber-600">ข้อมูลต่างกัน</span>
+                          )}
+                          {isRowLocked && (
+                            <div className="space-y-1">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                                <Lock size={10} /> ล็อกตามบัญชีเว็บ
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setShowUnlockConfirm(true)}
+                                className="block text-[10px] font-semibold text-slate-500 hover:text-amber-700 underline underline-offset-2 text-left"
+                              >
+                                ปลดล็อกเปลี่ยนอีเมล
+                              </button>
+                            </div>
+                          )}
+                          {row.key === 'webLogin' && hasSingleRealWeb && isWebLoginUnlocked && (
+                            <div className="space-y-1">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] bg-amber-50 text-amber-700 text-[10px] font-bold">
+                                <Unlock size={10} /> ปลดล็อกแล้ว
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsWebLoginUnlocked(false);
+                                  setShowUnlockConfirm(false);
+                                  if (lockedWebSide) {
+                                    setChoices((prev) => ({ ...prev, webLogin: lockedWebSide }));
+                                  }
+                                }}
+                                className="block text-[10px] font-semibold text-sky-700 hover:underline text-left"
+                              >
+                                ล็อกกลับตามบัญชีเว็บ
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Left Option */}
+                        <div className="min-w-0 bg-[#f0f7ff] px-3 py-2.5 border-l border-sky-100 flex items-stretch">
+                          <button
+                            type="button"
+                            disabled={leftDisabled}
+                            onClick={() => setChoices((prev) => ({ ...prev, [row.key]: 'left' }))}
+                            className={`min-w-0 w-full text-left px-3 py-2.5 rounded-[8px] text-xs transition-all flex items-start justify-between gap-2 break-words whitespace-normal ${
+                              leftDisabled
+                                ? 'bg-white/40 text-slate-400 cursor-not-allowed'
+                                : selected === 'left'
+                                ? 'bg-white ring-2 ring-sky-500 text-slate-900 font-semibold shadow-2xs'
+                                : 'bg-white/75 ring-1 ring-slate-200/80 hover:bg-white text-slate-600'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <span className={`block break-words ${row.key === 'accountId' ? 'font-mono font-bold text-sm' : ''}`}>
+                                {row.leftVal || '— ไม่มีข้อมูล —'}
+                              </span>
+                              {row.leftMeta && (
+                                <span className="block text-[10px] text-slate-500 mt-0.5">{row.leftMeta}</span>
+                              )}
+                            </div>
+                            {hasLeft && selected === 'left' && (
+                              isRowLocked
+                                ? <Lock size={14} className="text-emerald-600 shrink-0 mt-0.5" />
+                                : <CheckCircle2 size={15} className="text-sky-600 shrink-0 mt-0.5" />
+                            )}
+                          </button>
+                        </div>
+
+                        {/* Right Option */}
+                        <div className="min-w-0 bg-[#effaf5] px-3 py-2.5 border-l border-emerald-100 flex items-stretch">
+                          <button
+                            type="button"
+                            disabled={rightDisabled}
+                            onClick={() => setChoices((prev) => ({ ...prev, [row.key]: 'right' }))}
+                            className={`min-w-0 w-full text-left px-3 py-2.5 rounded-[8px] text-xs transition-all flex items-start justify-between gap-2 break-words whitespace-normal ${
+                              rightDisabled
+                                ? 'bg-white/40 text-slate-400 cursor-not-allowed'
+                                : selected === 'right'
+                                ? 'bg-white ring-2 ring-emerald-500 text-slate-900 font-semibold shadow-2xs'
+                                : 'bg-white/75 ring-1 ring-slate-200/80 hover:bg-white text-slate-600'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <span className={`block break-words ${row.key === 'accountId' ? 'font-mono font-bold text-sm' : ''}`}>
+                                {row.rightVal || '— ไม่มีข้อมูล —'}
+                              </span>
+                              {row.rightMeta && (
+                                <span className="block text-[10px] text-slate-500 mt-0.5">{row.rightMeta}</span>
+                              )}
+                            </div>
+                            {hasRight && selected === 'right' && (
+                              isRowLocked
+                                ? <Lock size={14} className="text-emerald-600 shrink-0 mt-0.5" />
+                                : <CheckCircle2 size={15} className="text-emerald-600 shrink-0 mt-0.5" />
+                            )}
+                          </button>
+                        </div>
                       </div>
 
-                      {/* Left Option */}
-                      <div className="min-w-0 bg-[#f0f7ff] px-3 py-2.5 border-l border-sky-100 flex items-stretch">
-                        <button
-                          type="button"
-                          disabled={!hasLeft}
-                          onClick={() => setChoices((prev) => ({ ...prev, [row.key]: 'left' }))}
-                          className={`min-w-0 w-full text-left px-3 py-2.5 rounded-[8px] text-xs transition-all flex items-start justify-between gap-2 break-words whitespace-normal ${
-                            !hasLeft
-                              ? 'bg-white/40 text-slate-400 cursor-not-allowed'
-                              : selected === 'left'
-                              ? 'bg-white ring-2 ring-sky-500 text-slate-900 font-semibold shadow-2xs'
-                              : 'bg-white/75 ring-1 ring-slate-200/80 hover:bg-white text-slate-600'
-                          }`}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <span className={`block break-words ${row.key === 'accountId' ? 'font-mono font-bold text-sm' : ''}`}>
-                              {row.leftVal || '— ไม่มีข้อมูล —'}
-                            </span>
-                            {row.leftMeta && (
-                              <span className="block text-[10px] text-slate-500 mt-0.5">{row.leftMeta}</span>
-                            )}
+                      {/* กล่องยืนยันปลดล็อก 2 ชั้น */}
+                      {row.key === 'webLogin' && showUnlockConfirm && isRowLocked && (
+                        <div className="bg-amber-50 border-y border-amber-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="text-xs text-amber-950 space-y-0.5">
+                            <div className="font-bold">
+                              ปัจจุบัน ลูกค้าใช้ email <span className="font-mono underline">{lockedWebEmail}</span> login หน้าเว็บหลัก
+                            </div>
+                            <p className="text-[11px] text-amber-800">
+                              ลูกค้าแจ้งความประสงค์การเปลี่ยน email ใช่หรือไม่? (หากเปลี่ยนฝั่งโดยลูกค้าไม่ได้แจ้ง อาจทำให้ลูกค้าเข้าเว็บด้วยอีเมลเดิมไม่ได้)
+                            </p>
                           </div>
-                          {hasLeft && selected === 'left' && (
-                            <CheckCircle2 size={15} className="text-sky-600 shrink-0 mt-0.5" />
-                          )}
-                        </button>
-                      </div>
-
-                      {/* Right Option */}
-                      <div className="min-w-0 bg-[#effaf5] px-3 py-2.5 border-l border-emerald-100 flex items-stretch">
-                        <button
-                          type="button"
-                          disabled={!hasRight}
-                          onClick={() => setChoices((prev) => ({ ...prev, [row.key]: 'right' }))}
-                          className={`min-w-0 w-full text-left px-3 py-2.5 rounded-[8px] text-xs transition-all flex items-start justify-between gap-2 break-words whitespace-normal ${
-                            !hasRight
-                              ? 'bg-white/40 text-slate-400 cursor-not-allowed'
-                              : selected === 'right'
-                              ? 'bg-white ring-2 ring-emerald-500 text-slate-900 font-semibold shadow-2xs'
-                              : 'bg-white/75 ring-1 ring-slate-200/80 hover:bg-white text-slate-600'
-                          }`}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <span className={`block break-words ${row.key === 'accountId' ? 'font-mono font-bold text-sm' : ''}`}>
-                              {row.rightVal || '— ไม่มีข้อมูล —'}
-                            </span>
-                            {row.rightMeta && (
-                              <span className="block text-[10px] text-slate-500 mt-0.5">{row.rightMeta}</span>
-                            )}
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setShowUnlockConfirm(false)}
+                              className="px-3 py-1.5 rounded-[6px] bg-white ring-1 ring-amber-300 text-amber-900 text-xs font-bold hover:bg-amber-100"
+                            >
+                              ยกเลิก
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsWebLoginUnlocked(true);
+                                setShowUnlockConfirm(false);
+                              }}
+                              className="px-3 py-1.5 rounded-[6px] bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
+                            >
+                              ใช่, ปลดล็อกเพื่อเปลี่ยน email
+                            </button>
                           </div>
-                          {hasRight && selected === 'right' && (
-                            <CheckCircle2 size={15} className="text-emerald-600 shrink-0 mt-0.5" />
-                          )}
-                        </button>
-                      </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
