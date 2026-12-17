@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { X, Edit2, Trash2, Copy, Check, GitMerge } from 'lucide-react';
+import { toast } from 'react-hot-toast';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../../../firebase/config';
 
@@ -45,10 +46,14 @@ const resolveRoleHeaderTheme = (roleVal) => {
   };
 };
 
+const DEFAULT_MANAGER_ROLES = ['Admin', 'Manager', 'Owner', 'manager', 'owner', 'admin', 'แอดมิน', 'ผู้จัดการ', 'เจ้าของ'];
+
 export default function DetailPanel({
   customer,
   history,
   allCustomers = [],
+  currentUserRole = 'Staff',
+  managerRoles = DEFAULT_MANAGER_ROLES,
   onClose,
   onEdit,
   onDelete,
@@ -229,6 +234,9 @@ export default function DetailPanel({
   const tier = getUserTier(points);
   const isWebSynced = isRealWebAccount(activeCustomer);
   const isEmailOnly = hasEmailOnly(activeCustomer);
+  const canMerge = Array.isArray(managerRoles)
+    ? managerRoles.includes(currentUserRole)
+    : DEFAULT_MANAGER_ROLES.includes(currentUserRole);
 
   return (
     <aside className="flex flex-col h-full bg-[#e8eff8] overflow-hidden shadow-[0_8px_28px_-6px_rgba(15,23,42,0.16)]">
@@ -356,8 +364,19 @@ export default function DetailPanel({
       <div className="px-3 py-2.5 bg-[#dce4f0] flex items-center gap-2 shrink-0">
         <button
           type="button"
-          onClick={() => setIsSyncModalOpen(true)}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[8px] bg-[#0f172a] hover:bg-[#1e293b] text-white text-xs font-bold shadow-xs transition-colors"
+          onClick={() => {
+            if (!canMerge) {
+              toast.error('สงวนสิทธิ์การควบรวมบัญชีเฉพาะผู้จัดการ / แอดมินเท่านั้น');
+              return;
+            }
+            setIsSyncModalOpen(true);
+          }}
+          title={canMerge ? 'รวบ / โอนย้ายบัญชี' : 'สงวนสิทธิ์เฉพาะผู้จัดการ / แอดมินเท่านั้น'}
+          className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[8px] text-xs font-bold shadow-xs transition-colors ${
+            canMerge
+              ? 'bg-[#0f172a] hover:bg-[#1e293b] text-white'
+              : 'bg-slate-400/70 text-white/80 cursor-not-allowed'
+          }`}
         >
           <GitMerge size={14} className="text-sky-300" />
           <span>รวบ / โอนย้ายบัญชี</span>

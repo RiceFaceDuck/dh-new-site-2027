@@ -84,6 +84,8 @@ export default function Customers() {
               customer={state.selectedCustomer}
               history={state.customerHistory}
               allCustomers={state.customers}
+              currentUserRole={state.currentUserRole}
+              managerRoles={state.managerRoles}
               onClose={() => actions.handleSelectCustomer(null)}
               onEdit={actions.startEditCustomer}
               onDelete={actions.handleDeleteCustomer}

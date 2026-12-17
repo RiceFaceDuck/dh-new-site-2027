@@ -450,6 +450,7 @@ export default function CustomerSyncModal({
       }
 
       const res = await syncCustomerAccount(payloadSummary.closingUid, targetCodeForSync, {
+        targetUid: survivingUid || null,
         mergeMode,
         profileStrategy: 'field_resolved',
         resolvedFields,

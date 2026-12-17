@@ -240,25 +240,45 @@ export const syncCustomerAccount = async (manualUid, targetAccountId, options = 
         resolvedFields = null,
         transferPartnerData = true,
         transferPartnerAds = true,
-        preserveSourceAccountId = false
+        preserveSourceAccountId = false,
+        targetUid: explicitTargetUid = null
     } = options || {};
     try {
         const { query, where, getDocs, runTransaction } = await import('firebase/firestore');
         const usersRef = collection(db, getCollectionPath('users'));
         
-        // 1. หาบัญชี Web ปลายทาง (Target) — กรองบัญชีที่ถูก merged/deleted ออกเสมอ
-        const q = query(usersRef, where('accountId', '==', targetAccountId), limit(300));
-        const querySnapshot = await getDocs(q);
-        const activeTargetDocs = querySnapshot.docs.filter((d) => {
-            const data = d.data() || {};
-            return data.status !== 'merged' && data.status !== 'deleted';
-        });
-        
-        if (activeTargetDocs.length === 0) {
-            throw new Error(`ไม่พบบัญชีลูกค้าระบบที่มี ID: ${targetAccountId}`);
+        // 1. หาบัญชี Web ปลายทาง (Target) — รองรับทั้ง explicitTargetUid, accountId และ customerCode
+        let targetDoc = null;
+        if (explicitTargetUid) {
+            const directSnap = await getDoc(getUserDocRef(explicitTargetUid));
+            if (directSnap.exists()) {
+                const directData = directSnap.data() || {};
+                if (directData.status !== 'merged' && directData.status !== 'deleted') {
+                    targetDoc = directSnap;
+                }
+            }
         }
-        
-        const targetDoc = activeTargetDocs[0];
+
+        if (!targetDoc) {
+            let querySnapshot = await getDocs(query(usersRef, where('accountId', '==', targetAccountId), limit(300)));
+            let activeTargetDocs = querySnapshot.docs.filter((d) => {
+                const data = d.data() || {};
+                return data.status !== 'merged' && data.status !== 'deleted';
+            });
+
+            if (activeTargetDocs.length === 0) {
+                querySnapshot = await getDocs(query(usersRef, where('customerCode', '==', targetAccountId), limit(300)));
+                activeTargetDocs = querySnapshot.docs.filter((d) => {
+                    const data = d.data() || {};
+                    return data.status !== 'merged' && data.status !== 'deleted';
+                });
+            }
+
+            if (activeTargetDocs.length === 0) {
+                throw new Error(`ไม่พบบัญชีลูกค้าระบบที่มี ID: ${targetAccountId}`);
+            }
+            targetDoc = activeTargetDocs[0];
+        }
         const targetData = targetDoc.data();
         const targetUid = targetDoc.id;
         const targetDocRef = targetDoc.ref;
@@ -732,6 +752,49 @@ export const syncCustomerAccount = async (manualUid, targetAccountId, options = 
                     });
                 }
                 chunkOperations.push({ type: 'delete', ref: srcApRef });
+
+                // ซิงค์หมุดแผนที่หน้าเว็บ (catalogs/active_partners_bundle) ทันทีหลังย้าย ActivePartners
+                try {
+                    const bundleRef = doc(db, getCollectionPath('catalogs'), 'active_partners_bundle');
+                    const bundleSnap = await getDoc(bundleRef);
+                    if (bundleSnap.exists()) {
+                        const bData = bundleSnap.data() || {};
+                        const items = Array.isArray(bData.items) ? bData.items : [];
+                        const filtered = items.filter((i) => i.id !== manualUid && i.partnerId !== manualUid);
+                        const mergedSourceAp = apWinnerIsSource || !tgtAp ? srcAp : tgtAp;
+                        const bundleEntry = {
+                            ...(filtered.find((i) => i.id === targetUid || i.partnerId === targetUid) || {}),
+                            id: targetUid,
+                            partnerId: targetUid,
+                            ownerId: targetUid,
+                            storeName: mergedSourceAp.storeName || targetCustomerName,
+                            services: mergedSourceAp.services || '',
+                            phone: mergedSourceAp.phone || targetPhoneVal || '',
+                            latitude: Number(mergedSourceAp.latitude || 0),
+                            longitude: Number(mergedSourceAp.longitude || 0),
+                            storeImage: mergedSourceAp.storeImage || '/logo.png',
+                            points: combinedPointsResult,
+                            viewCount: totalViews,
+                            likeCount: totalLikes,
+                            isActive: true
+                        };
+                        const withoutTarget = filtered.filter((i) => i.id !== targetUid && i.partnerId !== targetUid);
+                        const nextItems = [...withoutTarget, bundleEntry];
+                        chunkOperations.push({
+                            type: 'set',
+                            ref: bundleRef,
+                            data: {
+                                items: nextItems,
+                                totalActivePartners: nextItems.length,
+                                bundledCount: nextItems.length,
+                                updatedAt: serverTimestamp()
+                            },
+                            merge: true
+                        });
+                    }
+                } catch (bundleErr) {
+                    console.warn('⚠️ Sync active_partners_bundle on merge warning:', bundleErr?.message);
+                }
             }
 
             // 4.4 โอนรีวิวร้านค้า (partner_reviews/{uid}/comments)
