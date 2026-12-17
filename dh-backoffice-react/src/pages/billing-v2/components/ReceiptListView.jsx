@@ -92,7 +92,11 @@ export default function ReceiptListView({
   onRefresh,
   onNewBill,
   onSelectOrder,
-  onEditOrder
+  onEditOrder,
+  tempDrafts = [],
+  onRecoverTemp,
+  onDeleteTemp,
+  onClearAllTemps
 }) {
   const [localPeriodPreset, setLocalPeriodPreset] = useState('recent'); // 'recent' | 'today' | 'month' | 'custom'
   const periodPreset = controlledPeriodPreset ?? localPeriodPreset;
@@ -331,6 +335,10 @@ export default function ReceiptListView({
         resultCount={advancedResult.count}
         resultTotalAmount={advancedResult.totalAmount}
         onResetAll={handleResetAllFilters}
+        tempDrafts={tempDrafts}
+        onRecoverTemp={onRecoverTemp}
+        onDeleteTemp={onDeleteTemp}
+        onClearAllTemps={onClearAllTemps}
       />
 
       {/* Full-Width Zoho Ledger Table on Elevated Sheet */}

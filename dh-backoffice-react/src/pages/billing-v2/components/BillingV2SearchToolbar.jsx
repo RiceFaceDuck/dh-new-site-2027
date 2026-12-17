@@ -17,6 +17,7 @@ import {
   X
 } from 'lucide-react';
 import { formatMoney, getTodayIsoDate } from '../utils/billingV2Formatters';
+import BillingV2TempRecoveryButton from './BillingV2TempRecoveryButton';
 
 const RECENT_SEARCHES_KEY = 'dh_bv2_recent_searches_v1';
 
@@ -78,7 +79,11 @@ export default function BillingV2SearchToolbar({
   effective,
   resultCount,
   resultTotalAmount,
-  onResetAll
+  onResetAll,
+  tempDrafts = [],
+  onRecoverTemp,
+  onDeleteTemp,
+  onClearAllTemps
 }) {
   const [omniboxOpen, setOmniboxOpen] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -497,6 +502,12 @@ export default function BillingV2SearchToolbar({
 
         {/* Right Actions */}
         <div className="flex items-center gap-2 shrink-0">
+          <BillingV2TempRecoveryButton
+            tempDrafts={tempDrafts}
+            onRecoverTemp={onRecoverTemp}
+            onDeleteTemp={onDeleteTemp}
+            onClearAllTemps={onClearAllTemps}
+          />
           <button
             type="button"
             className="bv2-topbar-btn"

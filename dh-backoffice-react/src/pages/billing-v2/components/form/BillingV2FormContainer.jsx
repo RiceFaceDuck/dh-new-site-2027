@@ -9,6 +9,7 @@ import ReceiptFormView from './ReceiptFormView';
  */
 export default function BillingV2FormContainer({
   editingOrder,
+  restoredTemp = null,
   onSavedAndShowA5,
   onSavedDraft,
   onBackToList
@@ -56,6 +57,7 @@ export default function BillingV2FormContainer({
   const form = useBillingV2Form({
     customers: mergedCustomers,
     editingOrder,
+    restoredTemp,
     onSavedAndShowA5,
     onSavedDraft,
     onBackToList,

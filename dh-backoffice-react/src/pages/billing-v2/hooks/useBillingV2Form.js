@@ -30,10 +30,18 @@ import {
 import { useBillingV2Catalogs } from './useBillingV2Catalogs';
 import { useBillingV2SlipOcr } from './useBillingV2SlipOcr';
 import { useBillingV2Shortcuts } from './useBillingV2Shortcuts';
+import {
+  buildTempId,
+  extractTempSummary,
+  isDraftWorthTempSaving,
+  removeTempDraft,
+  upsertTempDraft
+} from '../utils/billingV2LocalTempStorage';
 
 export function useBillingV2Form({
   customers = [],
   editingOrder = null,
+  restoredTemp = null,
   onSavedAndShowA5,
   onSavedDraft,
   onBackToList,
@@ -45,11 +53,12 @@ export function useBillingV2Form({
   const loggedInNickname = resolveStaffNickname(profile, user);
   const currentUserUid = auth?.currentUser?.uid || user?.uid || null;
 
-  const [draft, setDraft] = useState(() =>
-    editingOrder
+  const [draft, setDraft] = useState(() => {
+    if (restoredTemp?.draft) return restoredTemp.draft;
+    return editingOrder
       ? hydrateDraftFromOrder(editingOrder, customers, loggedInNickname, currentUserUid)
-      : createBlankDraft(loggedInNickname, currentUserUid)
-  );
+      : createBlankDraft(loggedInNickname, currentUserUid);
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [roleOptions, setRoleOptions] = useState(() => DEFAULT_ROLE_TIER_SETTINGS.roles);
@@ -75,6 +84,12 @@ export function useBillingV2Form({
 
   const submitLockRef = useRef(false);
   const hydratedEditCustomerKeyRef = useRef(null);
+  const restoredTempConsumedRef = useRef(Boolean(restoredTemp?.draft));
+  const tempIdRef = useRef(restoredTemp?.tempId || buildTempId(editingOrder));
+  const skipTempSaveRef = useRef(false);
+  const latestDraftRef = useRef(draft);
+  const latestCalcRef = useRef(null);
+  const latestEditingOrderRef = useRef(editingOrder);
   const customerInputRef = useRef(null);
   const firstItemInputRef = useRef(null);
   const cashInputRef = useRef(null);
@@ -192,17 +207,71 @@ export function useBillingV2Form({
     updateDraft
   });
 
-  // Sync when editingOrder changes
+  // Sync when editingOrder changes (skip initial overwrite when hydrating from a recovered local temp)
   useEffect(() => {
+    if (restoredTempConsumedRef.current) {
+      restoredTempConsumedRef.current = false;
+      resetSlipTracking(editingOrder);
+      hydratedEditCustomerKeyRef.current = null;
+      return;
+    }
     if (editingOrder) {
       setDraft(hydrateDraftFromOrder(editingOrder, customers, loggedInNickname, currentUserUid));
     } else {
       setDraft(createBlankDraft(loggedInNickname, currentUserUid));
     }
+    tempIdRef.current = buildTempId(editingOrder);
+    skipTempSaveRef.current = false;
     resetSlipTracking(editingOrder);
     hydratedEditCustomerKeyRef.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingOrder?.id, editingOrder?.orderId]);
+
+  // Keep refs fresh for synchronous beforeunload flush
+  useEffect(() => {
+    latestDraftRef.current = draft;
+    latestCalcRef.current = calc;
+    latestEditingOrderRef.current = editingOrder;
+  }, [draft, calc, editingOrder]);
+
+  // Debounced auto-save to localStorage (0 Firestore reads/writes)
+  useEffect(() => {
+    if (!currentUserUid || skipTempSaveRef.current) return undefined;
+    const timer = setTimeout(() => {
+      if (skipTempSaveRef.current) return;
+      if (isDraftWorthTempSaving(draft)) {
+        upsertTempDraft(currentUserUid, {
+          tempId: tempIdRef.current,
+          ...extractTempSummary(draft, calc, editingOrder),
+          draft,
+          editingOrder: editingOrder || null
+        });
+      } else {
+        removeTempDraft(currentUserUid, tempIdRef.current);
+      }
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [currentUserUid, draft, calc, editingOrder]);
+
+  // Synchronous flush + native browser guard when closing tab/refreshing with unsaved changes
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleBeforeUnload = (e) => {
+      if (skipTempSaveRef.current || !currentUserUid) return;
+      const curDraft = latestDraftRef.current;
+      if (!isDraftWorthTempSaving(curDraft)) return;
+      upsertTempDraft(currentUserUid, {
+        tempId: tempIdRef.current,
+        ...extractTempSummary(curDraft, latestCalcRef.current, latestEditingOrderRef.current),
+        draft: curDraft,
+        editingOrder: latestEditingOrderRef.current || null
+      });
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [currentUserUid]);
 
   // Sync customer wallet/profile once cached customers finish loading during edit (runs once per editingOrder)
   useEffect(() => {
@@ -491,10 +560,14 @@ export function useBillingV2Form({
   }, []);
 
   const confirmExitWithoutSaving = useCallback(() => {
+    skipTempSaveRef.current = true;
+    if (currentUserUid) {
+      removeTempDraft(currentUserUid, tempIdRef.current);
+    }
     cleanupUnsavedSlipsOnExit();
     setShowExitConfirm(false);
     onBackToList?.();
-  }, [cleanupUnsavedSlipsOnExit, onBackToList]);
+  }, [cleanupUnsavedSlipsOnExit, currentUserUid, onBackToList]);
 
   const cancelExitConfirm = useCallback(() => {
     setShowExitConfirm(false);
@@ -566,6 +639,11 @@ export function useBillingV2Form({
         const savedId = await billingService.createOrder(orderPayload, staffUid, lockedNickname);
         const finalOrderId = typeof savedId === 'string' ? savedId : savedId?.orderId || draft.orderId;
 
+        skipTempSaveRef.current = true;
+        if (currentUserUid) {
+          removeTempDraft(currentUserUid, tempIdRef.current);
+        }
+
         cleanupReplacedSlipsAfterCommit(orderPayload);
 
         const savedOrderSnapshot = {
@@ -598,6 +676,7 @@ export function useBillingV2Form({
     [
       calc,
       cleanupReplacedSlipsAfterCommit,
+      currentUserUid,
       draft,
       editingOrder,
       isSaving,

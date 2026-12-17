@@ -8,6 +8,12 @@ import { updateUserPreferences } from '../../firebase/userManagementService';
 import ReceiptListView from './components/ReceiptListView';
 import { getTodayIsoDate } from './utils/billingV2Formatters';
 import {
+  clearAllTempDrafts,
+  getTempStorageKey,
+  loadTempDrafts,
+  removeTempDraft
+} from './utils/billingV2LocalTempStorage';
+import {
   DEFAULT_ADVANCED_FILTERS,
   applyBillingV2AdvancedFilters,
   computeBillingV2PresetCounts,
@@ -201,6 +207,30 @@ export default function BillingV2Main() {
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [optimisticOrder, setOptimisticOrder] = useState(null);
   const [editingOrder, setEditingOrder] = useState(null);
+  const [restoredTemp, setRestoredTemp] = useState(null);
+  const [tempDrafts, setTempDrafts] = useState(() => (uid ? loadTempDrafts(uid) : []));
+
+  const refreshTempDrafts = useCallback(() => {
+    setTempDrafts(uid ? loadTempDrafts(uid) : []);
+  }, [uid]);
+
+  useEffect(() => {
+    if (view === 'list') {
+      refreshTempDrafts();
+    }
+  }, [view, refreshTempDrafts]);
+
+  useEffect(() => {
+    if (!uid || typeof window === 'undefined') return undefined;
+    const expectedKey = getTempStorageKey(uid);
+    const onStorage = (e) => {
+      if (!e.key || e.key === expectedKey) {
+        refreshTempDrafts();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [uid, refreshTempDrafts]);
 
   const [smartQueryText, setSmartQueryText] = useState(() => searchQuery || '');
   const [advancedFilters, setAdvancedFilters] = useState(DEFAULT_ADVANCED_FILTERS);
@@ -234,6 +264,7 @@ export default function BillingV2Main() {
   );
 
   const openNewBill = useCallback(() => {
+    setRestoredTemp(null);
     setEditingOrder(null);
     setSelectedOrderId(null);
     setOptimisticOrder(null);
@@ -314,27 +345,55 @@ export default function BillingV2Main() {
     (finalOrderId, fallbackOrderObj) => {
       if (fallbackOrderObj) upsertOrderLocally(fallbackOrderObj);
       setOptimisticOrder(fallbackOrderObj || null);
+      setRestoredTemp(null);
       setEditingOrder(null);
       setSelectedOrderId(finalOrderId);
       setView('list');
+      refreshTempDrafts();
     },
-    [upsertOrderLocally]
+    [upsertOrderLocally, refreshTempDrafts]
   );
 
   const handleSavedDraft = useCallback(
     (finalOrderId, fallbackOrderObj) => {
       if (fallbackOrderObj) upsertOrderLocally(fallbackOrderObj);
       setOptimisticOrder(fallbackOrderObj || null);
+      setRestoredTemp(null);
       setEditingOrder(null);
       setView('list');
+      refreshTempDrafts();
     },
-    [upsertOrderLocally]
+    [upsertOrderLocally, refreshTempDrafts]
   );
 
   const handleBackToList = useCallback(() => {
+    setRestoredTemp(null);
     setEditingOrder(null);
     setView('list');
+    refreshTempDrafts();
+  }, [refreshTempDrafts]);
+
+  const handleRecoverTemp = useCallback((entry) => {
+    if (!entry?.draft) return;
+    setEditingOrder(entry.editingOrder || null);
+    setRestoredTemp(entry);
+    setSelectedOrderId(null);
+    setOptimisticOrder(null);
+    setView('form');
   }, []);
+
+  const handleDeleteTemp = useCallback(
+    (tempId) => {
+      if (!uid) return;
+      setTempDrafts(removeTempDraft(uid, tempId));
+    },
+    [uid]
+  );
+
+  const handleClearAllTemps = useCallback(() => {
+    if (!uid) return;
+    setTempDrafts(clearAllTempDrafts(uid));
+  }, [uid]);
 
   const ensureFullOrder = useCallback(
     async (order) => {
@@ -366,6 +425,7 @@ export default function BillingV2Main() {
       if (!order) return;
       const resolved = await ensureFullOrder(order);
       if (!resolved) return;
+      setRestoredTemp(null);
       setEditingOrder(resolved);
       setSelectedOrderId(null);
       setView('form');
@@ -380,6 +440,7 @@ export default function BillingV2Main() {
           <Suspense fallback={<ViewFallback />}>
             <BillingV2FormContainer
               editingOrder={editingOrder}
+              restoredTemp={restoredTemp}
               onSavedAndShowA5={handleSavedAndShowA5}
               onSavedDraft={handleSavedDraft}
               onBackToList={handleBackToList}
@@ -439,6 +500,10 @@ export default function BillingV2Main() {
             onNewBill={openNewBill}
             onSelectOrder={handleSelectOrder}
             onEditOrder={handleEditOrder}
+            tempDrafts={tempDrafts}
+            onRecoverTemp={handleRecoverTemp}
+            onDeleteTemp={handleDeleteTemp}
+            onClearAllTemps={handleClearAllTemps}
           />
         )}
       </div>
