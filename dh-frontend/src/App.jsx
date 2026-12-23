@@ -15,6 +15,9 @@ const HomePreview = import.meta.env.DEV
 const ProvidersPreview = import.meta.env.DEV
   ? React.lazy(() => import('./pages/ProvidersPreview/ProvidersPreviewPage'))
   : null;
+const CategoriesPreview = import.meta.env.DEV
+  ? React.lazy(() => import('./pages/CategoriesPreview/CategoriesPreviewPage'))
+  : null;
 
 // 🚀 Code Splitting: โหลดเฉพาะหน้าที่จำเป็นเมื่อผู้ใช้เรียกใช้ เพื่อลด Bundle Size และเพิ่มความเร็วหน้าแรก
 const CategoryPage = React.lazy(() => import('./pages/CategoryPage'));
@@ -96,6 +99,9 @@ function App() {
                   )}
                   {import.meta.env.DEV && ProvidersPreview && (
                     <Route path="/dev-preview/providers-redesign" element={<ProvidersPreview />} />
+                  )}
+                  {import.meta.env.DEV && CategoriesPreview && (
+                    <Route path="/dev-preview/categories-redesign" element={<CategoriesPreview />} />
                   )}
                   <Route path="/categories" element={<CategoriesMain />} />
                   {/* 🛡️ Smart Route Redirection: ป้องกัน Dead Route จากลิงก์เก่า /category/all ให้ส่งต่อไปยังศูนย์รวมหมวดหมู่อะไหล่ /categories */}
