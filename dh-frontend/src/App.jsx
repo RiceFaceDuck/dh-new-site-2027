@@ -9,6 +9,13 @@ import { ToastProvider } from './context/ToastContext';
 import { FavoritesProvider } from './context/FavoritesProvider';
 import { HelmetProvider } from 'react-helmet-async';
 
+const HomePreview = import.meta.env.DEV
+  ? React.lazy(() => import('./pages/HomePreview/HomePreview'))
+  : null;
+const ProvidersPreview = import.meta.env.DEV
+  ? React.lazy(() => import('./pages/ProvidersPreview/ProvidersPreviewPage'))
+  : null;
+
 // 🚀 Code Splitting: โหลดเฉพาะหน้าที่จำเป็นเมื่อผู้ใช้เรียกใช้ เพื่อลด Bundle Size และเพิ่มความเร็วหน้าแรก
 const CategoryPage = React.lazy(() => import('./pages/CategoryPage'));
 const CategoriesMain = React.lazy(() => import('./pages/Categories/CategoriesMain'));
@@ -84,6 +91,12 @@ function App() {
                 {/* Routes ที่ใช้โครงสร้างหลัก (มี Header, Footer) */}
                 <Route element={<MainLayout />}>
                   <Route path="/" element={<Home />} />
+                  {import.meta.env.DEV && HomePreview && (
+                    <Route path="/dev-preview/home-redesign" element={<HomePreview />} />
+                  )}
+                  {import.meta.env.DEV && ProvidersPreview && (
+                    <Route path="/dev-preview/providers-redesign" element={<ProvidersPreview />} />
+                  )}
                   <Route path="/categories" element={<CategoriesMain />} />
                   {/* 🛡️ Smart Route Redirection: ป้องกัน Dead Route จากลิงก์เก่า /category/all ให้ส่งต่อไปยังศูนย์รวมหมวดหมู่อะไหล่ /categories */}
                   <Route path="/category/all" element={<Navigate to="/categories" replace />} />
