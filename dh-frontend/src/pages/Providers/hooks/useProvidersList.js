@@ -22,6 +22,22 @@ const matchesServiceFilter = (partner, filterId) => {
   return filterObj.keywords.some((kw) => haystack.includes(kw.toLowerCase()));
 };
 
+const readStoredLocation = () => {
+  try {
+    const raw = sessionStorage.getItem('dh_user_location');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const lat = Number(parsed?.lat);
+    const lng = Number(parsed?.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
+      return { lat, lng };
+    }
+  } catch {
+    // ignore invalid sessionStorage
+  }
+  return null;
+};
+
 export const useProvidersList = () => {
   const [allPartners, setAllPartners] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -29,7 +45,7 @@ export const useProvidersList = () => {
   // States for Filtering and Sorting (100% Client-side, 0 Extra Firestore Reads)
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedService, setSelectedService] = useState('all');
-  const [userLocation, setUserLocation] = useState(null);
+  const [userLocation, setUserLocation] = useState(() => readStoredLocation());
   const [locationError, setLocationError] = useState(null);
 
   // Pagination State (เริ่มต้น 15 ร้านต่อหน้า)
@@ -68,6 +84,9 @@ export const useProvidersList = () => {
         const { latitude, longitude } = position.coords;
         try {
           sessionStorage.setItem('dh_user_location', JSON.stringify({ lat: latitude, lng: longitude }));
+          window.dispatchEvent(
+            new CustomEvent('dh:location_updated', { detail: { lat: latitude, lng: longitude } })
+          );
         } catch (_) {}
         setUserLocation({ lat: latitude, lng: longitude });
       },
@@ -217,14 +236,49 @@ export const useProvidersList = () => {
     setCurrentPage(1);
   }, [searchTerm, selectedService]);
 
-  // Initial load
+  // Initial load + silent non-blocking GPS refresh
   useEffect(() => {
     loadPartners();
-    const hasRequested = sessionStorage.getItem('dh_has_requested_location');
-    if (hasRequested) {
-      requestLocation(false);
+
+    let isMounted = true;
+    const handleLocationUpdated = () => {
+      const stored = readStoredLocation();
+      if (stored && isMounted) {
+        setUserLocation(stored);
+      }
+    };
+    window.addEventListener('dh:location_updated', handleLocationUpdated);
+
+    if (!readStoredLocation() && typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          if (!isMounted) return;
+          const { latitude, longitude } = position.coords;
+          try {
+            sessionStorage.setItem(
+              'dh_user_location',
+              JSON.stringify({ lat: latitude, lng: longitude })
+            );
+            window.dispatchEvent(
+              new CustomEvent('dh:location_updated', {
+                detail: { lat: latitude, lng: longitude }
+              })
+            );
+          } catch (_) {}
+          setUserLocation({ lat: latitude, lng: longitude });
+        },
+        () => {
+          // Calm UI: silent on permission denial or timeout
+        },
+        { timeout: 8000, enableHighAccuracy: false, maximumAge: 300000 }
+      );
     }
-  }, [loadPartners, requestLocation]);
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener('dh:location_updated', handleLocationUpdated);
+    };
+  }, [loadPartners]);
 
   const seoPartners = useMemo(() => allPartners.slice(0, 30), [allPartners]);
 

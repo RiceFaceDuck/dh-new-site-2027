@@ -1,11 +1,13 @@
 import { useState, useMemo } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { Layers, RotateCcw, Search } from 'lucide-react';
 import { useCategories } from './hooks/useCategories';
-import CategoryGrid from './components/CategoryGrid';
-import CategoryModal from './components/CategoryModal';
-import LazyFeaturedSection from './components/LazyFeaturedSection';
 import { CATEGORY_GROUPS, getCategoryMeta } from './utils/categoryIcons';
+import CategoriesPreviewToolbar from '../CategoriesPreview/components/CategoriesPreviewToolbar';
+import CategoriesPreviewCard from '../CategoriesPreview/components/CategoriesPreviewCard';
+import CategoriesPreviewModal from '../CategoriesPreview/components/CategoriesPreviewModal';
+import CategoriesPreviewFeatured from '../CategoriesPreview/components/CategoriesPreviewFeatured';
 import {
   DEFAULT_OG_IMAGE,
   buildBreadcrumbJsonLd,
@@ -19,23 +21,65 @@ const CATEGORIES_DESC =
 const MOBILE_INITIAL_LIMIT = 6;
 
 const CategoriesMain = () => {
+  const navigate = useNavigate();
   const { categories, loading, error } = useCategories();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeGroup, setActiveGroup] = useState('all');
+  const [searchTerm, setSearchTerm] = useState('');
 
-  // Client-side group filter (0 extra Firestore reads)
+  // Client-side group counts (0 Extra Firestore Reads)
+  const groupCounts = useMemo(() => {
+    const list = Array.isArray(categories) ? categories : [];
+    const counts = { all: list.length };
+    CATEGORY_GROUPS.forEach((g) => {
+      if (g.id !== 'all') counts[g.id] = 0;
+    });
+    list.forEach((cat) => {
+      const { group } = getCategoryMeta(cat);
+      if (typeof counts[group] === 'number') {
+        counts[group] += 1;
+      }
+    });
+    return counts;
+  }, [categories]);
+
+  // Client-side filter by group + quick category search
   const filteredCategories = useMemo(() => {
-    if (!Array.isArray(categories)) return [];
-    if (activeGroup === 'all') return categories;
-    return categories.filter((cat) => getCategoryMeta(cat).group === activeGroup);
-  }, [categories, activeGroup]);
+    const list = Array.isArray(categories) ? categories : [];
+    const q = searchTerm.trim().toLowerCase();
 
+    return list.filter((cat) => {
+      const matchesGroup =
+        activeGroup === 'all' || getCategoryMeta(cat).group === activeGroup;
+      if (!matchesGroup) return false;
+      if (!q) return true;
+      return (
+        (cat.name || '').toLowerCase().includes(q) ||
+        (cat.type || '').toLowerCase().includes(q)
+      );
+    });
+  }, [categories, activeGroup, searchTerm]);
+
+  const hasLocalFilter = activeGroup !== 'all' || Boolean(searchTerm.trim());
   const shouldTruncateMobile =
-    activeGroup === 'all' && filteredCategories.length > MOBILE_INITIAL_LIMIT;
+    !hasLocalFilter && filteredCategories.length > MOBILE_INITIAL_LIMIT;
   const mobileVisibleCategories = shouldTruncateMobile
     ? filteredCategories.slice(0, MOBILE_INITIAL_LIMIT)
     : filteredCategories;
-  const hiddenMobileCount = Math.max(0, filteredCategories.length - MOBILE_INITIAL_LIMIT);
+
+  const handleSearchSubmit = (rawQuery) => {
+    const q = String(rawQuery || '').trim();
+    if (!q) {
+      navigate('/search');
+      return;
+    }
+    navigate(`/search?q=${encodeURIComponent(q)}`);
+  };
+
+  const resetFilters = () => {
+    setActiveGroup('all');
+    setSearchTerm('');
+  };
 
   const canonicalUrl = buildCanonicalUrl('/categories');
   const collectionJsonLd = {
@@ -51,129 +95,179 @@ const CategoriesMain = () => {
   ]);
 
   return (
-    <div className="w-full min-h-screen pb-24 md:pb-16 animate-fade-in">
-      <Helmet>
-        <title>{CATEGORIES_TITLE}</title>
-        <meta name="description" content={CATEGORIES_DESC} />
-        <link rel="canonical" href={canonicalUrl} />
-        <meta property="og:type" content="website" />
-        <meta property="og:url" content={canonicalUrl} />
-        <meta property="og:title" content={CATEGORIES_TITLE} />
-        <meta property="og:description" content={CATEGORIES_DESC} />
-        <meta property="og:image" content={DEFAULT_OG_IMAGE} />
-        <script type="application/ld+json">{JSON.stringify(collectionJsonLd)}</script>
-        <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd)}</script>
-      </Helmet>
-      {/* Page Header: Matte White + Hairline Bottom Border + 4-Group Filter Pills */}
-      <section className="bg-white border-b border-slate-200 -mt-4 md:-mt-6 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-4 md:py-5 mb-5 md:mb-6">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div>
-            <nav className="flex items-center gap-1.5 text-xs text-slate-500 mb-1.5">
-              <Link to="/" className="hover:text-brand transition-colors">
-                หน้าหลัก
-              </Link>
-              <span className="text-slate-300">/</span>
-              <span className="text-brand font-medium">หมวดหมู่อะไหล่</span>
-            </nav>
+    <>
+      {/* Warm Matte Stone Studio Canvas */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 pointer-events-none"
+        style={{
+          backgroundColor: '#F1EFEA',
+          backgroundImage: [
+            'radial-gradient(ellipse 90% 45% at 50% 0%, rgba(255, 255, 255, 0.72) 0%, rgba(241, 239, 234, 0) 72%)',
+            'linear-gradient(180deg, #F5F3EF 0%, #ECE9E2 100%)'
+          ].join(', ')
+        }}
+      />
 
-            <h1 className="font-heading text-xl sm:text-2xl font-bold text-slate-900 leading-tight">
-              หมวดหมู่อะไหล่ทั้งหมด
-            </h1>
+      <div className="relative z-10 w-full min-h-screen pb-28 md:pb-16">
+        <Helmet>
+          <title>{CATEGORIES_TITLE}</title>
+          <meta name="description" content={CATEGORIES_DESC} />
+          <link rel="canonical" href={canonicalUrl} />
+          <meta property="og:type" content="website" />
+          <meta property="og:url" content={canonicalUrl} />
+          <meta property="og:title" content={CATEGORIES_TITLE} />
+          <meta property="og:description" content={CATEGORIES_DESC} />
+          <meta property="og:image" content={DEFAULT_OG_IMAGE} />
+          <script type="application/ld+json">{JSON.stringify(collectionJsonLd)}</script>
+          <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd)}</script>
+        </Helmet>
 
-            <p className="text-slate-500 font-light mt-1.5 text-xs md:text-[13.5px] leading-relaxed flex items-center flex-wrap gap-1.5">
-              <span>เลือกตามประเภทชิ้นส่วน หรือค้นหาด้วย</span>
-              <span className="font-heading text-[11.5px] font-semibold bg-[#EDF4FB] text-[#054D80] border border-[#C9E0F5] px-1.5 py-0.5 rounded-sm">
-                Part Number (PN)
-              </span>
-              <span>หรือรุ่นเครื่องได้ที่แถบด้านบนทันที</span>
-            </p>
-          </div>
-
-          {/* 4-Group Filter Pills (Client-Side, Zero Extra Reads) */}
-          <div className="flex items-center gap-2 overflow-x-auto hide-scrollbar pb-0.5 lg:pb-0 shrink-0">
-            {CATEGORY_GROUPS.map((group) => {
-              const isActive = activeGroup === group.id;
-              const label =
-                group.id === 'all' && categories.length > 0
-                  ? `${group.label} (${categories.length})`
-                  : group.label;
-
-              return (
-                <button
-                  key={group.id}
-                  type="button"
-                  onClick={() => setActiveGroup(group.id)}
-                  className={`text-[12.5px] md:text-[13px] px-3 py-1.5 rounded-md border whitespace-nowrap transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-[#132642] text-white border-[#132642] font-medium'
-                      : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Main Content Area */}
-      <div className="max-w-7xl mx-auto">
-        {/* Mobile Header Row + 2-Column Compact Grid (Shows 6 Categories Immediately) */}
-        <div className="block md:hidden">
-          <div className="flex items-center justify-between mb-2.5">
-            <strong className="font-heading text-[15px] text-slate-900">
-              เลือกตามหมวดหมู่
-            </strong>
-            {categories.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(true)}
-                className="font-heading text-xs font-medium text-brand bg-[#EDF4FB] px-2.5 py-1.5 rounded-md active:scale-95 transition-transform"
+        {/* Directory Header */}
+        <header className="mb-4 sm:mb-5 pb-4 border-b border-[#D8D2C8]">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+            <div>
+              <nav
+                aria-label="เส้นทางหน้าเว็บ"
+                className="flex items-center gap-1.5 text-xs text-stone-500 mb-1.5"
               >
-                ดูครบ {categories.length} หมวด
-              </button>
+                <Link to="/" className="hover:text-[#C2410C] transition-colors">
+                  หน้าหลัก
+                </Link>
+                <span className="text-stone-400">/</span>
+                <span className="text-[#9A3412] font-medium">หมวดหมู่อะไหล่</span>
+              </nav>
+
+              <h1 className="font-heading text-xl sm:text-2xl font-bold text-[#1C1917] leading-tight">
+                หมวดหมู่อะไหล่โน้ตบุ๊ก
+              </h1>
+
+              <p className="text-stone-600 font-light mt-1 text-xs md:text-[13.5px] leading-relaxed">
+                เลือกตามประเภทชิ้นส่วน หรือค้นหาด้วย Part Number (PN) และรุ่นเครื่องเพื่อหาอะไหล่ตรงรุ่นได้ทันที
+              </p>
+            </div>
+
+            {!loading && categories.length > 0 && (
+              <div className="flex items-center gap-2 shrink-0">
+                <div
+                  aria-label="จำนวนหมวดหมู่อะไหล่ที่เปิดใช้งาน"
+                  className="inline-flex items-center gap-2 bg-[#FAF9F7] text-[#1C1917] border border-[#D8D2C8] rounded-md px-3 py-1.5 font-heading text-xs md:text-[12.5px] font-semibold shadow-2xs"
+                >
+                  <Layers className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
+                  <span>ทั้งหมด {categories.length} หมวดหมู่</span>
+                </div>
+              </div>
             )}
           </div>
+        </header>
 
-          <CategoryGrid
-            categories={mobileVisibleCategories}
-            loading={loading}
-            error={error}
-            compact
-          />
+        {/* Unified Parts Finder & Group Filter Bar */}
+        <CategoriesPreviewToolbar
+          searchTerm={searchTerm}
+          setSearchTerm={setSearchTerm}
+          onSearchSubmit={handleSearchSubmit}
+          activeGroup={activeGroup}
+          setActiveGroup={setActiveGroup}
+          groups={CATEGORY_GROUPS}
+          groupCounts={groupCounts}
+        />
 
-          {shouldTruncateMobile && (
-            <button
-              type="button"
-              onClick={() => setIsModalOpen(true)}
-              className="mt-2.5 w-full h-11 bg-white border border-dashed border-slate-400 rounded-md flex items-center justify-center gap-1.5 font-heading text-[13px] font-medium text-[#132642] active:scale-[0.99] transition-transform"
-            >
-              <span>+ ดูอีก {hiddenMobileCount} หมวดหมู่ทั้งหมด</span>
-            </button>
+        {/* Category Grid Section */}
+        <section aria-label="รายการหมวดหมู่อะไหล่">
+          {loading ? (
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 md:gap-3.5">
+              {[...Array(8)].map((_, i) => (
+                <div
+                  key={i}
+                  className="animate-pulse flex items-center gap-3 p-3 bg-white rounded-[10px] border border-[#D8D2C8] shadow-xs"
+                >
+                  <div className="w-12 h-12 md:w-14 md:h-14 bg-[#F4F1EB] rounded-[8px] shrink-0" />
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="h-2.5 bg-stone-200 rounded-sm w-1/2" />
+                    <div className="h-4 bg-stone-200 rounded-sm w-3/4" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : error ? (
+            <div className="p-5 bg-red-50 text-red-700 rounded-[10px] border border-red-200 text-center text-sm">
+              {error}
+            </div>
+          ) : filteredCategories.length === 0 ? (
+            <div className="p-8 md:p-10 text-center bg-white rounded-[10px] border border-[#D8D2C8] border-b-[3px] border-b-[#C6BEB2] flex flex-col items-center gap-3">
+              <p className="font-heading text-sm md:text-base font-bold text-[#1C1917]">
+                ไม่พบหมวดหมู่ที่ตรงกับ &ldquo;{searchTerm}&rdquo;
+              </p>
+              <p className="text-xs md:text-sm text-stone-500 font-light max-w-md">
+                หากต้องการค้นหาด้วยรหัส Part Number (PN) หรือชื่อรุ่นโน้ตบุ๊ก กดปุ่มค้นหาอะไหล่ทั้งร้านได้เลยค่ะ
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 mt-1">
+                {searchTerm.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => handleSearchSubmit(searchTerm)}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-md bg-[#23272E] hover:bg-[#EA580C] text-white font-heading text-xs md:text-sm font-semibold transition-colors cursor-pointer"
+                  >
+                    <Search className="w-4 h-4" />
+                    <span>ค้นหา &ldquo;{searchTerm.trim()}&rdquo; ในสินค้าทั้งร้าน</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-md bg-[#FAF9F7] hover:bg-[#F4F1EB] text-[#1C1917] border border-[#D8D2C8] font-heading text-xs md:text-sm font-medium transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4 text-[#EA580C]" />
+                  <span>ล้างตัวกรอง</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Mobile Compact 2-Column Grid + Single Modal Trigger */}
+              <div className="block md:hidden">
+                <div className="grid grid-cols-2 gap-2.5">
+                  {mobileVisibleCategories.map((cat) => (
+                    <CategoriesPreviewCard
+                      key={cat.id || cat.type}
+                      category={cat}
+                      compact
+                    />
+                  ))}
+                </div>
+
+                {shouldTruncateMobile && (
+                  <button
+                    type="button"
+                    onClick={() => setIsModalOpen(true)}
+                    className="mt-3 w-full min-h-[44px] bg-white hover:bg-[#FAF9F7] border border-[#D8D2C8] border-b-[3px] border-b-[#C6BEB2] rounded-[10px] flex items-center justify-center gap-1.5 font-heading text-[13px] font-semibold text-[#1C1917] active:scale-[0.99] transition-all cursor-pointer"
+                  >
+                    <span>+ ดูครบทั้งหมด {categories.length} หมวดหมู่</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Tablet & Desktop Grid (3 Cols Tablet / 4 Cols PC) */}
+              <div className="hidden md:grid md:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                {filteredCategories.map((cat) => (
+                  <CategoriesPreviewCard key={cat.id || cat.type} category={cat} />
+                ))}
+              </div>
+            </>
           )}
-        </div>
+        </section>
 
-        {/* Tablet & Desktop Grid (3 Cols Tablet / 4 Cols PC) */}
-        <div className="hidden md:block">
-          <CategoryGrid
-            categories={filteredCategories}
-            loading={loading}
-            error={error}
-          />
-        </div>
-
-        {/* Modal Popup สำหรับเลือกหมวดหมู่ทั้งหมดบนมือถือ */}
-        <CategoryModal
+        {/* All Categories Modal (createPortal z-[9999] above BottomNav & Chat Widget) */}
+        <CategoriesPreviewModal
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
           categories={categories || []}
         />
 
-        {/* Lazy Featured Products (โหลดเมื่อเลื่อนจอถึงเท่านั้น เพื่อประหยัดโควต้า 100%) */}
-        <LazyFeaturedSection />
+        {/* Lazy Featured Products (0 Extra Reads until scrolled into view) */}
+        <CategoriesPreviewFeatured />
       </div>
-    </div>
+    </>
   );
 };
 

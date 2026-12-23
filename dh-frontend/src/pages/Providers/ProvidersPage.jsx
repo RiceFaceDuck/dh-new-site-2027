@@ -3,8 +3,8 @@ import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { HelpCircle, X, MapPin, Search } from 'lucide-react';
 import { useProvidersList, PROVIDER_SERVICE_FILTERS } from './hooks/useProvidersList';
-import ProvidersFilterBar from './components/ProvidersFilterBar';
-import ProvidersList from './components/ProvidersList';
+import ProvidersPreviewFilterBar from '../ProvidersPreview/components/ProvidersPreviewFilterBar';
+import ProvidersPreviewList from '../ProvidersPreview/components/ProvidersPreviewList';
 import {
   DEFAULT_OG_IMAGE,
   buildBreadcrumbJsonLd,
@@ -63,68 +63,80 @@ const ProvidersPage = () => {
   ]);
 
   return (
-    <div className="w-full min-h-screen pb-24 md:pb-16 animate-fade-in">
-      <Helmet>
-        <title>{PROVIDERS_TITLE}</title>
-        <meta name="description" content={PROVIDERS_DESC} />
-        <link rel="canonical" href={canonicalUrl} />
-        <meta property="og:type" content="website" />
-        <meta property="og:url" content={canonicalUrl} />
-        <meta property="og:title" content={PROVIDERS_TITLE} />
-        <meta property="og:description" content={PROVIDERS_DESC} />
-        <meta property="og:image" content={DEFAULT_OG_IMAGE} />
-        <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd)}</script>
-        <script type="application/ld+json">{JSON.stringify(buildProvidersItemListJsonLd(seoPartners))}</script>
-        <script type="application/ld+json">{JSON.stringify(buildProvidersFaqJsonLd())}</script>
-      </Helmet>
-      {/* Page Header (Precision Parts Cabinet — Matched with /categories & Flush under Navbar) */}
-      <section className="bg-white border-b border-slate-200 -mt-4 md:-mt-6 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-4 md:py-5 mb-5 md:mb-6">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-end justify-between gap-3.5 md:gap-4">
-          <div>
-            <nav aria-label="เส้นทางหน้าเว็บ" className="flex items-center gap-1.5 text-xs text-slate-500 mb-1.5">
-              <Link to="/" className="hover:text-brand transition-colors">
-                หน้าหลัก
-              </Link>
-              <span className="text-slate-300">/</span>
-              <span className="text-brand font-medium">ค้นหาช่างและผู้ให้บริการ</span>
-            </nav>
+    <>
+      {/* Warm Matte Stone / Alabaster Studio Canvas */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 pointer-events-none"
+        style={{
+          backgroundColor: '#F1EFEA',
+          backgroundImage: [
+            'radial-gradient(ellipse 90% 45% at 50% 0%, rgba(255, 255, 255, 0.72) 0%, rgba(241, 239, 234, 0) 72%)',
+            'linear-gradient(180deg, #F5F3EF 0%, #ECE9E2 100%)'
+          ].join(', ')
+        }}
+      />
 
-            <h1 className="font-heading text-xl sm:text-2xl font-bold text-slate-900 leading-tight">
-              ค้นหาช่างและผู้ให้บริการ
-            </h1>
+      <div className="relative z-10 w-full min-h-screen pb-28 md:pb-16">
+        <Helmet>
+          <title>{PROVIDERS_TITLE}</title>
+          <meta name="description" content={PROVIDERS_DESC} />
+          <link rel="canonical" href={canonicalUrl} />
+          <meta property="og:type" content="website" />
+          <meta property="og:url" content={canonicalUrl} />
+          <meta property="og:title" content={PROVIDERS_TITLE} />
+          <meta property="og:description" content={PROVIDERS_DESC} />
+          <meta property="og:image" content={DEFAULT_OG_IMAGE} />
+          <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd)}</script>
+          <script type="application/ld+json">{JSON.stringify(buildProvidersItemListJsonLd(seoPartners))}</script>
+          <script type="application/ld+json">{JSON.stringify(buildProvidersFaqJsonLd())}</script>
+        </Helmet>
 
-            <p className="text-slate-500 font-light mt-1.5 text-xs md:text-[13.5px] leading-relaxed">
-              รวมร้านซ่อมโน้ตบุ๊คและพาร์ทเนอร์ใกล้คุณ กรองตามอาการซ่อมหรือเรียงตามระยะทาง GPS ได้ทันที
-            </p>
-          </div>
+        {/* Directory Header */}
+        <header className="mb-4 sm:mb-5 pb-4 border-b border-[#D8D2C8]">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+            <div>
+              <nav aria-label="เส้นทางหน้าเว็บ" className="flex items-center gap-1.5 text-xs text-stone-500 mb-1.5">
+                <Link to="/" className="hover:text-[#C2410C] transition-colors">
+                  หน้าหลัก
+                </Link>
+                <span className="text-stone-400">/</span>
+                <span className="text-[#9A3412] font-medium">ค้นหาช่างและผู้ให้บริการ</span>
+              </nav>
 
-          <div className="flex items-center justify-between lg:justify-end gap-2.5 shrink-0">
-            {!loading && (
-              <div
-                aria-label="จำนวนผู้ให้บริการที่เปิดรับงาน"
-                className="inline-flex items-center gap-2 bg-[#EDF4FB] text-[#054D80] border border-[#C9E0F5] rounded-md px-3 py-1.5 font-heading text-xs md:text-[12.5px] font-semibold"
+              <h1 className="font-heading text-xl sm:text-2xl font-bold text-[#1C1917] leading-tight">
+                ค้นหาช่างและร้านซ่อมใกล้คุณ
+              </h1>
+
+              <p className="text-stone-600 font-light mt-1 text-xs md:text-[13.5px] leading-relaxed">
+                รวมร้านซ่อมโน้ตบุ๊คและพาร์ทเนอร์ที่เปิดรับงานจริง กดเลือกอาการซ่อมหรือเปิด GPS เพื่อเรียงร้านใกล้ตัวที่สุด
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between lg:justify-end gap-2.5 shrink-0">
+              {!loading && (
+                <div
+                  aria-label="จำนวนผู้ให้บริการที่เปิดรับงาน"
+                  className="inline-flex items-center gap-2 bg-[#FAF9F7] text-[#1C1917] border border-[#D8D2C8] rounded-md px-3 py-1.5 font-heading text-xs md:text-[12.5px] font-semibold shadow-2xs"
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0" />
+                  <span>พร้อมให้บริการ {allPartnersCount} ร้าน</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowGuide(true)}
+                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 bg-white text-[#1C1917] border border-[#D8D2C8] rounded-md font-heading text-xs md:text-[12.5px] font-medium hover:border-[#EA580C] hover:text-[#C2410C] hover:bg-[#FFF4ED] transition-colors cursor-pointer"
               >
-                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                <span>พร้อมให้บริการ {allPartnersCount} ร้าน</span>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setShowGuide(true)}
-              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 bg-white text-[#054D80] border border-slate-300 rounded-md font-heading text-xs md:text-[12.5px] font-medium hover:border-brand hover:text-brand hover:bg-[#EDF4FB] transition-colors cursor-pointer"
-            >
-              <HelpCircle className="w-4 h-4 shrink-0" />
-              <span>วิธีใช้งาน</span>
-            </button>
+                <HelpCircle className="w-4 h-4 shrink-0 text-[#EA580C]" />
+                <span>วิธีใช้งาน</span>
+              </button>
+            </div>
           </div>
-        </div>
-      </section>
+        </header>
 
-      {/* Main Content Area */}
-      <div className="max-w-7xl mx-auto">
-        {/* Unified Filter Bar (Search + GPS + Quick Service Chips) */}
-        <ProvidersFilterBar
+        <ProvidersPreviewFilterBar
           searchTerm={searchTerm}
           setSearchTerm={setSearchTerm}
           selectedService={selectedService}
@@ -136,8 +148,7 @@ const ProvidersPage = () => {
           locationError={locationError}
         />
 
-        {/* Directory List & Pagination */}
-        <ProvidersList
+        <ProvidersPreviewList
           loading={loading}
           visiblePartners={visiblePartners}
           currentPage={currentPage}
@@ -153,71 +164,71 @@ const ProvidersPage = () => {
           activeServiceLabel={selectedService !== 'all' ? activeServiceObj?.label : null}
           onResetFilters={resetFilters}
         />
-      </div>
 
-      {/* In-App Guide Modal (Classic Curve 8px) */}
-      {showGuide && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="วิธีใช้งานหน้าค้นหาช่าง"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowGuide(false);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-[2px]"
-        >
-          <div className="bg-white rounded-lg border border-slate-200 shadow-xl w-full max-w-md overflow-hidden relative">
-            <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="font-heading text-base font-bold text-slate-900">วิธีใช้งานหน้าค้นหาช่าง</h3>
-              <button
-                type="button"
-                onClick={() => setShowGuide(false)}
-                aria-label="ปิดหน้าต่าง"
-                className="w-9 h-9 rounded-md border border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-800 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+        {/* Guide Modal */}
+        {showGuide && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="วิธีใช้งานหน้าค้นหาช่าง"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowGuide(false);
+            }}
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-stone-950/50 backdrop-blur-[2px]"
+          >
+            <div className="bg-white rounded-lg border border-[#D8D2C8] shadow-xl w-full max-w-md overflow-hidden relative">
+              <div className="px-4 py-3.5 border-b border-[#E5E0D8] flex items-center justify-between">
+                <h3 className="font-heading text-base font-bold text-[#1C1917]">วิธีใช้งานหน้าค้นหาช่าง</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowGuide(false)}
+                  aria-label="ปิดหน้าต่าง"
+                  className="w-9 h-9 rounded-md border border-[#D8D2C8] bg-[#FAF9F7] text-stone-600 hover:text-[#1C1917] hover:bg-[#F4F1EB] flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-            <div className="bg-[#F6F8FB] p-4 space-y-3">
-              <div className="flex items-start gap-3 bg-white p-3 rounded-md border border-slate-200">
-                <div className="w-9 h-9 rounded-md bg-[#EDF4FB] text-brand flex items-center justify-center shrink-0">
-                  <MapPin className="w-4 h-4" />
+              <div className="bg-[#F4F1EB] p-4 space-y-3">
+                <div className="flex items-start gap-3 bg-white p-3 rounded-md border border-[#E5E0D8]">
+                  <div className="w-9 h-9 rounded-md bg-[#FFF4ED] text-[#EA580C] border border-[#FDBA74]/60 flex items-center justify-center shrink-0">
+                    <MapPin className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="font-heading font-semibold text-[#1C1917] text-sm">1. หาร้านใกล้บ้านด้วย GPS</h4>
+                    <p className="text-xs text-stone-600 font-light mt-0.5 leading-relaxed">
+                      กดปุ่ม &ldquo;เรียงตามร้านใกล้ฉัน (GPS)&rdquo; และอนุญาตพิกัด ระบบจะคำนวณระยะทางจริงและนำร้านใกล้ที่สุดขึ้นมาให้ทันที
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="font-heading font-semibold text-slate-900 text-sm">1. หาร้านใกล้บ้านด้วย GPS</h4>
-                  <p className="text-xs text-slate-500 font-light mt-0.5 leading-relaxed">
-                    กดปุ่ม "เรียงตามร้านใกล้ฉัน" และอนุญาตพิกัด ระบบจะแสดงระยะทางและนำร้านใกล้ที่สุดขึ้นมาให้ทันที
-                  </p>
+
+                <div className="flex items-start gap-3 bg-white p-3 rounded-md border border-[#E5E0D8]">
+                  <div className="w-9 h-9 rounded-md bg-[#FFF4ED] text-[#EA580C] border border-[#FDBA74]/60 flex items-center justify-center shrink-0">
+                    <Search className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="font-heading font-semibold text-[#1C1917] text-sm">2. กดเลือกอาการซ่อมหรือพิมพ์ค้นหา</h4>
+                    <p className="text-xs text-stone-600 font-light mt-0.5 leading-relaxed">
+                      แตะปุ่มกรองอาการ เช่น &ldquo;ซ่อมบอร์ด&rdquo;, &ldquo;เปลี่ยนจอ&rdquo;, &ldquo;MacBook&rdquo; หรือพิมพ์ชื่อร้านและพื้นที่ในช่องค้นหา
+                    </p>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex items-start gap-3 bg-white p-3 rounded-md border border-slate-200">
-                <div className="w-9 h-9 rounded-md bg-[#EDF4FB] text-brand flex items-center justify-center shrink-0">
-                  <Search className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="font-heading font-semibold text-slate-900 text-sm">2. กดเลือกอาการซ่อมหรือพิมพ์ค้นหา</h4>
-                  <p className="text-xs text-slate-500 font-light mt-0.5 leading-relaxed">
-                    แตะปุ่มกรองไวๆ เช่น "ซ่อมบอร์ด", "เปลี่ยนจอ", "MacBook" หรือพิมพ์ชื่อร้าน/พื้นที่ในช่องค้นหา
-                  </p>
-                </div>
+              <div className="p-3.5 bg-white border-t border-[#E5E0D8]">
+                <button
+                  type="button"
+                  onClick={() => setShowGuide(false)}
+                  className="w-full h-11 bg-[#23272E] hover:bg-[#EA580C] text-white font-heading text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                >
+                  เข้าใจแล้ว
+                </button>
               </div>
-            </div>
-
-            <div className="p-3.5 bg-white border-t border-slate-200">
-              <button
-                type="button"
-                onClick={() => setShowGuide(false)}
-                className="w-full h-11 bg-brand text-white font-heading text-sm font-semibold rounded-md hover:bg-brand-dark transition-colors cursor-pointer"
-              >
-                เข้าใจแล้ว
-              </button>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </>
   );
 };
 
