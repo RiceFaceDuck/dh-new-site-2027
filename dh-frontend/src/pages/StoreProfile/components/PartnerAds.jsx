@@ -1,16 +1,12 @@
 import React from 'react';
-import ProductAdCard from '../../../components/ads/ProductAdCard';
+import { Store } from 'lucide-react';
+import HomePreviewAdCard from '../../HomePreview/components/HomePreviewAdCard';
 import usePartnerAds from '../hooks/usePartnerAds';
 
 /**
  * Presentation component for displaying recommended partner ads in Store Profile.
  * Clean Architecture & SRP: Data fetching and filtering is delegated to usePartnerAds hook.
- * 
- * Architecture & Parity Invariants:
- * - Uses public ActivePartners collection to guard guest access (no private users collection queries).
- * - Underlying hook resolves: const allAds = await getUserPartnerAds(partnerId).
- * - Placement: store_partner_ads.
- * - Container UI border radius: 0.1 (rounded-[2px]).
+ * Preserves public ActivePartners check & zero extra Firestore reads.
  */
 const PartnerAds = ({ partnerId, partner = null }) => {
   const resolvedPartnerId = partnerId || partner?.id;
@@ -18,35 +14,50 @@ const PartnerAds = ({ partnerId, partner = null }) => {
 
   if (loading) {
     return (
-      <div className="mt-8 flex justify-center py-10">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand"></div>
-      </div>
+      <section className="mt-6 bg-white border border-[#D8D2C8] border-b-[4px] border-b-[#C6BEB2] rounded-[10px] p-5 sm:p-6">
+        <div className="h-5 w-48 bg-[#F4F1EB] rounded-sm mb-4" />
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5">
+          {[...Array(4)].map((_, idx) => (
+            <div
+              key={idx}
+              className="rounded-[10px] bg-[#F4F1EB] border border-[#E5DFD5] p-3 aspect-[3/4]"
+            />
+          ))}
+        </div>
+      </section>
     );
   }
 
   if (!ads || ads.length === 0) {
-    return null; // Don't show anything if there are no ads
+    return null;
   }
 
   return (
-    <div className="mt-12 bg-linear-to-b from-white to-slate-50/50 rounded-[2px] p-6 md:p-10 shadow-xs border border-slate-100">
-      <div className="text-center mb-8">
-        <h3 className="text-2xl font-black text-slate-800 flex items-center justify-center gap-3">
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z" />
-          </svg>
-          สินค้าและบริการแนะนำจากทางร้าน
-        </h3>
-        <p className="text-slate-500 mt-2">เลือกชมสินค้าหรือบริการพิเศษที่ทางร้านคัดสรรมาให้คุณ</p>
+    <section
+      aria-label="สินค้าและบริการแนะนำจากทางร้าน"
+      className="mt-6 bg-white border border-[#D8D2C8] border-b-[4px] border-b-[#C6BEB2] rounded-[10px] p-5 sm:p-6 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_10px_22px_-12px_rgba(28,25,23,0.16),0_2px_6px_-1px_rgba(28,25,23,0.06)]"
+    >
+      <div className="pb-3 mb-4 border-b border-[#E5DFD5] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 className="font-heading text-lg font-bold text-[#1C1917] flex items-center gap-2">
+            <Store size={18} className="text-[#EA580C] shrink-0" />
+            <span>สินค้าและบริการแนะนำจากทางร้าน</span>
+          </h2>
+          <p className="text-xs sm:text-[13px] text-stone-600 mt-0.5">
+            เลือกชมสินค้าหรือบริการพิเศษที่ทางร้านคัดสรรมาให้คุณ
+          </p>
+        </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 items-stretch">
         {ads.map((ad) => (
-          <ProductAdCard key={ad.id} ad={ad} placement="store_partner_ads" />
+          <div key={ad.id} className="h-full">
+            <HomePreviewAdCard ad={ad} placement="store_partner_ads" />
+          </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 };
 
-export default PartnerAds;
+export default React.memo(PartnerAds);

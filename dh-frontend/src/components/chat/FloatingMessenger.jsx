@@ -37,6 +37,7 @@ const FloatingMessenger = () => {
   const location = useLocation();
   const dialogTitleId = useId();
   const isProductDetail = location.pathname.startsWith('/product/');
+  const isStoreProfile = location.pathname.startsWith('/store/');
   const { getUserCurrentLocation } = useGeolocation();
 
   const [isOpen, setIsOpen] = useState(false);
@@ -192,13 +193,17 @@ const FloatingMessenger = () => {
 
   const isPartnerHeader = mode === 'partner_context' || mode === 'result';
 
-  const fabBottomClass = isProductDetail
-    ? 'bottom-[128px] md:bottom-6 right-4 md:right-6'
-    : 'bottom-[76px] md:bottom-6 right-4 md:right-6';
+  const fabBottomClass = isStoreProfile
+    ? 'bottom-[132px] lg:bottom-6 right-4 md:right-6'
+    : isProductDetail
+      ? 'bottom-[128px] md:bottom-6 right-4 md:right-6'
+      : 'bottom-[76px] md:bottom-6 right-4 md:right-6';
 
-  const panelPosClass = isProductDetail
-    ? 'left-3 right-3 sm:left-auto sm:right-6 sm:w-[360px] bottom-[188px] md:bottom-[92px] max-h-[calc(100dvh-255px)] md:max-h-[calc(100dvh-120px)]'
-    : 'left-3 right-3 sm:left-auto sm:right-6 sm:w-[360px] bottom-[136px] md:bottom-[92px] max-h-[calc(100dvh-205px)] md:max-h-[calc(100dvh-120px)]';
+  const panelPosClass = isStoreProfile
+    ? 'left-3 right-3 sm:left-auto sm:right-6 sm:w-[360px] bottom-[194px] lg:bottom-[92px] max-h-[calc(100dvh-260px)] lg:max-h-[calc(100dvh-120px)]'
+    : isProductDetail
+      ? 'left-3 right-3 sm:left-auto sm:right-6 sm:w-[360px] bottom-[188px] md:bottom-[92px] max-h-[calc(100dvh-255px)] md:max-h-[calc(100dvh-120px)]'
+      : 'left-3 right-3 sm:left-auto sm:right-6 sm:w-[360px] bottom-[136px] md:bottom-[92px] max-h-[calc(100dvh-205px)] md:max-h-[calc(100dvh-120px)]';
 
   return (
     <>

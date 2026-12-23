@@ -20,13 +20,15 @@ const StoreViewBadge = ({
   return (
     <div
       title={`ยอดเข้าชมหน้าร้านทั้งหมด: ${formattedViews} ครั้ง (วันนี้: ${formattedToday} ครั้ง)`}
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] text-xs font-normal text-slate-600 bg-slate-50 border border-slate-200 rounded-lg select-none tabular-nums ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] text-xs font-normal text-[#2E3440] bg-white/90 border border-[#1C1917]/15 rounded-md select-none tabular-nums shadow-2xs ${className}`}
     >
-      <Eye size={14} className="text-slate-400 shrink-0" aria-hidden="true" />
+      <Eye size={14} className="text-stone-500 shrink-0" aria-hidden="true" />
       <span>
-        เข้าชม <strong className="font-semibold text-slate-900">{formattedViews}</strong>
-        <span className="text-slate-300 mx-1.5">·</span>
-        <span>วันนี้ <strong className="font-semibold text-slate-900">{formattedToday}</strong></span>
+        เข้าชม <strong className="font-semibold text-[#14171C]">{formattedViews}</strong>
+        <span className="text-stone-300 mx-1.5">·</span>
+        <span>
+          วันนี้ <strong className="font-semibold text-[#14171C]">{formattedToday}</strong>
+        </span>
       </span>
     </div>
   );

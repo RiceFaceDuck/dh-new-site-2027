@@ -3,13 +3,13 @@ import { Link2, ArrowUpRight } from 'lucide-react';
 import { resolveSocialLinks } from '../utils/storeUrlUtils';
 
 const CHANNEL_ITEMS = [
-  { key: 'lineUrl', label: 'LINE Official', img: '/images/line_logo.webp', hoverText: 'group-hover:text-emerald-700' },
-  { key: 'messengerUrl', label: 'Messenger', img: '/images/messenger_logo.webp', hoverText: 'group-hover:text-blue-700' },
-  { key: 'websiteUrl', label: 'เว็บไซต์ร้าน', img: '/images/website_logo.webp', hoverText: 'group-hover:text-slate-900' },
-  { key: 'youtubeUrl', label: 'YouTube', img: '/images/youtube_logo.webp', hoverText: 'group-hover:text-rose-700' },
-  { key: 'tiktokUrl', label: 'TikTok', img: '/images/tiktok_logo.webp', hoverText: 'group-hover:text-slate-900' },
-  { key: 'shopeeUrl', label: 'Shopee', img: '/images/shopee_logo.webp', hoverText: 'group-hover:text-orange-700' },
-  { key: 'lazadaUrl', label: 'Lazada', img: '/images/lazada_logo.webp', hoverText: 'group-hover:text-indigo-700' }
+  { key: 'lineUrl', label: 'LINE Official', img: '/images/line_logo.webp' },
+  { key: 'messengerUrl', label: 'Messenger', img: '/images/messenger_logo.webp' },
+  { key: 'websiteUrl', label: 'เว็บไซต์ร้าน', img: '/images/website_logo.webp' },
+  { key: 'youtubeUrl', label: 'YouTube', img: '/images/youtube_logo.webp' },
+  { key: 'tiktokUrl', label: 'TikTok', img: '/images/tiktok_logo.webp' },
+  { key: 'shopeeUrl', label: 'Shopee', img: '/images/shopee_logo.webp' },
+  { key: 'lazadaUrl', label: 'Lazada', img: '/images/lazada_logo.webp' }
 ];
 
 const StoreContactChannels = ({ partner = {} }) => {
@@ -17,16 +17,16 @@ const StoreContactChannels = ({ partner = {} }) => {
   if (!links.hasSocialLinks) return null;
 
   return (
-    <div className="bg-white rounded-[10px] shadow-xs border border-slate-200 p-5 sm:p-6">
-      <div className="pb-3 mb-3.5 border-b border-slate-200">
-        <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-          <Link2 size={17} className="text-[#0870B8] shrink-0" />
+    <div className="bg-white border border-[#D8D2C8] border-b-[4px] border-b-[#C6BEB2] rounded-[10px] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_10px_22px_-12px_rgba(28,25,23,0.16),0_2px_6px_-1px_rgba(28,25,23,0.06)]">
+      <div className="pb-3 mb-3.5 border-b border-[#E5DFD5]">
+        <h3 className="font-heading text-base font-bold text-[#1C1917] flex items-center gap-2">
+          <Link2 size={17} className="text-[#EA580C] shrink-0" />
           <span>ช่องทางการติดต่อ</span>
         </h3>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        {CHANNEL_ITEMS.map(({ key, label, img, hoverText }) => {
+      <div className="flex flex-col gap-2">
+        {CHANNEL_ITEMS.map(({ key, label, img }) => {
           const url = links[key];
           if (!url) return null;
           return (
@@ -35,15 +35,18 @@ const StoreContactChannels = ({ partner = {} }) => {
               href={url}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-between px-3 py-2.5 rounded-lg border border-transparent hover:bg-slate-50 hover:border-slate-200 transition-colors group"
+              className="flex items-center justify-between min-h-[44px] px-3 py-2 rounded-[8px] bg-[#FAF9F7] hover:bg-[#F4F1EB] border border-[#E5DFD5] hover:border-[#EA580C]/45 transition-colors group"
             >
               <span className="flex items-center gap-3 min-w-0">
                 <img src={img} alt={label} className="w-7 h-7 object-contain shrink-0" />
-                <span className={`text-[13.5px] text-slate-700 font-medium truncate ${hoverText}`}>
+                <span className="font-heading text-[13.5px] text-[#1C1917] group-hover:text-[#9A3412] font-medium truncate transition-colors">
                   {label}
                 </span>
               </span>
-              <ArrowUpRight size={15} className="text-slate-400 group-hover:text-[#0870B8] shrink-0 transition-colors" />
+              <ArrowUpRight
+                size={16}
+                className="text-stone-400 group-hover:text-[#EA580C] shrink-0 transition-colors"
+              />
             </a>
           );
         })}

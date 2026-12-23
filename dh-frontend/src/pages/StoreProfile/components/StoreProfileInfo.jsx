@@ -13,9 +13,9 @@ const StoreProfileInfo = ({ partner, currentUser }) => {
 
   return (
     <>
-      <div className="mt-5 md:mt-6 grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-6">
-        {/* 1. Service Details & Gallery Preview */}
-        <div className="md:col-span-2">
+      <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* 1. Service Details & Masonry Gallery */}
+        <div className="lg:col-span-8">
           <StoreProfileDetails
             partner={partner}
             onOpenLightbox={(idx) => setActiveImageIndex(idx)}
@@ -23,14 +23,14 @@ const StoreProfileInfo = ({ partner, currentUser }) => {
         </div>
 
         {/* 2. Contact, Location & Certifications (Sticky Right Rail on Desktop) */}
-        <div className="space-y-5 md:col-start-3 md:row-start-1 md:row-span-2 self-start md:sticky md:top-6">
+        <aside className="space-y-5 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-6">
           <StoreContactChannels partner={partner} />
           <StoreLocationCard partner={partner} />
           <StoreCertifications partner={partner} />
-        </div>
+        </aside>
 
-        {/* 3. Reviews & Ratings Section (Bottom on Mobile, Left Column Row 2 on Desktop) */}
-        <div className="md:col-span-2 md:col-start-1 md:row-start-2 self-start">
+        {/* 3. Reviews & Ratings Section (Single Mount) */}
+        <div className="lg:col-span-8 lg:col-start-1 lg:row-start-2">
           <PartnerReviews
             partnerId={partner.id}
             ownerId={partner.ownerId}
@@ -39,7 +39,7 @@ const StoreProfileInfo = ({ partner, currentUser }) => {
         </div>
       </div>
 
-      {/* Full Screen Lightbox Modal */}
+      {/* Native <dialog> Lightbox */}
       {activeImageIndex !== null && (
         <GalleryLightbox
           images={partner.galleryImages || []}

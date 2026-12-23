@@ -1,12 +1,14 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Clock, MapPin, Check } from 'lucide-react';
+import { Clock, MapPin, Check, Store } from 'lucide-react';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { getRenderableImageUrl } from '../../../utils/imageUtils';
 import StoreLikeButton from './StoreLikeButton';
 import StoreViewBadge from './StoreViewBadge';
 import StoreActionButtons from './StoreActionButtons';
 import { useStoreStats } from '../hooks/useStoreStats';
+import { useStoreDistance } from '../hooks/useStoreDistance';
+import brushedSilverSteel from '../../HomePreview/assets/textures/brushed-silver-steel.webp';
 
 /**
  * Parses comma/newline-separated services into up to 6 clean short chips.
@@ -21,6 +23,8 @@ const parseServiceTags = (rawServices) => {
 };
 
 const StoreProfileHero = ({ partner }) => {
+  const [imgFailed, setImgFailed] = React.useState(false);
+
   const rawAvatar =
     partner?.storeImage ||
     partner?.storeProfile?.logoUrl ||
@@ -28,119 +32,166 @@ const StoreProfileHero = ({ partner }) => {
     '/logo.png';
   const avatar = getRenderableImageUrl(rawAvatar);
   const name = getCustomerDisplayName(partner, 'ช่างซ่อมอิสระ');
-  const tagline = partner?.description || partner?.storeProfile?.description || partner?.services || 'บริการซ่อมคอมพิวเตอร์และจำหน่ายอะไหล่โน้ตบุ๊ก';
+  const tagline =
+    partner?.description ||
+    partner?.storeProfile?.description ||
+    partner?.services ||
+    'บริการซ่อมคอมพิวเตอร์และจำหน่ายอะไหล่โน้ตบุ๊ก';
   const openHours = partner?.openHours || partner?.storeProfile?.openHours || '';
   const address = partner?.address || partner?.storeProfile?.address || '';
   const serviceTags = parseServiceTags(partner?.services || partner?.storeProfile?.services || '');
   const hasQuickFacts = Boolean(openHours || address);
 
-  // 💖 สถิติยอดวิว (All-time & Today) และการกดไลก์ (Likes)
-  const {
-    likeCount,
-    viewCount,
-    todayViewCount,
-    isLiked,
-    isLiking,
-    toggleLike
-  } = useStoreStats(partner);
+  // สถิติยอดวิว (All-time & Today) และการกดไลก์ (Likes) + ระยะทาง GPS จริง
+  const { likeCount, viewCount, todayViewCount, isLiked, isLiking, toggleLike } =
+    useStoreStats(partner);
+  const { hasStoreCoords, distanceText, locating, requestGps } = useStoreDistance(partner);
 
   return (
-    <div className="max-w-4xl lg:max-w-6xl xl:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-5 relative z-10">
+    <section aria-label="ข้อมูลร้านพาร์ทเนอร์" className="space-y-3">
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="flex items-center flex-wrap gap-1.5 text-xs text-slate-500 mb-3.5">
-        <Link to="/" className="hover:text-[#0870B8] transition-colors">หน้าหลัก</Link>
-        <span>›</span>
-        <Link to="/providers" className="hover:text-[#0870B8] transition-colors">ค้นหาร้านช่างใกล้คุณ</Link>
-        <span>›</span>
-        <span className="text-slate-800 font-medium truncate max-w-[220px] sm:max-w-md">{name}</span>
+      <nav
+        aria-label="เส้นทางหน้าเว็บ"
+        className="flex items-center flex-wrap gap-1.5 text-xs text-stone-500"
+      >
+        <Link to="/" className="hover:text-[#C2410C] transition-colors py-0.5">
+          หน้าหลัก
+        </Link>
+        <span className="text-stone-400">/</span>
+        <Link to="/providers" className="hover:text-[#C2410C] transition-colors py-0.5">
+          ค้นหาร้านช่างใกล้คุณ
+        </Link>
+        <span className="text-stone-400">/</span>
+        <span className="text-[#9A3412] font-medium truncate max-w-[220px] sm:max-w-md">{name}</span>
       </nav>
 
-      {/* Main Hero Card */}
-      <div className="bg-white rounded-[10px] shadow-xs border border-slate-200 p-5 sm:p-6 md:p-7 grid grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)] gap-5 md:gap-7 items-stretch">
-        {/* Avatar / Store Logo */}
-        <div className="w-36 h-36 sm:w-44 sm:h-44 md:w-[220px] md:h-[220px] mx-auto md:mx-0 rounded-[10px] overflow-hidden border border-slate-200 bg-white flex items-center justify-center shrink-0">
+      {/* Thick Porcelain Hero Card */}
+      <div className="bg-white border border-[#D8D2C8] border-b-[4px] border-b-[#C6BEB2] rounded-[12px] overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,1),0_10px_22px_-12px_rgba(28,25,23,0.16),0_2px_6px_-1px_rgba(28,25,23,0.06)]">
+        {/* Top Brushed Silver Steel Strip */}
+        <div className="relative overflow-hidden bg-[#E2E5EA] border-b border-[#1C1917]/12 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           <img
-            src={avatar}
-            alt={name}
-            className="w-full h-full object-contain"
-            loading="lazy"
-            onError={(e) => {
-              e.currentTarget.onerror = null;
-              e.currentTarget.src = '/logo.png';
+            src={brushedSilverSteel}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover select-none"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(125deg, rgba(255,255,255,0.48) 0%, rgba(255,255,255,0.22) 55%, rgba(15,23,42,0.06) 100%)'
             }}
           />
+
+          <div className="relative z-10 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-heading font-semibold bg-white/95 text-[#14171C] border border-[#1C1917]/15 shadow-2xs">
+              <Check size={13} strokeWidth={2.5} className="text-emerald-600 shrink-0" />
+              <span>พาร์ทเนอร์ยืนยันตัวตน</span>
+            </span>
+
+            {distanceText ? (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-heading font-semibold bg-white/95 text-[#9A3412] border border-[#EA580C]/40 shadow-2xs">
+                <MapPin size={13} className="text-[#EA580C] shrink-0" />
+                <span>เดินทาง {distanceText}</span>
+              </span>
+            ) : hasStoreCoords ? (
+              <button
+                type="button"
+                onClick={requestGps}
+                disabled={locating}
+                className="inline-flex items-center gap-1 px-2.5 py-1 min-h-[36px] rounded-md text-xs font-heading font-semibold bg-[#23272E] hover:bg-[#EA580C] text-white transition-colors cursor-pointer shadow-2xs"
+              >
+                <MapPin size={13} className="shrink-0" />
+                <span>{locating ? 'กำลังหาพิกัด...' : 'ดูระยะทาง (GPS)'}</span>
+              </button>
+            ) : null}
+          </div>
+
+          <div className="relative z-10 flex flex-wrap items-center gap-2">
+            <StoreViewBadge viewCount={viewCount} todayViewCount={todayViewCount} />
+            <StoreLikeButton
+              likeCount={likeCount}
+              isLiked={isLiked}
+              isLiking={isLiking}
+              onToggleLike={toggleLike}
+            />
+          </div>
         </div>
 
-        {/* Store Info Column */}
-        <div className="flex flex-col justify-between min-w-0 gap-3.5 text-center md:text-left">
-          {/* Top Row: Verified + Title + Stats */}
-          <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
+        {/* Hero Body */}
+        <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-[230px_minmax(0,1fr)] gap-5 md:gap-6 items-center">
+          {/* Logo / Storefront Photo Frame (Full-Bleed Edge-to-Edge) */}
+          <div className="w-44 h-44 sm:w-52 sm:h-52 md:w-[230px] md:h-[230px] mx-auto md:mx-0 md:self-center rounded-[10px] border border-[#E5DFD5] bg-[#FAF8F5] flex items-center justify-center shrink-0 overflow-hidden">
+            {imgFailed || !avatar ? (
+              <Store size={42} className="text-stone-400" />
+            ) : (
+              <img
+                src={avatar}
+                alt={name}
+                fetchPriority="high"
+                onError={() => setImgFailed(true)}
+                className="w-full h-full object-cover object-center"
+              />
+            )}
+          </div>
+
+          {/* Info Column */}
+          <div className="min-w-0 flex flex-col justify-between gap-3.5 text-center md:text-left">
             <div className="min-w-0">
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#EDF4FB] text-[#0870B8] border border-sky-200 mb-1.5">
-                <Check size={12} strokeWidth={2.5} />
-                พาร์ทเนอร์ยืนยันตัวตน
-              </span>
-              <h1 className="text-xl sm:text-2xl lg:text-[26px] font-bold text-slate-900 leading-snug break-words">
+              <h1 className="font-heading text-xl sm:text-2xl lg:text-[26px] font-bold text-[#1C1917] leading-snug break-words [text-wrap:balance]">
                 {name}
               </h1>
-              <p className="text-[#0870B8] font-medium text-sm sm:text-[15px] mt-0.5">
+              <p className="text-[#9A3412] font-medium text-sm sm:text-[15px] mt-1 leading-relaxed break-words">
                 {tagline}
               </p>
             </div>
 
-            {/* Stats Row (Views + Like) */}
-            <div className="flex flex-wrap items-center justify-center md:justify-end gap-2 shrink-0">
-              <StoreViewBadge viewCount={viewCount} todayViewCount={todayViewCount} />
-              <StoreLikeButton
-                likeCount={likeCount}
-                isLiked={isLiked}
-                isLiking={isLiking}
-                onToggleLike={toggleLike}
-              />
-            </div>
-          </div>
+            {/* Recessed Stone Quick Facts Well (Zero Horizontal Overflow) */}
+            {hasQuickFacts && (
+              <div className="w-full min-w-0 rounded-[8px] bg-[#F4F1EB] border border-[#E5DFD5] shadow-[inset_0_1px_2px_rgba(28,25,23,0.06)] px-3.5 py-2.5 flex flex-col gap-2 text-[13px] text-stone-700 text-left">
+                {openHours && (
+                  <div className="flex items-start gap-2 min-w-0">
+                    <Clock size={15} className="text-[#EA580C] shrink-0 mt-0.5" />
+                    <span className="min-w-0 flex-1 break-words leading-snug">
+                      เวลาเปิด-ปิด:{' '}
+                      <strong className="font-semibold text-[#1C1917]">{openHours}</strong>
+                    </span>
+                  </div>
+                )}
+                {address && (
+                  <div className="flex items-start gap-2 min-w-0">
+                    <MapPin size={15} className="text-[#EA580C] shrink-0 mt-0.5" />
+                    <span className="min-w-0 flex-1 break-words leading-snug">
+                      พื้นที่: <strong className="font-semibold text-[#1C1917]">{address}</strong>
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
 
-          {/* Quick Facts Strip (Hours + Area) */}
-          {hasQuickFacts && (
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-2 sm:gap-x-5 bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 text-[13px] text-slate-600 text-left">
-              {openHours && (
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock size={15} className="text-[#0870B8] shrink-0" />
-                  <span>เวลาเปิด-ปิด: <strong className="font-medium text-slate-900">{openHours}</strong></span>
-                </span>
-              )}
-              {address && (
-                <span className="inline-flex items-center gap-1.5 min-w-0">
-                  <MapPin size={15} className="text-[#0870B8] shrink-0" />
-                  <span className="truncate max-w-full sm:max-w-[380px]">
-                    พื้นที่: <strong className="font-medium text-slate-900">{address}</strong>
+            {/* Service Chips */}
+            {serviceTags.length > 0 && (
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-1.5">
+                {serviceTags.map((tag, idx) => (
+                  <span
+                    key={idx}
+                    className="text-xs font-medium text-[#44403C] bg-[#FAF9F7] border border-[#D8D2C8] px-2.5 py-1 rounded-md"
+                  >
+                    {tag}
                   </span>
-                </span>
-              )}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
 
-          {/* Service Tags */}
-          {serviceTags.length > 0 && (
-            <div className="flex flex-wrap items-center justify-center md:justify-start gap-1.5">
-              {serviceTags.map((tag, idx) => (
-                <span
-                  key={idx}
-                  className="text-xs font-normal text-slate-600 bg-white border border-slate-200 px-2.5 py-1 rounded-full"
-                >
-                  {tag}
-                </span>
-              ))}
+            {/* Primary Action Buttons */}
+            <div className="pt-1 mt-auto">
+              <StoreActionButtons partner={partner} />
             </div>
-          )}
-
-          {/* Primary Action Buttons */}
-          <div className="pt-1 mt-auto">
-            <StoreActionButtons partner={partner} />
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 };
 

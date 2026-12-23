@@ -22,7 +22,8 @@ import { useStorefrontTheme } from '../hooks/useStorefrontTheme';
 const MainLayout = ({ children }) => {
   const theme = useStorefrontTheme();
   const location = useLocation();
-  const isProductDetail = location.pathname.startsWith('/product/');
+  const hasMobileStickyBar =
+    location.pathname.startsWith('/product/') || location.pathname.startsWith('/store/');
   const { formattedCount, loading: trafficLoading } = useWebTrafficAllTime();
 
   // จัดการ Background ภาพแบบ Dynamic
@@ -77,7 +78,7 @@ const MainLayout = ({ children }) => {
         <Footer />
       </div>
       {/* 3.1 Mobile Visitor Bar: แสดงยอดผู้เข้าชมเว็บ All-Time สั้นกระชับ กึ่งกลางหน้าจอ ไม่บังปุ่มแชทลอยตัว */}
-      <div className={`lg:hidden flex justify-center w-full px-4 mt-2 sm:mt-3 ${isProductDetail ? 'pb-[145px]' : 'pb-[70px]'}`}>
+      <div className={`lg:hidden flex justify-center w-full px-4 mt-2 sm:mt-3 ${hasMobileStickyBar ? 'pb-[145px]' : 'pb-[70px]'}`}>
         <VisitorCounterBadge 
           variant="mobile-card" 
           count={formattedCount} 
