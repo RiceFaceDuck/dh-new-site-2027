@@ -22,7 +22,7 @@ export default function ProductPreviewPartnerBar() {
     adCollection: 'partner_ads',
     adType: 'BUSINESS_CARD',
     ownerId: partnerUid || 'unknown',
-    placement: 'product_detail_preview_partner_bar',
+    placement: 'product_detail_nearest_partner',
     threshold: 0.5,
     dwellTimeMs: 1000,
     enabled: Boolean(partnerUid),
@@ -84,7 +84,7 @@ export default function ProductPreviewPartnerBar() {
     trackAdClick('partner_ads', adId, {
       type: 'BUSINESS_CARD',
       ownerId: partnerUid,
-      placement: 'product_detail_preview_partner_bar',
+      placement: 'product_detail_nearest_partner',
       actionType: 'store_profile_view',
       targetUrl: `/store/${partnerUid}`
     }).catch(() => {});
@@ -97,7 +97,7 @@ export default function ProductPreviewPartnerBar() {
       trackAdClick('partner_ads', adId, {
         type: 'BUSINESS_CARD',
         ownerId: partnerUid,
-        placement: 'product_detail_preview_partner_bar',
+        placement: 'product_detail_nearest_partner',
         actionType: 'phone_call',
         targetUrl: partner.phone ? `tel:${partner.phone}` : ''
       }).catch(() => {});
@@ -115,7 +115,7 @@ export default function ProductPreviewPartnerBar() {
       trackAdClick('partner_ads', adId, {
         type: 'BUSINESS_CARD',
         ownerId: partnerUid,
-        placement: 'product_detail_preview_partner_bar',
+        placement: 'product_detail_nearest_partner',
         actionType: 'line_chat',
         targetUrl: partner.lineUrl || ''
       }).catch(() => {});
@@ -133,7 +133,7 @@ export default function ProductPreviewPartnerBar() {
       trackAdClick('partner_ads', adId, {
         type: 'BUSINESS_CARD',
         ownerId: partnerUid,
-        placement: 'product_detail_preview_partner_bar',
+        placement: 'product_detail_nearest_partner',
         actionType: 'facebook_chat',
         targetUrl: partner.messengerUrl || ''
       }).catch(() => {});

@@ -14,9 +14,6 @@ const CategoryPage = React.lazy(() => import('./pages/CategoryPage'));
 const CategoriesMain = React.lazy(() => import('./pages/Categories/CategoriesMain'));
 const SearchPage = React.lazy(() => import('./pages/SearchPage'));
 const ProductDetail = React.lazy(() => import('./pages/ProductDetail'));
-const ProductDetailPreview = import.meta.env.DEV
-  ? React.lazy(() => import('./pages/ProductDetailPreview/ProductDetailPreview'))
-  : null;
 const Profile = React.lazy(() => import('./pages/Profile'));
 const StoreProfilePage = React.lazy(() => import('./pages/StoreProfile/StoreProfilePage'));
 const AdProductDetail = React.lazy(() => import('./pages/AdProductDetail/AdProductDetail'));
@@ -93,9 +90,6 @@ function App() {
                   <Route path="/category/:type" element={<CategoryPage />} />
                   <Route path="/search" element={<SearchPage />} />
                   <Route path="/product/:id" element={<ProductDetail />} />
-                  {import.meta.env.DEV && ProductDetailPreview && (
-                    <Route path="/dev-preview/product-redesign/:id" element={<ProductDetailPreview />} />
-                  )}
                   <Route path="/profile" element={<Profile />} />
                   <Route path="/store/:id" element={<StoreProfilePage />} />
                   

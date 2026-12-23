@@ -112,7 +112,7 @@ export default function ProductPreviewRelated({ currentProductId, category }) {
                 if (item.isSponsoredAd) {
                   return (
                     <div key={item.id || `ad-${idx}`} className="h-full">
-                      <HomePreviewAdCard ad={item} placement="product_detail_preview_related" />
+                      <HomePreviewAdCard ad={item} placement="product_detail_related" />
                     </div>
                   );
                 }
