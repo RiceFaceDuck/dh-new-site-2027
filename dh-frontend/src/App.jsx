@@ -9,21 +9,14 @@ import { ToastProvider } from './context/ToastContext';
 import { FavoritesProvider } from './context/FavoritesProvider';
 import { HelmetProvider } from 'react-helmet-async';
 
-const HomePreview = import.meta.env.DEV
-  ? React.lazy(() => import('./pages/HomePreview/HomePreview'))
-  : null;
-const ProvidersPreview = import.meta.env.DEV
-  ? React.lazy(() => import('./pages/ProvidersPreview/ProvidersPreviewPage'))
-  : null;
-const CategoriesPreview = import.meta.env.DEV
-  ? React.lazy(() => import('./pages/CategoriesPreview/CategoriesPreviewPage'))
-  : null;
-
 // 🚀 Code Splitting: โหลดเฉพาะหน้าที่จำเป็นเมื่อผู้ใช้เรียกใช้ เพื่อลด Bundle Size และเพิ่มความเร็วหน้าแรก
 const CategoryPage = React.lazy(() => import('./pages/CategoryPage'));
 const CategoriesMain = React.lazy(() => import('./pages/Categories/CategoriesMain'));
 const SearchPage = React.lazy(() => import('./pages/SearchPage'));
 const ProductDetail = React.lazy(() => import('./pages/ProductDetail'));
+const ProductDetailPreview = import.meta.env.DEV
+  ? React.lazy(() => import('./pages/ProductDetailPreview/ProductDetailPreview'))
+  : null;
 const Profile = React.lazy(() => import('./pages/Profile'));
 const StoreProfilePage = React.lazy(() => import('./pages/StoreProfile/StoreProfilePage'));
 const AdProductDetail = React.lazy(() => import('./pages/AdProductDetail/AdProductDetail'));
@@ -94,21 +87,15 @@ function App() {
                 {/* Routes ที่ใช้โครงสร้างหลัก (มี Header, Footer) */}
                 <Route element={<MainLayout />}>
                   <Route path="/" element={<Home />} />
-                  {import.meta.env.DEV && HomePreview && (
-                    <Route path="/dev-preview/home-redesign" element={<HomePreview />} />
-                  )}
-                  {import.meta.env.DEV && ProvidersPreview && (
-                    <Route path="/dev-preview/providers-redesign" element={<ProvidersPreview />} />
-                  )}
-                  {import.meta.env.DEV && CategoriesPreview && (
-                    <Route path="/dev-preview/categories-redesign" element={<CategoriesPreview />} />
-                  )}
                   <Route path="/categories" element={<CategoriesMain />} />
                   {/* 🛡️ Smart Route Redirection: ป้องกัน Dead Route จากลิงก์เก่า /category/all ให้ส่งต่อไปยังศูนย์รวมหมวดหมู่อะไหล่ /categories */}
                   <Route path="/category/all" element={<Navigate to="/categories" replace />} />
                   <Route path="/category/:type" element={<CategoryPage />} />
                   <Route path="/search" element={<SearchPage />} />
                   <Route path="/product/:id" element={<ProductDetail />} />
+                  {import.meta.env.DEV && ProductDetailPreview && (
+                    <Route path="/dev-preview/product-redesign/:id" element={<ProductDetailPreview />} />
+                  )}
                   <Route path="/profile" element={<Profile />} />
                   <Route path="/store/:id" element={<StoreProfilePage />} />
                   
