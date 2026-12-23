@@ -1,29 +1,56 @@
-/* eslint-disable */
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useId } from 'react';
 import { useLocation } from 'react-router-dom';
 import { MessageCircle, X, Headphones, Store } from 'lucide-react';
-import { findNearestPartner, findNearbyPartners } from '../../firebase/partnerLocationService'; 
+import { findNearbyPartners } from '../../firebase/partnerLocationService';
 import { useGeolocation } from '../../hooks/useGeolocation';
+import { calculateDistance } from '../../utils/geoUtils';
 import MessengerMenu from './MessengerMenu';
 import MessengerRadar from './MessengerRadar';
 import MessengerResult from './MessengerResult';
 
+const saveLocationToSession = (latitude, longitude) => {
+  const coords = { lat: latitude, lng: longitude };
+  try {
+    sessionStorage.setItem('dh_user_location', JSON.stringify(coords));
+    window.dispatchEvent(new CustomEvent('dh:location_updated', { detail: coords }));
+  } catch {
+    // ignore storage errors
+  }
+};
+
+const enrichPartnerWithDistance = (partnerItem, lat, lng) => {
+  if (!partnerItem) return partnerItem;
+  const pLat = Number(partnerItem.latitude ?? partnerItem.lat);
+  const pLng = Number(partnerItem.longitude ?? partnerItem.lng);
+  if (!Number.isFinite(pLat) || !Number.isFinite(pLng) || pLat === 0 || pLng === 0) {
+    return partnerItem;
+  }
+  const km = calculateDistance(lat, lng, pLat, pLng);
+  return {
+    ...partnerItem,
+    distanceKm: km,
+    formattedDistance: km < 1 ? `${Math.round(km * 1000)} เมตร` : `${Math.floor(km)} กม.`
+  };
+};
+
 const FloatingMessenger = () => {
   const location = useLocation();
+  const dialogTitleId = useId();
   const isProductDetail = location.pathname.startsWith('/product/');
   const { getUserCurrentLocation } = useGeolocation();
+
   const [isOpen, setIsOpen] = useState(false);
-  const [mode, setMode] = useState('menu'); 
-  const [loading, setLoading] = useState(false);
+  const [mode, setMode] = useState('menu');
   const [partner, setPartner] = useState(null);
   const [nearbyPartners, setNearbyPartners] = useState([]);
   const [partnerIndex, setPartnerIndex] = useState(0);
   const [error, setError] = useState(null);
   const [showTooltip, setShowTooltip] = useState(true);
+  const [locatingGps, setLocatingGps] = useState(false);
   const [hasConsent, setHasConsent] = useState(() => {
     try {
       return !!localStorage.getItem('dh_cookie_consent');
-    } catch (e) {
+    } catch {
       return false;
     }
   });
@@ -42,7 +69,7 @@ const FloatingMessenger = () => {
     const handleConsentUpdate = () => {
       try {
         setHasConsent(!!localStorage.getItem('dh_cookie_consent'));
-      } catch (e) {
+      } catch {
         setHasConsent(false);
       }
     };
@@ -51,7 +78,6 @@ const FloatingMessenger = () => {
   }, []);
 
   useEffect(() => {
-    // รับสัญญาณเมื่อคลิกนามบัตรจากหน้าเว็บ
     const handleOpenPartnerChat = (event) => {
       const partnerData = event.detail?.partner;
       if (partnerData) {
@@ -59,11 +85,23 @@ const FloatingMessenger = () => {
         setMode('partner_context');
         setIsOpen(true);
         setShowTooltip(false);
+        setError(null);
       }
     };
     window.addEventListener('open_partner_chat', handleOpenPartnerChat);
     return () => window.removeEventListener('open_partner_chat', handleOpenPartnerChat);
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
 
   useEffect(() => {
     const timer = setTimeout(() => setShowTooltip(false), 8000);
@@ -73,34 +111,52 @@ const FloatingMessenger = () => {
   if (!hasConsent) return null;
 
   const handleFindNearestPartner = async (isSwitching = false) => {
+    const switching = isSwitching === true;
     setMode('radar');
-    setLoading(true);
     setError(null);
-    if (!isSwitching) setPartner(null);
+    if (!switching) setPartner(null);
 
     try {
-      const location = await getUserCurrentLocation();
-      const list = await findNearbyPartners(location.latitude, location.longitude, 50);
-      
+      const coords = await getUserCurrentLocation();
+      saveLocationToSession(coords.latitude, coords.longitude);
+      const list = await findNearbyPartners(coords.latitude, coords.longitude, 50);
+
       if (partnerTimeoutRef.current) clearTimeout(partnerTimeoutRef.current);
       partnerTimeoutRef.current = setTimeout(() => {
         if (list && list.length > 0) {
           setNearbyPartners(list);
-          const nextIdx = isSwitching ? (partnerIndex + 1) % list.length : 0;
+          const nextIdx = switching ? (partnerIndex + 1) % list.length : 0;
           setPartnerIndex(nextIdx);
           setPartner(list[nextIdx]);
           setMode('result');
         } else {
-          setError("ยังไม่มีร้านพาร์ทเนอร์ ในรัศมีพื้นที่ของคุณครับ");
+          setError('ยังไม่มีร้านพาร์ทเนอร์ในรัศมีพื้นที่ของคุณ');
           setMode('menu');
         }
-        setLoading(false);
-      }, 1000);
+      }, 250);
     } catch (err) {
-      if (err.message && err.message.includes("Permission")) setError("กรุณาเปิด GPS บนอุปกรณ์เพื่อค้นหาร้านใกล้เคียง");
-      else setError("เกิดข้อผิดพลาดในการค้นหาพิกัด");
-      setLoading(false);
+      if (err?.message && err.message.includes('Permission')) {
+        setError('กรุณาเปิด GPS บนอุปกรณ์เพื่อค้นหาร้านใกล้เคียง');
+      } else {
+        setError('ไม่สามารถดึงพิกัด GPS ได้ กรุณาลองใหม่อีกครั้ง');
+      }
       setMode('menu');
+    }
+  };
+
+  const handleRequestGps = async () => {
+    setLocatingGps(true);
+    try {
+      const coords = await getUserCurrentLocation();
+      saveLocationToSession(coords.latitude, coords.longitude);
+      setNearbyPartners((prev) =>
+        (prev || []).map((item) => enrichPartnerWithDistance(item, coords.latitude, coords.longitude))
+      );
+      setPartner((prev) => enrichPartnerWithDistance(prev, coords.latitude, coords.longitude));
+    } catch {
+      // Calm UI: silent on denial or timeout
+    } finally {
+      setLocatingGps(false);
     }
   };
 
@@ -120,74 +176,145 @@ const FloatingMessenger = () => {
     setShowTooltip(false);
     if (!nextState) {
       if (toggleTimeoutRef.current) clearTimeout(toggleTimeoutRef.current);
-      toggleTimeoutRef.current = setTimeout(() => setMode('menu'), 300); 
+      toggleTimeoutRef.current = setTimeout(() => setMode('menu'), 220);
     }
   };
 
-  // 🚀 ระบบเปิดลิงก์อัตโนมัติ (เติม https:// ให้ทันทีถ้าไม่มี เพื่อแก้บั๊ก m.me)
   const openLink = (url) => {
     if (!url) return;
-    let finalUrl = url;
-    if (!finalUrl.startsWith('http')) finalUrl = 'https://' + finalUrl;
+    if (url.startsWith('/')) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const finalUrl = !url.startsWith('http') && !url.startsWith('tel:') ? `https://${url}` : url;
     window.open(finalUrl, '_blank', 'noopener,noreferrer');
   };
 
+  const isPartnerHeader = mode === 'partner_context' || mode === 'result';
+
+  const fabBottomClass = isProductDetail
+    ? 'bottom-[128px] md:bottom-6 right-4 md:right-6'
+    : 'bottom-[76px] md:bottom-6 right-4 md:right-6';
+
+  const panelPosClass = isProductDetail
+    ? 'left-3 right-3 sm:left-auto sm:right-6 sm:w-[360px] bottom-[188px] md:bottom-[92px] max-h-[calc(100dvh-255px)] md:max-h-[calc(100dvh-120px)]'
+    : 'left-3 right-3 sm:left-auto sm:right-6 sm:w-[360px] bottom-[136px] md:bottom-[92px] max-h-[calc(100dvh-205px)] md:max-h-[calc(100dvh-120px)]';
+
   return (
-    <div className={`fixed ${isProductDetail ? 'bottom-[135px]' : 'bottom-[85px]'} md:bottom-6 right-6 z-100 flex flex-col items-end pointer-events-none transition-all duration-300`}>
-      
-      <div className={`pointer-events-auto mb-4 w-[320px] sm:w-[360px] bg-white/95 backdrop-blur-2xl rounded-md shadow-[0_20px_50px_-10px_rgba(15,23,42,0.25),0_0_0_1px_rgba(15,23,42,0.08)] border border-slate-200/80 overflow-hidden transition-all duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] transform origin-bottom-right ${isOpen ? 'scale-100 opacity-100 translate-y-0' : 'scale-50 opacity-0 translate-y-20'}`}>
-        
-        <div className={`p-5 text-white flex justify-between items-center relative overflow-hidden transition-colors duration-500 ${mode === 'partner_context' || mode === 'result' ? 'bg-linear-to-r from-emerald-600 to-teal-500' : 'bg-linear-to-r from-indigo-600 to-[#0870B8]'}`}>
-          <div className="absolute top-0 right-0 w-40 h-40 bg-white opacity-10 rounded-full blur-3xl -translate-y-10 translate-x-10 pointer-events-none"></div>
-          <div className="flex items-center gap-3 relative z-10">
-            <div className="w-11 h-11 bg-white/20 rounded-md flex items-center justify-center backdrop-blur-md border border-white/20 shadow-inner">
-              {mode === 'partner_context' || mode === 'result' ? <Store size={22}/> : <Headphones size={22}/>}
+    <>
+      {/* Widget Dialog Panel (Thick Porcelain + Obsidian Header) */}
+      <div
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby={dialogTitleId}
+        aria-hidden={!isOpen}
+        className={`fixed ${panelPosClass} z-100 mx-auto sm:mx-0 max-w-[366px] sm:max-w-none bg-white border border-[#D8D2C8] border-b-[4px] border-b-[#C6BEB2] rounded-[12px] shadow-[0_20px_48px_-14px_rgba(28,25,23,0.28),0_4px_12px_-2px_rgba(28,25,23,0.10)] overflow-hidden flex flex-col transition-all duration-200 ease-out origin-bottom-right ${
+          isOpen
+            ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto visible'
+            : 'opacity-0 scale-95 translate-y-3 pointer-events-none invisible'
+        }`}
+      >
+        {/* Obsidian Header */}
+        <div className="px-4 py-3.5 bg-linear-to-r from-[#272B33] to-[#1A1D23] text-white border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-[8px] bg-white/10 border border-white/15 flex items-center justify-center shrink-0 text-[#FDBA74]">
+              {isPartnerHeader ? <Store size={20} /> : <Headphones size={20} />}
             </div>
-            <div>
-              <h3 className="font-black text-base tracking-wide">{mode === 'partner_context' || mode === 'result' ? 'ข้อมูลพาร์ทเนอร์' : 'ศูนย์ช่วยเหลือ DH'}</h3>
-              <p className="text-[10px] text-white/80 font-medium uppercase tracking-widest flex items-center gap-1.5 mt-0.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse shadow-[0_0_5px_rgba(110,231,183,0.8)]"></span>Online & Ready</p>
+            <div className="min-w-0">
+              <h3
+                id={dialogTitleId}
+                className="font-heading font-bold text-[15px] text-white leading-tight truncate"
+              >
+                {isPartnerHeader ? 'ข้อมูลพาร์ทเนอร์' : 'ศูนย์ช่วยเหลือ DH'}
+              </h3>
+              <p className="text-[11px] text-stone-300 flex items-center gap-1.5 mt-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                <span>พร้อมให้บริการ</span>
+              </p>
             </div>
           </div>
-          <button onClick={toggleMessenger} className="p-2 hover:bg-white/20 rounded-full transition-all hover:rotate-90 relative z-10"><X size={20} strokeWidth={2.5} /></button>
+
+          <button
+            type="button"
+            onClick={toggleMessenger}
+            aria-label="ปิดหน้าต่างศูนย์ช่วยเหลือ"
+            className="min-w-[44px] min-h-[44px] -mr-1.5 rounded-[8px] hover:bg-white/10 text-stone-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+          >
+            <X size={20} strokeWidth={2.2} />
+          </button>
         </div>
 
-        <div className="p-5 bg-slate-50/50 min-h-[260px] flex flex-col relative">
+        {/* Scrollable Body */}
+        <div className="p-4 bg-white overflow-y-auto flex-1 flex flex-col">
           {mode === 'menu' && (
-            <MessengerMenu error={error} handleFindNearestPartner={handleFindNearestPartner} />
+            <MessengerMenu
+              error={error}
+              handleFindNearestPartner={handleFindNearestPartner}
+            />
           )}
 
           {mode === 'radar' && (
-            <MessengerRadar />
+            <MessengerRadar onCancel={() => { setMode('menu'); setError(null); }} />
           )}
 
           {(mode === 'result' || mode === 'partner_context') && (
-            <MessengerResult 
-              partner={partner} 
-              setMode={setMode} 
-              openLink={openLink} 
+            <MessengerResult
+              partner={partner}
+              setMode={(nextMode) => { setMode(nextMode); setError(null); }}
+              openLink={openLink}
               onFindOtherPartner={handleNextPartner}
               totalPartners={nearbyPartners.length}
               partnerIndex={partnerIndex}
+              onRequestGps={handleRequestGps}
+              locatingGps={locatingGps}
             />
           )}
         </div>
       </div>
 
-      <div className="relative flex items-center pointer-events-auto">
-        <div className={`absolute right-full mr-5 bg-slate-800 text-white px-4 py-3 rounded-md shadow-xl border border-slate-700 whitespace-nowrap flex items-center gap-2.5 transition-all duration-500 ${showTooltip && !isOpen ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-4 pointer-events-none'}`}>
-          <span className="relative flex h-2.5 w-2.5"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span></span>
-          <div><p className="text-xs font-bold tracking-wide">ต้องการความช่วยเหลือ?</p><p className="text-[9px] text-slate-400 mt-0.5">ติดต่อแอดมิน หรือ หาร้านซ่อมใกล้คุณ</p></div><div className="absolute top-1/2 -right-1.5 -translate-y-1/2 w-3 h-3 bg-slate-800 border-r border-b border-slate-700 transform -rotate-45"></div>
+      {/* Floating Action Button + Calm Tooltip */}
+      <div className={`fixed ${fabBottomClass} z-100 flex items-center pointer-events-none`}>
+        {/* Calm Tooltip (Obsidian Pill, Static Burnt Copper Dot) */}
+        <div
+          aria-hidden={!showTooltip || isOpen}
+          className={`absolute right-full mr-3.5 bg-[#23272E] text-white px-3.5 py-2.5 rounded-[10px] shadow-[0_10px_24px_-6px_rgba(17,20,26,0.45)] border border-white/12 whitespace-nowrap flex items-center gap-2.5 transition-all duration-200 ${
+            showTooltip && !isOpen
+              ? 'opacity-100 translate-x-0 pointer-events-auto visible'
+              : 'opacity-0 translate-x-2 pointer-events-none invisible'
+          }`}
+        >
+          <span className="w-2 h-2 rounded-full bg-[#EA580C] shrink-0" />
+          <div className="text-left">
+            <p className="font-heading text-xs font-bold text-white leading-tight">
+              ต้องการความช่วยเหลือ?
+            </p>
+            <p className="text-[11px] text-stone-300 mt-0.5 leading-tight">
+              ติดต่อแอดมิน หรือหาช่างใกล้คุณ
+            </p>
+          </div>
+          <span
+            aria-hidden="true"
+            className="absolute top-1/2 -right-1.5 -translate-y-1/2 w-2.5 h-2.5 bg-[#23272E] border-r border-b border-white/12 transform -rotate-45"
+          />
         </div>
 
-        <div className="relative group cursor-pointer" onClick={toggleMessenger}>
-          <div className={`absolute inset-0 rounded-full blur-xl transition-all duration-500 pointer-events-none ${isOpen ? 'bg-rose-500/30 scale-110' : 'bg-indigo-600/40 group-hover:bg-indigo-600/60 scale-125'}`}></div>
-          <button className={`relative w-14 h-14 md:w-16 md:h-16 rounded-full flex items-center justify-center text-white shadow-2xl transition-all duration-500 transform ${isOpen ? 'bg-slate-800 rotate-90 scale-90 hover:bg-rose-500' : 'bg-linear-to-br from-indigo-500 via-[#0870B8] to-blue-600 hover:scale-110 hover:-translate-y-1'}`}>
-            {isOpen ? <X size={26} strokeWidth={2.5}/> : <MessageCircle size={28} strokeWidth={2.5} />}
-            {!isOpen && <span className="absolute top-0 right-0 w-4 h-4 bg-rose-500 border-2 border-white rounded-full shadow-xs"></span>}
-          </button>
-        </div>
+        {/* FAB Button (Obsidian -> Burnt Copper Hover, Zero Glow Halo, Zero Red Dot) */}
+        <button
+          type="button"
+          onClick={toggleMessenger}
+          aria-label={isOpen ? 'ปิดศูนย์ช่วยเหลือ DH' : 'เปิดศูนย์ช่วยเหลือ DH'}
+          aria-expanded={isOpen}
+          className={`pointer-events-auto w-[52px] h-[52px] md:w-14 md:h-14 rounded-full flex items-center justify-center text-white border border-white/15 border-b-[3px] border-b-[#0B0D11] shadow-[0_10px_24px_-6px_rgba(17,20,26,0.45)] transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] focus-visible:ring-offset-2 ${
+            isOpen
+              ? 'bg-[#23272E] hover:bg-[#323842]'
+              : 'bg-linear-to-b from-[#2A2F38] to-[#1A1D23] hover:from-[#F06524] hover:to-[#DC4C0B]'
+          }`}
+        >
+          {isOpen ? <X size={22} strokeWidth={2.4} /> : <MessageCircle size={24} strokeWidth={2.2} />}
+        </button>
       </div>
-    </div>
+    </>
   );
 };
+
 export default FloatingMessenger;

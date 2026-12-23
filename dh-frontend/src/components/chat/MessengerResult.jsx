@@ -1,112 +1,308 @@
-import React, { useState } from 'react';
-import { ShieldCheck, Store, MapPin, MessageCircle, Phone, ExternalLink, Sparkles, Compass } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import {
+  ShieldCheck,
+  Store,
+  MapPin,
+  Phone,
+  ExternalLink,
+  RefreshCw,
+  ArrowLeft,
+  Navigation
+} from 'lucide-react';
+import { getRenderableImageUrl } from '../../utils/imageUtils';
+import { calculateDistance } from '../../utils/geoUtils';
+import brushedSilverSteel from '../../pages/HomePreview/assets/textures/brushed-silver-steel.webp';
+import btnLine from './assets/btn-line.webp';
+import btnMessenger from './assets/btn-messenger.webp';
 
-const MessengerResult = ({ partner, setMode, openLink, onFindOtherPartner, totalPartners = 0, partnerIndex = 0 }) => {
-  const [imgError, setImgError] = useState(false);
+const readStoredUserLocation = () => {
+  try {
+    const raw = sessionStorage.getItem('dh_user_location');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const lat = Number(parsed?.lat);
+    const lng = Number(parsed?.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
+      return { lat, lng };
+    }
+  } catch {
+    // ignore invalid storage
+  }
+  return null;
+};
+
+const formatRealDistance = (partner, userLocation) => {
+  if (!partner) return null;
+  if (typeof partner.distanceKm === 'number' && Number.isFinite(partner.distanceKm)) {
+    return partner.distanceKm < 1
+      ? `${Math.round(partner.distanceKm * 1000)} เมตร`
+      : `${Math.floor(partner.distanceKm)} กม.`;
+  }
+  if (partner.formattedDistance) {
+    const str = String(partner.formattedDistance).trim();
+    if (str) {
+      const numMatch = str.match(/\d+(\.\d+)?/);
+      if (numMatch) {
+        const num = parseFloat(numMatch[0]);
+        if (str.includes('เมตร')) return `${Math.round(num)} เมตร`;
+        return `${Math.floor(num)} กม.`;
+      }
+      return str;
+    }
+  }
+  if (userLocation) {
+    const lat = Number(partner.latitude ?? partner.lat);
+    const lng = Number(partner.longitude ?? partner.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
+      const km = calculateDistance(userLocation.lat, userLocation.lng, lat, lng);
+      return km < 1 ? `${Math.round(km * 1000)} เมตร` : `${Math.floor(km)} กม.`;
+    }
+  }
+  return null;
+};
+
+const MessengerResult = ({
+  partner,
+  setMode,
+  openLink,
+  onFindOtherPartner,
+  totalPartners = 0,
+  partnerIndex = 0,
+  onRequestGps,
+  locatingGps = false
+}) => {
+  const rawPhoto =
+    partner?.storeImage ||
+    partner?.imageUrl ||
+    partner?.storeLogoUrl ||
+    partner?.profileImage ||
+    partner?.image ||
+    partner?.avatar ||
+    partner?.photoURL ||
+    (partner?.galleryImages && partner.galleryImages[0]) ||
+    null;
+
+  const photoUrl = getRenderableImageUrl(rawPhoto, 240);
+  const [imgError, setImgError] = useState(!photoUrl);
+  const [userLocation, setUserLocation] = useState(() => readStoredUserLocation());
+
+  useEffect(() => {
+    setImgError(!photoUrl);
+  }, [photoUrl, partner?.id, partner?.storeName]);
+
+  useEffect(() => {
+    const syncLocation = () => {
+      setUserLocation(readStoredUserLocation());
+    };
+    window.addEventListener('dh:location_updated', syncLocation);
+    return () => window.removeEventListener('dh:location_updated', syncLocation);
+  }, []);
+
   if (!partner) return null;
 
-  const photoUrl = !imgError && (
-    partner.storeImage || 
-    partner.imageUrl || 
-    partner.storeLogoUrl || 
-    partner.profileImage || 
-    partner.image || 
-    partner.avatar || 
-    partner.photoURL ||
-    (partner.galleryImages && partner.galleryImages[0])
-  );
-  
+  const storeName =
+    partner.storeName || partner.partnerName || partner.customerName || 'DH Partner';
+  const distanceText = formatRealDistance(partner, userLocation);
+  const messengerTarget = partner.messengerUrl || partner.facebookMapLink;
+  const hasLine = Boolean(partner.lineUrl);
+  const hasMessenger = Boolean(messengerTarget);
+  const partnerId = partner.id || partner.userId;
+  const storeProfileUrl = partnerId ? `/store/${partnerId}` : partner.targetUrl;
+
   return (
-    <div className="space-y-3.5 animate-in slide-in-from-right-8 duration-500 flex-1 flex flex-col">
-      <div className="flex items-center justify-between mb-1">
-        <button onClick={() => setMode('menu')} className="text-[11px] font-bold text-slate-400 hover:text-indigo-600 uppercase tracking-widest hover:bg-indigo-50 px-2 py-1 rounded-lg">← กลับเมนูหลัก</button>
-        <div className="flex items-center gap-1 text-[9px] font-bold text-emerald-600 bg-emerald-100 px-2 py-1 rounded-full uppercase tracking-widest"><ShieldCheck size={12}/> Verified</div>
+    <div className="space-y-3 flex-1 flex flex-col">
+      {/* Top Bar: Back + Calm Verified Pill */}
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setMode('menu')}
+          className="min-h-[44px] px-2.5 -ml-1.5 rounded-[8px] font-heading text-xs font-semibold text-stone-600 hover:text-[#1C1917] hover:bg-[#F4F1EB] inline-flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+        >
+          <ArrowLeft size={14} />
+          <span>กลับเมนูหลัก</span>
+        </button>
+
+        <span className="inline-flex items-center gap-1 text-[11px] font-heading font-semibold text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] px-2.5 py-1 rounded-[6px]">
+          <ShieldCheck size={13} className="shrink-0" />
+          <span>พาร์ทเนอร์ยืนยันแล้ว</span>
+        </span>
       </div>
 
-      <div className="text-center p-2 relative flex-1 flex flex-col justify-center">
-        <div className="relative z-10">
-          
-          {/* 🌟 ภาพโปรไฟล์ ขนาดเล็ก */}
-          <div className="flex justify-center mb-2.5">
-            <div className="w-13 h-13 rounded-full overflow-hidden border-2 border-emerald-500/20 shadow-xs bg-emerald-50 flex items-center justify-center shrink-0">
-              {photoUrl ? (
-                <img 
-                  src={photoUrl} 
-                  alt={partner.storeName || 'Partner'} 
-                  className="w-full h-full object-cover"
-                  onError={() => setImgError(true)}
-                />
-              ) : (
-                <Store size={22} className="text-emerald-600" />
-              )}
-            </div>
-          </div>
+      {/* Partner Identity Card: Brushed Silver Steel Plate */}
+      <div className="relative overflow-hidden rounded-[10px] bg-[#E2E5EA] border border-[#1C1917]/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_10px_-4px_rgba(28,25,23,0.16)] p-3 flex items-center gap-3">
+        <img
+          src={brushedSilverSteel}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover select-none"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(125deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.20) 55%, rgba(15,23,42,0.06) 100%)'
+          }}
+        />
 
-          <h4 className="font-black text-xl text-slate-800 leading-tight mb-1.5">
-            {partner.storeName || partner.partnerName || partner.customerName || 'DH Partner'}
+        {/* White Framed Logo Bay */}
+        <div
+          className={`relative z-10 w-16 h-16 shrink-0 rounded-[8px] border border-[#1C1917]/12 p-1.5 shadow-2xs flex items-center justify-center overflow-hidden ${
+            imgError || !photoUrl ? 'bg-[#F4F1EB]' : 'bg-white'
+          }`}
+        >
+          {imgError || !photoUrl ? (
+            <Store size={24} className="text-[#23272E]" />
+          ) : (
+            <img
+              src={photoUrl}
+              alt={storeName}
+              referrerPolicy="no-referrer"
+              onError={() => setImgError(true)}
+              className="w-full h-full object-contain rounded-xs"
+            />
+          )}
+        </div>
+
+        {/* Store Name & Real GPS Distance */}
+        <div className="relative z-10 min-w-0 flex-1 text-left">
+          <h4
+            className="font-heading font-bold text-[15px] text-[#14171C] leading-snug line-clamp-2"
+            title={storeName}
+          >
+            {storeName}
           </h4>
 
-          {/* 🌟 ความเด่น "ห่างจากคุณ X XX" ขยายใหญ่ 1 ระดับ (text-sm) + วิบวับเล็กน้อย (Sparkles + pulse) + ไร้ขอบ/Shapes */}
-          {partner.formattedDistance && (
-            <div className="flex justify-center items-center gap-1.5 text-sm font-semibold text-slate-600 my-1">
-              <MapPin size={15} className="text-rose-500 shrink-0" />
-              <span>ห่างจากคุณ</span>
-              <span className="font-black text-emerald-600 inline-flex items-center gap-1 tracking-wide">
-                {partner.formattedDistance}
-                <Sparkles size={14} className="text-amber-400 animate-pulse shrink-0" />
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            {distanceText ? (
+              <span className="inline-flex items-center gap-1 font-heading text-xs font-bold text-[#9A3412] bg-white/95 border border-[#EA580C]/40 px-2.5 py-0.5 rounded-sm shadow-2xs">
+                <MapPin size={12} className="text-[#EA580C] shrink-0" />
+                <span>เดินทาง {distanceText}</span>
               </span>
-            </div>
-          )}
-
-          {partner.services && (
-            <div className="mt-3 pt-3 border-t border-slate-200/60 text-left">
-              <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">บริการของทางร้าน:</p>
-              <p className="text-xs text-slate-600 font-medium leading-relaxed">{partner.services}</p>
-            </div>
-          )}
-          {partner.description && (
-            <div className="mt-2 text-left">
-              <p className="text-xs text-slate-600 font-medium leading-relaxed">{partner.description}</p>
-            </div>
-          )}
+            ) : !userLocation && onRequestGps ? (
+              <button
+                type="button"
+                onClick={onRequestGps}
+                disabled={locatingGps}
+                className="min-h-[28px] px-2.5 py-0.5 rounded-sm bg-white/95 hover:bg-[#EA580C] text-[#9A3412] hover:text-white border border-[#EA580C]/45 font-heading text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-60"
+              >
+                <Navigation size={11} className="shrink-0" />
+                <span>{locatingGps ? 'กำลังหาพิกัด...' : 'เปิด GPS ดูระยะทาง'}</span>
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 font-heading text-[11.5px] font-medium text-[#047857] bg-white/90 border border-emerald-600/25 px-2 py-0.5 rounded-sm">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" />
+                <span>เปิดรับงาน</span>
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 mt-auto pt-2">
-        {(partner.messengerUrl || partner.facebookMapLink) && (
-          <button 
-            onClick={() => openLink(partner.messengerUrl || partner.facebookMapLink)} 
-            className="w-full py-2.5 px-4 bg-[#1877F2] hover:bg-[#166FE5] text-white font-extrabold rounded-xl border-t border-white/25 border-b-[3px] border-b-[#0e56b4] shadow-[0_3px_6px_rgba(24,119,242,0.25)] active:translate-y-[2px] active:border-b transition-all flex items-center justify-center gap-2 text-xs cursor-pointer"
-          >
-            <MessageCircle size={16}/> Messenger
-          </button>
-        )}
-        
+      {/* Services & Description Well */}
+      {(partner.services || partner.description) && (
+        <div className="bg-[#F4F1EB] rounded-[10px] p-3 border border-[#E5DFD5] text-left space-y-1">
+          {partner.services && (
+            <>
+              <p className="font-heading text-[11px] font-semibold text-stone-500">
+                บริการของทางร้าน
+              </p>
+              <p className="text-xs text-[#1C1917] leading-relaxed line-clamp-3">
+                {partner.services}
+              </p>
+            </>
+          )}
+          {!partner.services && partner.description && (
+            <p className="text-xs text-[#1C1917] leading-relaxed line-clamp-3">
+              {partner.description}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Action Buttons (All >= 44px) */}
+      <div className="flex flex-col gap-2 mt-auto pt-1">
         {partner.phone && (
-          <button 
-            onClick={() => window.location.href = `tel:${partner.phone}`} 
-            className="w-full py-2.5 px-4 bg-white hover:bg-emerald-50/80 text-emerald-700 font-extrabold rounded-xl border border-emerald-500 border-b-[3px] border-b-emerald-600 shadow-[0_2px_4px_rgba(16,185,129,0.15)] active:translate-y-[2px] active:border-b transition-all flex items-center justify-center gap-2 text-xs cursor-pointer"
+          <a
+            href={`tel:${partner.phone}`}
+            className="w-full min-h-[44px] px-4 bg-[#23272E] hover:bg-linear-to-b hover:from-[#F06524] hover:to-[#DC4C0B] text-white font-heading font-semibold rounded-[8px] border-b-[2px] border-b-black/60 shadow-xs transition-all flex items-center justify-center gap-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
           >
-            <Phone size={16}/> โทรปรึกษาเดี๋ยวนี้
-          </button>
+            <Phone size={15} className="shrink-0" />
+            <span>โทรปรึกษาเดี๋ยวนี้</span>
+          </a>
         )}
 
-        {/* 🌟 ปุ่มค้นหาร้านอื่น */}
-        {onFindOtherPartner && (
-          <button 
-            onClick={onFindOtherPartner}
-            className="w-full py-2 px-3 bg-slate-100 hover:bg-slate-200/90 text-slate-700 font-bold rounded-xl border border-slate-300/80 border-b-[3px] border-b-slate-400/80 shadow-[0_2px_4px_rgba(0,0,0,0.06)] active:translate-y-[2px] active:border-b transition-all flex items-center justify-center gap-1.5 text-[11px] cursor-pointer"
+        {(hasMessenger || hasLine) && (
+          <div
+            className={
+              hasMessenger && hasLine
+                ? 'grid grid-cols-2 gap-2.5'
+                : 'flex justify-center'
+            }
           >
-            <Compass size={14} className="text-teal-600" />
-            <span>ค้นหาร้านอื่น {totalPartners > 1 ? `(${partnerIndex + 1}/${totalPartners})` : ''}</span>
-          </button>
+            {hasMessenger && (
+              <button
+                type="button"
+                onClick={() => openLink(messengerTarget)}
+                aria-label="ติดต่อร้านผ่าน Messenger"
+                title="ติดต่อร้านผ่าน Messenger"
+                className={`${
+                  hasMessenger && hasLine ? 'w-full' : 'w-full max-w-[190px]'
+                } min-h-[44px] h-[46px] flex items-center justify-center rounded-[8px] overflow-hidden transition-transform hover:-translate-y-0.5 hover:brightness-105 active:translate-y-[1px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]`}
+              >
+                <img
+                  src={btnMessenger}
+                  alt="Messenger"
+                  className="w-full h-full object-contain select-none"
+                />
+              </button>
+            )}
+
+            {hasLine && (
+              <button
+                type="button"
+                onClick={() => openLink(partner.lineUrl)}
+                aria-label="ติดต่อร้านผ่าน LINE"
+                title="ติดต่อร้านผ่าน LINE"
+                className={`${
+                  hasMessenger && hasLine ? 'w-full' : 'w-full max-w-[190px]'
+                } min-h-[44px] h-[46px] flex items-center justify-center rounded-[8px] overflow-hidden transition-transform hover:-translate-y-0.5 hover:brightness-105 active:translate-y-[1px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]`}
+              >
+                <img
+                  src={btnLine}
+                  alt="LINE"
+                  className="w-full h-full object-contain select-none"
+                />
+              </button>
+            )}
+          </div>
         )}
-        
-        {partner.targetUrl && partner.targetUrl !== partner.messengerUrl && (
-          <button onClick={() => openLink(partner.targetUrl)} className="w-full py-1.5 text-slate-500 hover:text-slate-700 font-medium transition-all flex items-center justify-center gap-1.5 text-[11px]">
-            <ExternalLink size={12}/> ดูข้อมูลเพิ่มเติม
-          </button>
-        )}
+
+        <div className="flex items-center gap-2">
+          {onFindOtherPartner && (
+            <button
+              type="button"
+              onClick={onFindOtherPartner}
+              className="flex-1 min-h-[44px] px-3 bg-[#F4F1EB] hover:bg-[#EAE5DC] text-[#1C1917] font-heading font-semibold rounded-[8px] border border-[#D8D2C8] border-b-[2px] border-b-[#C6BEB2] transition-colors flex items-center justify-center gap-1.5 text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+            >
+              <RefreshCw size={14} className="text-[#EA580C] shrink-0" />
+              <span>
+                สลับร้านถัดไป{totalPartners > 1 ? ` (${partnerIndex + 1}/${totalPartners})` : ''}
+              </span>
+            </button>
+          )}
+
+          {storeProfileUrl && (
+            <button
+              type="button"
+              onClick={() => openLink(storeProfileUrl)}
+              className="min-h-[44px] px-3.5 bg-white hover:bg-stone-50 text-stone-700 font-heading font-semibold rounded-[8px] border border-[#D8D2C8] transition-colors flex items-center justify-center gap-1 text-xs shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+            >
+              <ExternalLink size={13} />
+              <span>ดูหน้าร้าน</span>
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
