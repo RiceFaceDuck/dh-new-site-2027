@@ -1,14 +1,27 @@
 import { useState, useEffect } from 'react';
+import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { HelpCircle, X, MapPin, Search } from 'lucide-react';
 import { useProvidersList, PROVIDER_SERVICE_FILTERS } from './hooks/useProvidersList';
 import ProvidersFilterBar from './components/ProvidersFilterBar';
 import ProvidersList from './components/ProvidersList';
+import {
+  DEFAULT_OG_IMAGE,
+  buildBreadcrumbJsonLd,
+  buildCanonicalUrl,
+  buildProvidersFaqJsonLd,
+  buildProvidersItemListJsonLd
+} from '../../utils/seoConfig';
+
+const PROVIDERS_TITLE = 'รวมร้านซ่อมคอม ร้านซ่อมโน๊ตบุ๊คใกล้ฉัน ทั่วไทย | DH-Servicehub';
+const PROVIDERS_DESC =
+  'ค้นหาร้านซ่อมคอมพิวเตอร์ ร้านซ่อมโน๊ตบุ๊คใกล้บ้านด้วย GPS กรองตามอาการ ซ่อมบอร์ด เปลี่ยนจอ MacBook ปริ้นเตอร์ อัปเกรด SSD/RAM ติดต่อช่างได้โดยตรง';
 
 const ProvidersPage = () => {
   const {
     loading,
     visiblePartners,
+    seoPartners,
     currentPage,
     totalPages,
     startIndex,
@@ -43,8 +56,27 @@ const ProvidersPage = () => {
   const activeServiceObj = PROVIDER_SERVICE_FILTERS.find((f) => f.id === selectedService);
   const hasActiveFilter = Boolean(searchTerm.trim() || selectedService !== 'all');
 
+  const canonicalUrl = buildCanonicalUrl('/providers');
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: 'หน้าหลัก', path: '/' },
+    { name: 'ค้นหาช่างและร้านซ่อมคอม', path: '/providers' }
+  ]);
+
   return (
     <div className="w-full min-h-screen pb-24 md:pb-16 animate-fade-in">
+      <Helmet>
+        <title>{PROVIDERS_TITLE}</title>
+        <meta name="description" content={PROVIDERS_DESC} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content={canonicalUrl} />
+        <meta property="og:title" content={PROVIDERS_TITLE} />
+        <meta property="og:description" content={PROVIDERS_DESC} />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE} />
+        <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd)}</script>
+        <script type="application/ld+json">{JSON.stringify(buildProvidersItemListJsonLd(seoPartners))}</script>
+        <script type="application/ld+json">{JSON.stringify(buildProvidersFaqJsonLd())}</script>
+      </Helmet>
       {/* Page Header (Precision Parts Cabinet — Matched with /categories & Flush under Navbar) */}
       <section className="bg-white border-b border-slate-200 -mt-4 md:-mt-6 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-4 md:py-5 mb-5 md:mb-6">
         <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-end justify-between gap-3.5 md:gap-4">

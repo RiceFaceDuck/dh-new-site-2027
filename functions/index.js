@@ -16,6 +16,7 @@ const activateAdWithPrepaidQuota = require('./marketing/activateAdWithPrepaidQuo
 const claimMonthlyCredit = require('./marketing/claimMonthlyCredit');
 const syncMyPartnerBundle = require('./marketing/syncMyPartnerBundle');
 const resolveGoogleMapLink = require('./marketing/resolveGoogleMapLink');
+const seoHandlers = require('./seo/seoHandlers');
 const userClaimsTrigger = require('./auth/userClaimsTrigger');
 
 module.exports = {
@@ -28,5 +29,6 @@ module.exports = {
   ...claimMonthlyCredit,
   ...syncMyPartnerBundle,
   ...resolveGoogleMapLink,
+  ...seoHandlers,
   syncUserClaims: userClaimsTrigger.syncUserClaims
 };

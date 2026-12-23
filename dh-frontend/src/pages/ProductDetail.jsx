@@ -5,6 +5,7 @@ import { calculateEarnedPoints } from '../firebase/creditService';
 import { ChevronLeft, ShieldAlert, ShoppingCart, CheckCircle2, Zap } from 'lucide-react';
 import addToCartImg from '../assets/add-to-cart-btn.webp';
 import { trackMarketplaceClick } from '../firebase/productAnalyticsService';
+import { DEFAULT_OG_IMAGE, buildBreadcrumbJsonLd, buildCanonicalUrl } from '../utils/seoConfig';
 
 import useMediaQuery from '../hooks/useMediaQuery';
 import PartnerSupportBox from '../components/partner/PartnerSupportBox';
@@ -69,6 +70,10 @@ const ProductDetail = () => {
   if (error || !product) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center text-slate-600 bg-slate-50 py-12 px-4 rounded-md mx-4 my-8 shadow-xs border border-slate-200">
+        <Helmet>
+          <title>ไม่พบสินค้า | DH-Servicehub</title>
+          <meta name="robots" content="noindex" />
+        </Helmet>
         <ShieldAlert size={64} className="mb-4 text-slate-300" />
         <h2 className="text-2xl font-bold mb-2 text-slate-700">อ๊ะ! ไม่พบสินค้าที่คุณตามหา</h2>
         <p className="text-slate-500 mb-8 text-center max-w-md">
@@ -87,13 +92,22 @@ const ProductDetail = () => {
     );
   }
 
+  const productId = product?.id || id;
+  const canonicalUrl = buildCanonicalUrl(`/product/${encodeURIComponent(productId || '')}`);
+  const productTitle = `${product?.name || 'รายละเอียดสินค้า'} | DH Notebook`;
+  const productDesc = product?.shortDescription || product?.name || 'รายละเอียดอะไหล่โน๊ตบุ๊คคุณภาพจาก DH Notebook';
+  const productOgImage =
+    typeof product?.imageUrl === 'string' && product.imageUrl.startsWith('http')
+      ? product.imageUrl
+      : DEFAULT_OG_IMAGE;
+
   // สร้าง SEO Schema แบบ JSON-LD สำหรับ Google (Product & BreadcrumbList)
   const productJsonLd = {
     "@context": "https://schema.org/",
     "@type": "Product",
     "name": product?.name || "อะไหล่โน๊ตบุ๊ค",
-    "image": product?.imageUrl ? [product.imageUrl] : [],
-    "description": product?.shortDescription || product?.name,
+    "image": product?.imageUrl ? [product.imageUrl] : [DEFAULT_OG_IMAGE],
+    "description": productDesc,
     "sku": currentProductInfo?.sku || currentProductInfo?.id || product?.id,
     "mpn": product?.model || product?.partNumber || currentProductInfo?.sku || product?.id,
     "brand": {
@@ -102,7 +116,7 @@ const ProductDetail = () => {
     },
     "offers": {
       "@type": "Offer",
-      "url": window.location.href,
+      "url": canonicalUrl,
       "priceCurrency": "THB",
       "price": currentProductInfo?.salePrice || currentProductInfo?.price || 0,
       "priceValidUntil": `${new Date().getFullYear() + 1}-12-31`,
@@ -122,36 +136,23 @@ const ProductDetail = () => {
     } : {})
   };
 
-  const breadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    "itemListElement": [
-      {
-        "@type": "ListItem",
-        "position": 1,
-        "name": "หน้าแรก",
-        "item": window.location.origin
-      },
-      ...(product?.category ? [{
-        "@type": "ListItem",
-        "position": 2,
-        "name": product.category,
-        "item": `${window.location.origin}/category/${encodeURIComponent(product.category.toLowerCase())}`
-      }] : []),
-      {
-        "@type": "ListItem",
-        "position": product?.category ? 3 : 2,
-        "name": product?.name || "รายละเอียดสินค้า",
-        "item": window.location.href
-      }
-    ]
-  };
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: 'หน้าแรก', path: '/' },
+    ...(product?.category ? [{ name: product.category, path: `/category/${encodeURIComponent(product.category.toLowerCase())}` }] : []),
+    { name: product?.name || 'รายละเอียดสินค้า', path: `/product/${encodeURIComponent(productId || '')}` }
+  ]);
 
   return (
     <div className="max-w-7xl mx-auto w-full animate-fade-in pb-1 lg:pb-10">
       <Helmet>
-        <title>{product?.name || 'รายละเอียดสินค้า'} | DH Notebook</title>
-        <meta name="description" content={product?.shortDescription || product?.name || 'รายละเอียดอะไหล่โน๊ตบุ๊คคุณภาพ'} />
+        <title>{productTitle}</title>
+        <meta name="description" content={productDesc} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:type" content="product" />
+        <meta property="og:url" content={canonicalUrl} />
+        <meta property="og:title" content={productTitle} />
+        <meta property="og:description" content={productDesc} />
+        <meta property="og:image" content={productOgImage} />
         <script type="application/ld+json">
           {JSON.stringify(productJsonLd)}
         </script>

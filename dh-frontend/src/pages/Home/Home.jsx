@@ -4,20 +4,40 @@ import QuickActions from './components/QuickActions';
 import FeaturedSpares from './components/FeaturedSpares';
 import SquadHighlight from './components/SquadHighlight';
 import { useHomeProducts } from './hooks/useHomeProducts';
+import {
+  DEFAULT_OG_IMAGE,
+  buildCanonicalUrl,
+  buildHomeFaqJsonLd,
+  buildOrganizationJsonLd,
+  buildWebSiteJsonLd
+} from '../../utils/seoConfig';
 
 // นำเข้า Component ป้ายแบนเนอร์โฆษณา (BILLBOARD) แบบเดิม
 import ScrollReveal from '../../components/common/ScrollReveal';
 
+const HOME_TITLE = 'DH-Servicehub (DH Notebook) | รวมร้านซ่อมคอม โน๊ตบุ๊คใกล้ฉัน และอะไหล่โน๊ตบุ๊คครบวงจร';
+const HOME_DESC =
+  'ค้นหาร้านซ่อมคอมพิวเตอร์และโน๊ตบุ๊คใกล้คุณทั่วไทย พร้อมคลังอะไหล่โน๊ตบุ๊ค หน้าจอ คีย์บอร์ด สายชาร์จ พัดลม คุณภาพสูง จัดส่งทั่วประเทศ';
+
 const Home = () => {
   // 🚀 ดึงข้อมูลผ่าน Hook ที่แยกออกมา (SRP) พร้อมสถานะความเร็วเน็ต
   const { products, loading, error, isActive, isSlowConnection } = useHomeProducts(12);
+  const canonicalUrl = buildCanonicalUrl('/');
 
   return (
     <div className="w-full flex flex-col animate-fade-in pb-16">
       <Helmet>
-        <title>DH Notebook | อะไหล่โน๊ตบุ๊คคุณภาพอันดับ 1 จัดส่งทั่วประเทศ</title>
-        <meta name="description" content="ศูนย์รวมอะไหล่โน๊ตบุ๊ค หน้าจอ คีย์บอร์ด สายชาร์จ คุณภาพสูง รับประกันยาวนาน จัดส่งรวดเร็วทั่วประเทศ พร้อมบริการจากช่างมืออาชีพ" />
-        <meta name="keywords" content="อะไหล่โน๊ตบุ๊ค, หน้าจอโน๊ตบุ๊ค, คีย์บอร์ดโน๊ตบุ๊ค, สายชาร์จ, อะแดปเตอร์, ซ่อมคอม" />
+        <title>{HOME_TITLE}</title>
+        <meta name="description" content={HOME_DESC} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content={canonicalUrl} />
+        <meta property="og:title" content={HOME_TITLE} />
+        <meta property="og:description" content={HOME_DESC} />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE} />
+        <script type="application/ld+json">{JSON.stringify(buildOrganizationJsonLd())}</script>
+        <script type="application/ld+json">{JSON.stringify(buildWebSiteJsonLd())}</script>
+        <script type="application/ld+json">{JSON.stringify(buildHomeFaqJsonLd())}</script>
       </Helmet>
       <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-4 md:pt-8 space-y-8 md:space-y-12">
         

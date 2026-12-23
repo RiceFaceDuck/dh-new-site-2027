@@ -89,11 +89,74 @@
       ],
       "rewrites": [
         {
+          "source": "/sitemap.xml",
+          "function": {
+            "functionId": "serveSitemap",
+            "region": "asia-southeast1"
+          }
+        },
+        {
+          "source": "/providers",
+          "function": {
+            "functionId": "seoRender",
+            "region": "asia-southeast1"
+          }
+        },
+        {
+          "source": "/store/**",
+          "function": {
+            "functionId": "seoRender",
+            "region": "asia-southeast1"
+          }
+        },
+        {
+          "source": "/product/**",
+          "function": {
+            "functionId": "seoRender",
+            "region": "asia-southeast1"
+          }
+        },
+        {
+          "source": "/categories",
+          "function": {
+            "functionId": "seoRender",
+            "region": "asia-southeast1"
+          }
+        },
+        {
+          "source": "/category/**",
+          "function": {
+            "functionId": "seoRender",
+            "region": "asia-southeast1"
+          }
+        },
+        {
+          "source": "/hardware-scanner",
+          "function": {
+            "functionId": "seoRender",
+            "region": "asia-southeast1"
+          }
+        },
+        {
           "source": "**",
           "destination": "/index.html"
         }
       ],
       "headers": [
+        {
+          "source": "/robots.txt",
+          "headers": [
+            { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
+            { "key": "Cache-Control", "value": "public, max-age=3600" }
+          ]
+        },
+        {
+          "source": "/llms.txt",
+          "headers": [
+            { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
+            { "key": "Cache-Control", "value": "public, max-age=3600" }
+          ]
+        },
         {
           "source": "**/*.html",
           "headers": [

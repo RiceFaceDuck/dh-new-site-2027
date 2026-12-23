@@ -226,9 +226,12 @@ export const useProvidersList = () => {
     }
   }, [loadPartners, requestLocation]);
 
+  const seoPartners = useMemo(() => allPartners.slice(0, 30), [allPartners]);
+
   return {
     loading,
     visiblePartners,
+    seoPartners,
     currentPage: activePage,
     totalPages,
     itemsPerPage: ITEMS_PER_PAGE,

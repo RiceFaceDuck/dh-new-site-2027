@@ -1,10 +1,20 @@
 import { useState, useMemo } from 'react';
+import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { useCategories } from './hooks/useCategories';
 import CategoryGrid from './components/CategoryGrid';
 import CategoryModal from './components/CategoryModal';
 import LazyFeaturedSection from './components/LazyFeaturedSection';
 import { CATEGORY_GROUPS, getCategoryMeta } from './utils/categoryIcons';
+import {
+  DEFAULT_OG_IMAGE,
+  buildBreadcrumbJsonLd,
+  buildCanonicalUrl
+} from '../../utils/seoConfig';
+
+const CATEGORIES_TITLE = 'หมวดหมู่อะไหล่โน๊ตบุ๊คทั้งหมด จอ คีย์บอร์ด สายชาร์จ พัดลม | DH-Servicehub';
+const CATEGORIES_DESC =
+  'เลือกดูหมวดหมู่อะไหล่โน๊ตบุ๊คครบวงจร หน้าจอโน๊ตบุ๊ค คีย์บอร์ด สายชาร์จ พัดลม บานพับ สายแพร ลำโพง จัดส่งทั่วประเทศไทย';
 
 const MOBILE_INITIAL_LIMIT = 6;
 
@@ -27,8 +37,33 @@ const CategoriesMain = () => {
     : filteredCategories;
   const hiddenMobileCount = Math.max(0, filteredCategories.length - MOBILE_INITIAL_LIMIT);
 
+  const canonicalUrl = buildCanonicalUrl('/categories');
+  const collectionJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: CATEGORIES_TITLE,
+    description: CATEGORIES_DESC,
+    url: canonicalUrl
+  };
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: 'หน้าหลัก', path: '/' },
+    { name: 'หมวดหมู่อะไหล่โน๊ตบุ๊ค', path: '/categories' }
+  ]);
+
   return (
     <div className="w-full min-h-screen pb-24 md:pb-16 animate-fade-in">
+      <Helmet>
+        <title>{CATEGORIES_TITLE}</title>
+        <meta name="description" content={CATEGORIES_DESC} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content={canonicalUrl} />
+        <meta property="og:title" content={CATEGORIES_TITLE} />
+        <meta property="og:description" content={CATEGORIES_DESC} />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE} />
+        <script type="application/ld+json">{JSON.stringify(collectionJsonLd)}</script>
+        <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd)}</script>
+      </Helmet>
       {/* Page Header: Matte White + Hairline Bottom Border + 4-Group Filter Pills */}
       <section className="bg-white border-b border-slate-200 -mt-4 md:-mt-6 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-4 md:py-5 mb-5 md:mb-6">
         <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-end justify-between gap-4">

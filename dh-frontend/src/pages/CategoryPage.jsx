@@ -6,6 +6,7 @@ import { categoryService } from '../firebase/categoryService';
 import ProductList from '../components/ProductList';
 import { memoryCache } from '../utils/memoryCache';
 import { ArrowLeft, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { DEFAULT_OG_IMAGE, buildBreadcrumbJsonLd, buildCanonicalUrl } from '../utils/seoConfig';
 
 const CategoryPage = () => {
   const { type } = useParams();
@@ -197,11 +198,28 @@ const CategoryPage = () => {
     return pages;
   };
 
+  const categoryPath = `/category/${encodeURIComponent(type || '')}`;
+  const canonicalUrl = buildCanonicalUrl(categoryPath);
+  const categoryTitle = `${type} | หมวดหมู่อะไหล่โน๊ตบุ๊ค DH-Servicehub`;
+  const categoryDesc = `เลือกซื้อ ${type} คุณภาพสูงจาก DH Notebook (DH-Servicehub) จัดส่งรวดเร็วทั่วประเทศ`;
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: 'หน้าหลัก', path: '/' },
+    { name: 'หมวดหมู่อะไหล่', path: '/categories' },
+    { name: String(type || ''), path: categoryPath }
+  ]);
+
   return (
     <div className="w-full flex flex-col animate-fade-in pb-16">
       <Helmet>
-        <title>{type} | หมวดหมู่สินค้า DH Notebook</title>
-        <meta name="description" content={`เลือกซื้อ ${type} คุณภาพสูงจาก DH Notebook จัดส่งทั่วประเทศ`} />
+        <title>{categoryTitle}</title>
+        <meta name="description" content={categoryDesc} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content={canonicalUrl} />
+        <meta property="og:title" content={categoryTitle} />
+        <meta property="og:description" content={categoryDesc} />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE} />
+        <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd)}</script>
       </Helmet>
       <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-2 md:pt-4 space-y-4 md:space-y-6">
         

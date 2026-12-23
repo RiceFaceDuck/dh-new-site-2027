@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Helmet } from 'react-helmet-async';
 import { useLocation } from 'react-router-dom';
 import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
@@ -9,6 +10,11 @@ import { Monitor, Battery, HardDrive, Cpu, Download, Copy, CheckCircle, Info, Sh
 import { useCookieConsent } from '../../hooks/useCookieConsent';
 import { parseConsentText } from '../../utils/textParser';
 import { getCollectionPath } from 'dh-shared';
+import { DEFAULT_OG_IMAGE, buildBreadcrumbJsonLd, buildCanonicalUrl } from '../../utils/seoConfig';
+
+const SCANNER_TITLE = 'โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊ค หาอะไหล่ตรงรุ่นฟรี | DH-Servicehub';
+const SCANNER_DESC =
+  'ดาวน์โหลด DH Hardware Scanner ฟรี เพื่อตรวจสอบรุ่นหน้าจอ แบตเตอรี่ เมนบอร์ด แรม และฮาร์ดดิสก์ สำหรับเทียบหาอะไหล่โน๊ตบุ๊คตรงรุ่นได้แม่นยำ';
 
 const HardwareScanner = () => {
 
@@ -173,8 +179,40 @@ const HardwareScanner = () => {
   // ==========================================
   // 🎨 UI: หน้าแรก Landing Page (Download View)
   // ==========================================
+  const scannerCanonical = buildCanonicalUrl('/hardware-scanner');
+  const scannerSoftwareJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'DH Hardware Scanner',
+    operatingSystem: 'Windows',
+    applicationCategory: 'UtilitiesApplication',
+    url: scannerCanonical,
+    description: SCANNER_DESC,
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'THB'
+    }
+  };
+  const scannerBreadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: 'หน้าหลัก', path: '/' },
+    { name: 'โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊ค', path: '/hardware-scanner' }
+  ]);
+
   return (
     <div className="max-w-4xl mx-auto py-10 px-4 sm:px-6">
+      <Helmet>
+        <title>{SCANNER_TITLE}</title>
+        <meta name="description" content={SCANNER_DESC} />
+        <link rel="canonical" href={scannerCanonical} />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content={scannerCanonical} />
+        <meta property="og:title" content={SCANNER_TITLE} />
+        <meta property="og:description" content={SCANNER_DESC} />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE} />
+        <script type="application/ld+json">{JSON.stringify(scannerSoftwareJsonLd)}</script>
+        <script type="application/ld+json">{JSON.stringify(scannerBreadcrumbJsonLd)}</script>
+      </Helmet>
       
       {/* Hero Section */}
       <div className="text-center mb-12">
