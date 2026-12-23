@@ -137,7 +137,7 @@ namespace DHNotebook.DeployCenter
 
         private void InitializeComponent()
         {
-            this.Text = "DH Notebook - Deployment Center (Dual-Time Utility v2.0)";
+            this.Text = "DH Notebook - Deployment Center (Dual-Time Utility v2.1)";
             this.Size = new Size(880, 710);
             this.MinimumSize = new Size(780, 580);
             this.StartPosition = FormStartPosition.CenterScreen;
@@ -429,19 +429,22 @@ namespace DHNotebook.DeployCenter
                 // ตรวจสอบแบบ Dual-Time: มิติที่ 1 (ไฟล์ในเครื่อง) + มิติที่ 2 (Commit vs Last Deploy Time)
                 // ===================================================================
 
-                // 1. Frontend
+                // 1. Frontend (รวมตรวจ firebase.json ที่คุม Rewrites/Headers ของหน้าร้าน)
                 long feLastDeploy = deployState.ContainsKey("dh-frontend") ? deployState["dh-frontend"] : 0;
                 long feLastCommit = GetLastCommitTimestamp("dh-frontend");
+                long fbJsonCommit = GetLastCommitTimestamp("firebase.json");
+                long feEffectiveCommit = Math.Max(feLastCommit, fbJsonCommit);
                 int feUncommitted = CountFilesStartingWith(statusLines, "dh-frontend/");
-                if (feUncommitted > 0)
+                bool fbJsonUncommitted = gitStatusOutput.Contains("firebase.json");
+                if (feUncommitted > 0 || fbJsonUncommitted)
                 {
                     deployItems[0].HasChanges = true;
-                    deployItems[0].ChangeDetails = string.Format("พบไฟล์แก้ไขในเครื่อง {0} ไฟล์ (ยังไม่ได้ Deploy)", feUncommitted);
+                    deployItems[0].ChangeDetails = string.Format("พบไฟล์แก้ไขในเครื่อง {0} ไฟล์ (ยังไม่ได้ Deploy)", feUncommitted + (fbJsonUncommitted ? 1 : 0));
                 }
-                else if (feLastCommit > feLastDeploy)
+                else if (feEffectiveCommit > feLastDeploy)
                 {
                     deployItems[0].HasChanges = true;
-                    string dateStr = GetLastCommitDateString("dh-frontend");
+                    string dateStr = fbJsonCommit > feLastCommit ? GetLastCommitDateString("firebase.json") : GetLastCommitDateString("dh-frontend");
                     deployItems[0].ChangeDetails = string.Format("มีโค้ดใหม่ (Commit เมื่อ {0}) ยังไม่ได้ Deploy ขึ้นเว็บ", dateStr);
                 }
 
@@ -502,10 +505,17 @@ namespace DHNotebook.DeployCenter
                         if (!isFnCodeFile) continue;
 
                         fnCodeChanged = true;
-                        string name = DetectSpecificFunctionName(f);
-                        if (!string.IsNullOrEmpty(name) && !fnTargets.Contains(name))
+                        string detected = DetectSpecificFunctionName(f);
+                        if (!string.IsNullOrEmpty(detected))
                         {
-                            fnTargets.Add(name);
+                            foreach (var rawName in detected.Split(','))
+                            {
+                                string fnName = rawName.Trim();
+                                if (!string.IsNullOrEmpty(fnName) && !fnTargets.Contains(fnName))
+                                {
+                                    fnTargets.Add(fnName);
+                                }
+                            }
                         }
                     }
                 }
@@ -516,13 +526,14 @@ namespace DHNotebook.DeployCenter
                     if (fnTargets.Count > 0)
                     {
                         string targetsStr = string.Join(",", fnTargets.ToArray());
+                        string onlyArg = string.Join(",", fnTargets.ConvertAll(n => "functions:" + n).ToArray());
                         deployItems[3].ChangeDetails = string.Format("พบโค้ดใหม่ (เป้าหมาย: {0})", targetsStr);
-                        deployItems[3].DeployCommand = string.Format("firebase deploy --only functions:{0} --non-interactive --force", targetsStr);
+                        deployItems[3].DeployCommand = string.Format("firebase deploy --only {0} --non-interactive", onlyArg);
                     }
                     else
                     {
-                        deployItems[3].ChangeDetails = "พบการแก้ไขใน functions/ (ยังไม่ได้ Deploy)";
-                        deployItems[3].DeployCommand = "firebase deploy --only functions --non-interactive --force";
+                        deployItems[3].ChangeDetails = "พบการแก้ไขไฟล์หลักใน functions/ (Deploy แบบปลอดภัย ไม่ใช้ --force)";
+                        deployItems[3].DeployCommand = "firebase deploy --only functions --non-interactive";
                     }
                 }
 
@@ -609,15 +620,35 @@ namespace DHNotebook.DeployCenter
         private string DetectSpecificFunctionName(string filePath)
         {
             string p = filePath.Replace('\\', '/');
+            if (p.Contains("seo/seoHandlers")) return "serveSitemap,seoRender";
             if (p.Contains("marketing/recordAdTelemetry")) return "recordAdTelemetry";
             if (p.Contains("marketing/ga4AdSync")) return "ga4AdSyncCron,ga4AdSyncManual";
             if (p.Contains("marketing/partnerVisibilitySync")) return "partnerVisibilitySync";
+            if (p.Contains("marketing/activateAdWithPrepaidQuota")) return "activateAdWithPrepaidQuota";
+            if (p.Contains("marketing/claimMonthlyCredit")) return "claimMonthlyCredit";
+            if (p.Contains("marketing/syncMyPartnerBundle")) return "syncMyPartnerBundle";
+            if (p.Contains("marketing/resolveGoogleMapLink")) return "resolveGoogleMapLink";
             if (p.Contains("slips/verifySlipOcr")) return "verifySlipOcr";
             if (p.Contains("slips/purgeOldSlips")) return "purgeOldSlips";
-            if (p.Contains("inventory/nightlyChunkGuard")) return "nightlyChunkGuard";
-            if (p.Contains("inventory/walletFunctions")) return "processWalletPayment,requestWithdrawal,calculate30DStatsCron,calculate30DStatsHttp,rebuildAllChunksManual,migrateHistoricalStats,syncProductToGas,verifyADAC001";
+            if (p.Contains("inventory/nightlyChunkGuard")) return "nightlyChunkGuard,rebuildAllChunksManual";
+            if (p.Contains("inventory/walletFunctions")) return "processWalletPayment,requestWithdrawal,calculate30DStatsCron,calculate30DStatsHttp,migrateHistoricalStats,syncProductToGas,verifyADAC001";
             if (p.Contains("auth/userClaimsTrigger")) return "syncUserClaims";
             return "";
+        }
+
+        private int GetSmartDeployPriority(string key)
+        {
+            switch (key)
+            {
+                case "functions": return 1;
+                case "rules": return 2;
+                case "indexes": return 3;
+                case "dh-frontend": return 4;
+                case "dh-backoffice-react": return 5;
+                case "dh-staff-app": return 6;
+                case "git": return 99;
+                default: return 50;
+            }
         }
 
         private bool ExecuteDeployItem(DeployItem t)
@@ -692,6 +723,7 @@ namespace DHNotebook.DeployCenter
             if (isBusy) return;
 
             List<DeployItem> targets = deployItems.FindAll(x => x.HasChanges);
+            targets.Sort((a, b) => GetSmartDeployPriority(a.Key).CompareTo(GetSmartDeployPriority(b.Key)));
             if (targets.Count == 0)
             {
                 MessageBox.Show("ไม่มีรายการใดที่มีการแก้ไข ระบบตรงกับ Cloud สมบูรณ์อยู่แล้วครับ", "แจ้งเตือน", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -728,10 +760,15 @@ namespace DHNotebook.DeployCenter
                     ExecuteProcessWithLog("git", string.Format("commit -m \"{0}\"", commitMsg), rootPath);
                 }
 
-                // 2. Deploy Changed Targets
+                // 2. Deploy Changed Targets (Functions/Rules/Indexes ก่อน Frontend เสมอ)
                 foreach (var t in targets)
                 {
-                    ExecuteDeployItem(t);
+                    bool ok = ExecuteDeployItem(t);
+                    if (!ok && t.Key == "functions")
+                    {
+                        AppendLog("⛔ หยุด Smart Deploy อัตโนมัติเพราะ Cloud Functions ล้มเหลว (ป้องกัน Hosting หลุด)");
+                        return;
+                    }
                 }
 
                 // 3. Git Push
@@ -786,7 +823,7 @@ namespace DHNotebook.DeployCenter
                 {
                     string cmd = !string.IsNullOrEmpty(selectedItem.DeployCommand) 
                         ? selectedItem.DeployCommand 
-                        : "firebase deploy --only functions --non-interactive --force";
+                        : "firebase deploy --only functions --non-interactive";
                     int code = ExecuteProcessWithLog("cmd.exe", "/c " + cmd, rootPath);
                     if (code == 0)
                     {
