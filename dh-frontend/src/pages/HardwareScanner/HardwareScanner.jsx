@@ -1,12 +1,28 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { hardwareService } from '../../firebase/hardwareService';
 import AuthForm from '../../components/profile/AuthForm';
-import { Monitor, Battery, HardDrive, Cpu, Download, Copy, CheckCircle, Info, ShieldCheck, LayoutGrid } from 'lucide-react';
+import {
+  Monitor,
+  Battery,
+  HardDrive,
+  Cpu,
+  Download,
+  Copy,
+  CheckCircle,
+  Info,
+  ShieldCheck,
+  LayoutGrid,
+  Laptop,
+  Search,
+  MessageCircle,
+  AlertTriangle,
+  LogIn
+} from 'lucide-react';
 import { useCookieConsent } from '../../hooks/useCookieConsent';
 import { parseConsentText } from '../../utils/textParser';
 import { getCollectionPath } from 'dh-shared';
@@ -15,23 +31,59 @@ import { trackGenerateLead } from '../../firebase/productAnalyticsService';
 
 const SCANNER_TITLE = 'โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊ค ช่วยเทียบอะไหล่ฟรี | DH-Servicehub';
 const SCANNER_DESC =
-  'ดาวน์โหลด DH Hardware Scanner ฟรี เพื่อตรวจสอบรุ่นหน้าจอ เมนบอร์ด แรม และฮาร์ดดิสก์ สำหรับเทียบหาอะไหล่โน๊ตบุ๊คที่ตรงสเปกหรือใกล้เคียงที่ใช้แทนกันได้';
+  'ดาวน์โหลด DH Hardware Scanner ฟรี เพื่อตรวจสอบรุ่นเครื่อง หน้าจอ เมนบอร์ด แรม และฮาร์ดดิสก์ สำหรับเทียบหาอะไหล่โน๊ตบุ๊คที่ตรงสเปกหรือใกล้เคียงที่ใช้แทนกันได้';
+
+const DOWNLOAD_URL = '/downloads/DH-Hardware-Scanner.exe';
+const LINE_OA_URL = 'https://line.me/R/ti/p/@dhnotebook';
+
+const detectNonWindowsDevice = () => {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return !/Windows/i.test(ua);
+};
+
+const copyTextSafely = async (text) => {
+  if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback below
+    }
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+};
 
 const HardwareScanner = () => {
-
   const location = useLocation();
   const auth = getAuth();
-  
+
   // States
   const [user, setUser] = useState(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [hardwareData, setHardwareData] = useState(null);
+  const [scannerVersion, setScannerVersion] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
   const { config } = useCookieConsent();
 
   const appId = typeof window !== 'undefined' && window.__app_id ? window.__app_id : 'default-app-id';
-  const downloadLink = "https://drive.google.com/file/d/1E1qr-8aSwPu0ew4AT7ojdLm9SYnMdHdZ/view?usp=sharing";
+  const isNonWindows = useMemo(() => detectNonWindowsDevice(), []);
 
   // 1. Check Auth State
   useEffect(() => {
@@ -46,8 +98,9 @@ const HardwareScanner = () => {
           } else {
             setUser(currentUser);
           }
+          setShowAuthModal(false);
         } catch (error) {
-          console.error("🔥 Error fetching user data:", error);
+          console.error('Error fetching user data:', error);
           setUser(currentUser);
         }
       } else {
@@ -58,116 +111,276 @@ const HardwareScanner = () => {
     return () => unsubscribe();
   }, [auth, appId]);
 
-  // 2. Parse URL Params (Extract Hardware Data)
+  // 2. Parse URL Params (รองรับทั้ง v1 และ v2 โดยไม่พึ่งแค่ฟิลด์ monitor)
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const monitor = params.get('monitor');
-    
-    // ถ้ามีพารามิเตอร์แปลว่ามาจากโปรแกรม Scanner
-    if (monitor !== null) {
+    const paramKeys = ['brand', 'model', 'monitor', 'battery', 'board', 'disk', 'ram'];
+    const hasScanParams = paramKeys.some((key) => params.get(key) !== null);
+
+    if (hasScanParams) {
+      const brand = (params.get('brand') || '').trim();
+      const model = (params.get('model') || '').trim();
+      const deviceName = [brand, model].filter(Boolean).join(' ').trim();
+
       const data = {
-        monitor: monitor || 'ไม่พบข้อมูล',
-        battery: params.get('battery') || 'ไม่พบข้อมูล',
-        board: params.get('board') || 'ไม่พบข้อมูล',
-        disk: params.get('disk') || 'ไม่พบข้อมูล',
-        ram: params.get('ram') || 'ไม่พบข้อมูล',
+        brand: brand || 'ไม่พบข้อมูล',
+        model: model || 'ไม่พบข้อมูล',
+        deviceName: deviceName || 'ไม่พบข้อมูล',
+        monitor: (params.get('monitor') || '').trim() || 'ไม่พบข้อมูล',
+        battery: (params.get('battery') || '').trim() || 'ไม่พบข้อมูล',
+        board: (params.get('board') || '').trim() || 'ไม่พบข้อมูล',
+        disk: (params.get('disk') || '').trim() || 'ไม่พบข้อมูล',
+        ram: (params.get('ram') || '').trim() || 'ไม่พบข้อมูล',
+        scannerVersion: params.get('v') || '1'
       };
       setHardwareData(data);
+      setScannerVersion(params.get('v') || '1');
+      setIsSaved(false);
     } else {
       setHardwareData(null);
+      setScannerVersion(null);
     }
   }, [location.search]);
 
-  // 3. Save to Firebase Auto (if logged in and has data)
+  // 3. Save to Firebase Auto (เฉพาะเมื่อล็อกอินแล้ว + กันบันทึกซ้ำตอนกด Refresh)
   useEffect(() => {
     const saveData = async () => {
-      if (user && hardwareData && !isSaved) {
-        try {
-          await hardwareService.saveScan(appId, user.uid, hardwareData);
+      if (!user || !hardwareData || isSaved || loadingAuth) return;
+
+      const dedupeKey = `dh_scanner_saved_${user.uid}_${location.search}`;
+      try {
+        if (typeof window !== 'undefined' && window.sessionStorage.getItem(dedupeKey) === '1') {
           setIsSaved(true);
-        } catch (error) {
-          console.error("Failed to save scan");
+          return;
         }
+      } catch {
+        // Ignore sessionStorage restrictions
+      }
+
+      try {
+        await hardwareService.saveScan(appId, user.uid, hardwareData);
+        setIsSaved(true);
+        try {
+          if (typeof window !== 'undefined') {
+            window.sessionStorage.setItem(dedupeKey, '1');
+          }
+        } catch {
+          // Ignore sessionStorage restrictions
+        }
+      } catch (error) {
+        console.error('Failed to save scan:', error);
       }
     };
     saveData();
-  }, [user, hardwareData, isSaved, appId]);
+  }, [user, hardwareData, isSaved, loadingAuth, appId, location.search]);
 
-  // Actions
-  const handleCopy = () => {
-    if (!hardwareData) return;
-    const text = `สเปคเครื่อง (ตรวจสอบโดย DH Scanner)\n- หน้าจอ: ${hardwareData.monitor}\n- แบตเตอรี่: ${hardwareData.battery}\n- เมนบอร์ด: ${hardwareData.board}\n- ฮาร์ดดิสก์: ${hardwareData.disk}\n- แรม: ${hardwareData.ram}`;
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  // ข้อความสรุปสเปกสำหรับคัดลอกและส่ง LINE
+  const formattedSpecText = useMemo(() => {
+    if (!hardwareData) return '';
+    const lines = ['สเปคเครื่อง (ตรวจสอบโดย DH Hardware Scanner)'];
+    if (hardwareData.deviceName && hardwareData.deviceName !== 'ไม่พบข้อมูล') {
+      lines.push(`- รุ่นเครื่อง: ${hardwareData.deviceName}`);
+    }
+    lines.push(`- หน้าจอ: ${hardwareData.monitor}`);
+    lines.push(`- แบตเตอรี่: ${hardwareData.battery}`);
+    lines.push(`- เมนบอร์ด: ${hardwareData.board}`);
+    lines.push(`- ฮาร์ดดิสก์: ${hardwareData.disk}`);
+    lines.push(`- แรม: ${hardwareData.ram}`);
+    return lines.join('\n');
+  }, [hardwareData]);
+
+  // คำค้นหาหลักสำหรับปุ่ม "ค้นหาอะไหล่รุ่นนี้"
+  const suggestedSearchQuery = useMemo(() => {
+    if (!hardwareData) return '';
+    if (hardwareData.model && hardwareData.model !== 'ไม่พบข้อมูล') return hardwareData.model;
+    if (hardwareData.deviceName && hardwareData.deviceName !== 'ไม่พบข้อมูล') return hardwareData.deviceName;
+    if (hardwareData.battery && hardwareData.battery !== 'ไม่พบข้อมูล') return hardwareData.battery;
+    if (hardwareData.monitor && hardwareData.monitor !== 'ไม่พบข้อมูล') return hardwareData.monitor;
+    return '';
+  }, [hardwareData]);
+
+  const handleCopy = async () => {
+    if (!formattedSpecText) return;
+    const ok = await copyTextSafely(formattedSpecText);
+    if (ok) {
+      setCopyError(false);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } else {
+      setCopyError(true);
+      setTimeout(() => setCopyError(false), 3000);
+    }
+  };
+
+  const handleOpenLineWithSpec = () => {
+    trackGenerateLead({ leadSource: 'hardware_scanner_line', label: hardwareData?.deviceName || 'DH Hardware Scanner' });
+    const url = `${LINE_OA_URL}?text=${encodeURIComponent(formattedSpecText)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   // ==========================================
-  // 🎨 UI: หน้าจอยืนยันตัวตน (บังคับ Login เพื่อดูผล)
+  // 🎨 UI: หน้าจอแสดงผลลัพธ์ (Report View - ดูได้ทันทีไม่ต้องบังคับ Login)
   // ==========================================
-  if (hardwareData && !loadingAuth && !user) {
-    return (
-      <div className="max-w-md mx-auto mt-10 p-4">
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 flex items-start gap-3">
-          <ShieldCheck className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
-          <div>
-            <h3 className="font-bold text-amber-800 text-sm">กรุณาเข้าสู่ระบบก่อน</h3>
-            <p className="text-xs text-amber-700 mt-1">
-              ระบบสแกนข้อมูลเครื่องเสร็จสิ้นแล้ว แต่เพื่อความปลอดภัยและการผูกประวัติข้อมูล กรุณาเข้าสู่ระบบเพื่อดูผลลัพธ์
-            </p>
-          </div>
-        </div>
-        <AuthForm />
-      </div>
-    );
-  }
+  if (hardwareData) {
+    const isOldVersion = scannerVersion !== '2';
 
-  // ==========================================
-  // 🎨 UI: หน้าจอแสดงผลลัพธ์ (Report View)
-  // ==========================================
-  if (hardwareData && user) {
     return (
       <div className="max-w-3xl mx-auto py-8 px-4 sm:px-6">
-        <div className="bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-100">
+        <Helmet>
+          <title>ผลการตรวจสอบสเปคเครื่อง | DH-Servicehub</title>
+          <meta name="robots" content="noindex, nofollow" />
+        </Helmet>
+
+        {/* แจ้งเตือนกรณีเปิดมาจาก .exe เวอร์ชันเก่า */}
+        {isOldVersion && (
+          <div className="mb-4 bg-amber-50 border border-amber-200 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div className="text-sm text-amber-900">
+                <span className="font-bold">คุณกำลังใช้โปรแกรมเวอร์ชันเก่า</span> — โหลดเวอร์ชันใหม่ (v2) เพื่อตรวจจับรุ่นเครื่องและรหัสหน้าจอได้ครบถ้วนขึ้น
+              </div>
+            </div>
+            <a
+              href={DOWNLOAD_URL}
+              download="DH-Hardware-Scanner.exe"
+              className="inline-flex items-center justify-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-3.5 py-2 rounded-md shrink-0 transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              โหลดเวอร์ชันใหม่
+            </a>
+          </div>
+        )}
+
+        <div className="bg-white rounded-lg shadow-md overflow-hidden border border-slate-200">
           {/* Header */}
-          <div className="bg-linear-to-r from-emerald-500 to-teal-600 px-6 py-8 text-white text-center">
-            <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4 backdrop-blur-xs">
+          <div className="bg-linear-to-r from-emerald-600 to-teal-600 px-6 py-7 text-white text-center">
+            <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-3 backdrop-blur-xs">
               <CheckCircle className="w-8 h-8 text-white" />
             </div>
-            <h1 className="text-2xl font-bold mb-2">ตรวจสอบสเปคสำเร็จ</h1>
-            <p className="text-emerald-50 text-sm">ข้อมูลฮาร์ดแวร์ถูกบันทึกลงในบัญชีของคุณแล้ว</p>
+            <h1 className="text-2xl font-bold mb-1.5">ตรวจสอบสเปคสำเร็จ</h1>
+            <p className="text-emerald-50 text-sm">
+              {user
+                ? 'ข้อมูลฮาร์ดแวร์ถูกบันทึกลงในบัญชีของคุณแล้ว'
+                : 'สามารถคัดลอกหรือส่งข้อมูลให้ทีมงานเทียบอะไหล่ได้ทันที'}
+            </p>
           </div>
 
           {/* Body */}
           <div className="p-6 sm:p-8">
-            <div className="flex justify-between items-center mb-6">
+            {/* Action Bar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
               <h2 className="text-lg font-bold text-slate-800">ข้อมูลอุปกรณ์ของคุณ</h2>
-              <button 
-                onClick={handleCopy}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${copied ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
-              >
-                {copied ? <CheckCircle className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                {copied ? 'คัดลอกแล้ว!' : 'คัดลอกส่งแอดมิน'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-bold border transition-colors cursor-pointer ${
+                    copied
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : copyError
+                        ? 'bg-red-50 text-red-700 border-red-200'
+                        : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                  }`}
+                >
+                  {copied ? <CheckCircle className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  {copied ? 'คัดลอกแล้ว!' : copyError ? 'คัดลอกไม่สำเร็จ กรุณาลองใหม่' : 'คัดลอกส่งแอดมิน'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenLineWithSpec}
+                  className="flex items-center gap-2 px-4 py-2 rounded-md text-sm font-bold bg-[#06C755] hover:bg-[#05b34c] text-white transition-colors cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  ส่งเข้า LINE ทันที
+                </button>
+
+                {suggestedSearchQuery && (
+                  <Link
+                    to={`/search?q=${encodeURIComponent(suggestedSearchQuery)}`}
+                    className="flex items-center gap-2 px-4 py-2 rounded-md text-sm font-bold bg-[#1B365D] hover:bg-[#112240] text-white transition-colors"
+                  >
+                    <Search className="w-4 h-4" />
+                    ค้นหาอะไหล่รุ่นนี้
+                  </Link>
+                )}
+              </div>
             </div>
 
+            {/* Hardware Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <DataCard icon={<Monitor className="w-5 h-5" />} label="รุ่นหน้าจอ (Monitor Panel)" value={hardwareData.monitor} />
-              <DataCard icon={<Battery className="w-5 h-5" />} label="แบตเตอรี่ (Battery)" value={hardwareData.battery} />
-              <DataCard icon={<Cpu className="w-5 h-5" />} label="เมนบอร์ด (Motherboard)" value={hardwareData.board} />
-              <DataCard icon={<HardDrive className="w-5 h-5" />} label="ฮาร์ดดิสก์ (Storage)" value={hardwareData.disk} />
-              <DataCard icon={<LayoutGrid className="w-5 h-5" />} label="หน่วยความจำ (RAM)" value={hardwareData.ram} />
+              <DataCard
+                icon={<Laptop className="w-5 h-5 text-emerald-600" />}
+                label="รุ่นเครื่อง (Laptop Model)"
+                value={hardwareData.deviceName}
+                highlight
+              />
+              <DataCard
+                icon={<Monitor className="w-5 h-5" />}
+                label="รุ่นหน้าจอ (Monitor Panel)"
+                value={hardwareData.monitor}
+              />
+              <DataCard
+                icon={<Battery className="w-5 h-5" />}
+                label="แบตเตอรี่ (Battery)"
+                value={hardwareData.battery}
+              />
+              <DataCard
+                icon={<Cpu className="w-5 h-5" />}
+                label="เมนบอร์ด (Motherboard)"
+                value={hardwareData.board}
+              />
+              <DataCard
+                icon={<HardDrive className="w-5 h-5" />}
+                label="ฮาร์ดดิสก์ (Storage)"
+                value={hardwareData.disk}
+              />
+              <DataCard
+                icon={<LayoutGrid className="w-5 h-5" />}
+                label="หน่วยความจำ (RAM)"
+                value={hardwareData.ram}
+              />
             </div>
+
+            {/* Optional Login Banner (ไม่บังคับ แต่ชวนบันทึกประวัติ) */}
+            {!loadingAuth && !user && (
+              <div className="mt-6 bg-slate-50 border border-slate-200 rounded-md p-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                    <div>
+                      <h3 className="font-bold text-slate-800 text-sm">ต้องการเก็บประวัติสเปกเครื่องนี้ไว้ในบัญชีไหม?</h3>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        เข้าสู่ระบบเพื่อบันทึกข้อมูลไว้ใช้เทียบอะไหล่ในครั้งถัดไปได้โดยไม่ต้องสแกนใหม่ (ไม่บังคับ)
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAuthModal((prev) => !prev)}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-md text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 shrink-0 cursor-pointer"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    {showAuthModal ? 'ซ่อนฟอร์มเข้าสู่ระบบ' : 'เข้าสู่ระบบเพื่อบันทึก'}
+                  </button>
+                </div>
+                {showAuthModal && (
+                  <div className="mt-4 pt-4 border-t border-slate-200 max-w-md mx-auto">
+                    <AuthForm />
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Guide */}
-            <div className="mt-8 bg-blue-50 border border-blue-100 rounded-xl p-5 flex items-start gap-4">
-              <div className="bg-blue-100 p-2 rounded-full shrink-0">
+            <div className="mt-6 bg-blue-50 border border-blue-200 rounded-md p-5 flex items-start gap-4">
+              <div className="bg-blue-100 p-2 rounded-md shrink-0">
                 <Info className="w-5 h-5 text-blue-600" />
               </div>
               <div>
                 <h3 className="font-bold text-blue-900 text-sm mb-1">ทำอย่างไรต่อ?</h3>
                 <p className="text-sm text-blue-800 leading-relaxed">
-                  คุณสามารถกดปุ่ม "คัดลอกส่งแอดมิน" เพื่อคัดลอกข้อมูลเหล่านี้ส่งให้ทีมงาน DH Notebook ในแชท เพื่อประเมินราคาอะไหล่หรือจองคิวซ่อมได้อย่างรวดเร็วและแม่นยำครับ
+                  กดปุ่ม &ldquo;ส่งเข้า LINE ทันที&rdquo; หรือ &ldquo;คัดลอกส่งแอดมิน&rdquo; เพื่อส่งข้อมูลให้ทีมงาน DH Notebook ช่วยเทียบสเปกอะไหล่และประเมินราคา หรือกด &ldquo;ค้นหาอะไหล่รุ่นนี้&rdquo; เพื่อดูรายการอะไหล่บนเว็บไซต์ได้เลยครับ
                 </p>
               </div>
             </div>
@@ -215,98 +428,152 @@ const HardwareScanner = () => {
         <script type="application/ld+json">{JSON.stringify(scannerBreadcrumbJsonLd)}</script>
         <script type="application/ld+json">{JSON.stringify(buildHardwareScannerFaqJsonLd())}</script>
       </Helmet>
-      
+
       {/* Hero Section */}
-      <div className="text-center mb-12">
+      <div className="text-center mb-10">
         <h1 className="text-3xl md:text-5xl font-extrabold text-slate-900 mb-4 tracking-tight">
-          เช็คสเปคอะไหล่ <span className="text-transparent bg-clip-text bg-linear-to-r from-emerald-500 to-green-500">ง่ายนิดเดียว</span>
+          เช็คสเปคอะไหล่ <span className="text-transparent bg-clip-text bg-linear-to-r from-emerald-600 to-green-500">ง่ายนิดเดียว</span>
         </h1>
         <p className="text-slate-600 text-lg md:text-xl max-w-2xl mx-auto">
-          ไม่ต้องแกะเครื่อง เพียงโหลดโปรแกรมขนาดจิ๋วของเรา เพื่อช่วยค้นหารหัสฮาร์ดแวร์และนำไปเทียบหาอะไหล่ที่ใช้งานร่วมกันได้มากที่สุด
+          ไม่ต้องแกะเครื่อง เพียงโหลดโปรแกรมขนาดจิ๋วของเรา เพื่อช่วยค้นหารุ่นเครื่องและรหัสฮาร์ดแวร์สำหรับนำไปเทียบหาอะไหล่ที่ใช้งานร่วมกันได้มากที่สุด
         </p>
       </div>
 
-      {/* Main Download Card */}
-      <div className="bg-white rounded-3xl shadow-xl border border-slate-100 overflow-hidden mb-12 relative group">
-        <div className="absolute top-0 left-0 w-full h-2 bg-linear-to-r from-emerald-400 to-teal-500" />
-        <div className="p-8 md:p-12 text-center flex flex-col items-center">
-          <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300">
-            <Monitor className="w-10 h-10 text-emerald-600" />
+      {/* แจ้งเตือนหากเปิดจากมือถือหรือ Mac */}
+      {isNonWindows && (
+        <div className="mb-6 bg-amber-50 border border-amber-200 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-sm text-amber-900">
+              <p className="font-bold">โปรแกรมนี้รองรับเฉพาะคอมพิวเตอร์ Windows เท่านั้น</p>
+              <p className="text-xs text-amber-800 mt-0.5">
+                หากเปิดจากมือถือหรือ Mac สามารถถ่ายรูปสติกเกอร์รหัสรุ่นใต้เครื่องส่งให้ทีมงานทาง LINE ช่วยเทียบอะไหล่แทนได้เลยครับ
+              </p>
+            </div>
           </div>
-          <h2 className="text-2xl font-bold text-slate-800 mb-3">โปรแกรม DH Hardware Scanner</h2>
-          <p className="text-slate-500 mb-8 max-w-md">
-            รองรับเฉพาะ Windows ปลอดภัย ไม่มีไวรัส ช่วยส่งข้อมูลฮาร์ดแวร์ให้ทีมงานประเมินและหาอะไหล่ที่เหมาะสมที่สุด
-          </p>
-          <a 
-            href={downloadLink}
-            target="_blank" rel="noopener noreferrer"
-            onClick={() => trackGenerateLead({ leadSource: 'hardware_scanner_download', label: 'DH Hardware Scanner' })}
-            className="flex items-center gap-3 bg-emerald-600 hover:bg-emerald-700 text-white px-8 py-4 rounded-full font-bold text-lg shadow-lg shadow-emerald-200 transition-all hover:-translate-y-1"
+          <a
+            href={LINE_OA_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-1.5 bg-[#06C755] hover:bg-[#05b34c] text-white text-xs font-bold px-4 py-2 rounded-md shrink-0 transition-colors"
           >
-            <Download className="w-6 h-6" />
-            ดาวน์โหลดโปรแกรม (คลิก)
+            <MessageCircle className="w-4 h-4" />
+            ส่งรูปทาง LINE
           </a>
+        </div>
+      )}
+
+      {/* Main Download Card */}
+      <div className="bg-white rounded-lg shadow-md border border-slate-200 overflow-hidden mb-10 relative group">
+        <div className="absolute top-0 left-0 w-full h-1.5 bg-linear-to-r from-emerald-500 to-teal-500" />
+        <div className="p-8 md:p-10 text-center flex flex-col items-center">
+          <div className="w-16 h-16 bg-emerald-50 border border-emerald-200 rounded-full flex items-center justify-center mb-5 group-hover:scale-105 transition-transform duration-300">
+            <Monitor className="w-8 h-8 text-emerald-600" />
+          </div>
+          <h2 className="text-2xl font-bold text-slate-800 mb-2">โปรแกรม DH Hardware Scanner v2</h2>
+          <p className="text-slate-500 text-sm mb-6 max-w-md">
+            รองรับ Windows 10 / 11 ขนาดไฟล์เล็กมาก (~13 KB) ไม่ต้องติดตั้ง ช่วยอ่านรุ่นเครื่อง รหัสจอ แบตเตอรี่ เมนบอร์ด แรม และฮาร์ดดิสก์ให้ทีมงานช่วยเทียบอะไหล่ได้ไวขึ้น
+          </p>
+          <a
+            href={DOWNLOAD_URL}
+            download="DH-Hardware-Scanner.exe"
+            onClick={() => trackGenerateLead({ leadSource: 'hardware_scanner_download', label: 'DH Hardware Scanner v2' })}
+            className="flex items-center gap-3 bg-emerald-600 hover:bg-emerald-700 text-white px-8 py-3.5 rounded-md font-bold text-base shadow-sm transition-colors"
+          >
+            <Download className="w-5 h-5" />
+            ดาวน์โหลดโปรแกรม (.exe)
+          </a>
+          <span className="text-xs text-slate-400 mt-3">
+            ดาวน์โหลดตรงจาก dh-servicehub.com • เวอร์ชัน 2.0
+          </span>
         </div>
       </div>
 
       {/* In-App Documentation (คู่มือการใช้งาน) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <StepCard 
-          step="1" 
-          title="ดาวน์โหลดและเปิดไฟล์" 
-          desc="ไฟล์จะมีชื่อว่า DH Hardware Scanner.exe ไม่จำเป็นต้องติดตั้ง กดเปิดใช้งานได้เลย"
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <StepCard
+          step="1"
+          title="ดาวน์โหลดและเปิดไฟล์"
+          desc="ไฟล์จะมีชื่อว่า DH-Hardware-Scanner.exe ไม่จำเป็นต้องติดตั้ง กดดับเบิลคลิกเปิดใช้งานได้เลย"
         />
-        <StepCard 
-          step="2" 
-          title="กดปุ่มเริ่มตรวจสอบ" 
-          desc="โปรแกรมจะทำการอ่านรหัสหน้าจอ แบตเตอรี่ และชิ้นส่วนอื่นๆ ใช้เวลาเพียง 1 วินาที"
+        <StepCard
+          step="2"
+          title="กดปุ่มเริ่มตรวจสอบ"
+          desc="โปรแกรมจะอ่านรุ่นเครื่อง รหัสหน้าจอ แบตเตอรี่ และชิ้นส่วนอื่นๆ ใช้เวลาเพียง 1 วินาที"
         />
-        <StepCard 
-          step="3" 
-          title="รับผลลัพธ์บนเว็บ" 
-          desc="โปรแกรมจะเด้งหน้าเว็บนี้ขึ้นมาอัตโนมัติ เพื่อให้คุณคัดลอกข้อมูลส่งให้เราประเมินราคาได้ทันที"
+        <StepCard
+          step="3"
+          title="รับผลลัพธ์บนเว็บ"
+          desc="โปรแกรมจะเปิดหน้าเว็บนี้ขึ้นมาอัตโนมัติ เพื่อให้คุณกดส่งเข้า LINE หรือค้นหาอะไหล่ได้ทันที"
         />
+      </div>
+
+      {/* Windows SmartScreen Guide */}
+      <div className="mt-6 bg-amber-50/70 rounded-lg p-5 sm:p-6 border border-amber-200">
+        <div className="flex items-center gap-2 mb-2">
+          <Info className="text-amber-600 w-5 h-5 shrink-0" />
+          <h3 className="font-bold text-amber-900 text-base">หาก Windows ขึ้นหน้าต่างสีฟ้า &ldquo;Windows protected your PC&rdquo;</h3>
+        </div>
+        <p className="text-sm text-amber-900/90 leading-relaxed">
+          เนื่องจากเป็นโปรแกรมขนาดเล็กที่พัฒนาขึ้นเองสำหรับอ่านค่าฮาร์ดแวร์ Windows SmartScreen อาจขึ้นเตือนในครั้งแรก ให้กดที่คำว่า{' '}
+          <strong className="font-bold">More info (ข้อมูลเพิ่มเติม)</strong> แล้วกดปุ่ม{' '}
+          <strong className="font-bold">Run anyway (เรียกใช้ต่อไป)</strong> เพื่อเปิดใช้งานได้ตามปกติครับ
+        </p>
       </div>
 
       {/* Privacy & Security Notice */}
-      <div className="mt-8 bg-slate-50 rounded-2xl p-6 sm:p-8 border border-slate-200">
+      <div className="mt-6 bg-slate-50 rounded-lg p-6 sm:p-7 border border-slate-200">
         <div className="flex items-center gap-2 mb-3">
-          <ShieldCheck className="text-emerald-600 w-6 h-6" />
-          <h3 className="font-bold text-slate-800 text-lg">ความปลอดภัยและนโยบายข้อมูลส่วนบุคคล (PDPA)</h3>
+          <ShieldCheck className="text-emerald-600 w-5 h-5" />
+          <h3 className="font-bold text-slate-800 text-base">ความปลอดภัยและนโยบายข้อมูลส่วนบุคคล (PDPA)</h3>
         </div>
         <div className="text-sm text-slate-600 leading-relaxed whitespace-pre-wrap">
-          {config?.consentTexts?.scanner 
-            ? parseConsentText(config.consentTexts.scanner, config?.policyLinks?.termsOfServiceUrl, config?.policyLinks?.privacyPolicyUrl, "text-[#0870B8] hover:underline font-medium")
-            : parseConsentText("รูปแบบการทำงาน: โปรแกรมนี้ทำงานโดยการอ่านค่ารหัสประจำตัวอุปกรณ์ (Hardware IDs) จากระบบปฏิบัติการ ซึ่งเป็นข้อมูลทางเทคนิคของชิ้นส่วนต่างๆ ในระดับฮาร์ดแวร์ (เช่น รหัสจอกระจก, รุ่นเมนบอร์ด) โดยไม่มีการเข้าถึงไฟล์ส่วนตัว เอกสาร หรือรหัสผ่านใดๆ ทั้งสิ้น\n\nการจัดเก็บข้อมูล: เมื่อโปรแกรมทำงานเสร็จสิ้น ผลลัพธ์สเปคเครื่องจะแสดงบนหน้าเว็บไซต์นี้ และหากคุณเข้าสู่ระบบอยู่ ข้อมูลสเปคเครื่องนี้จะถูกบันทึกลงในโปรไฟล์บัญชีของคุณโดยอัตโนมัติ เพื่อใช้ประโยชน์ในการเทียบหาอะไหล่ที่ใช้งานร่วมกันได้มากที่สุด และใช้เป็นข้อมูลอ้างอิงในการรับประกันสินค้าของ DH Notebook")}
+          {config?.consentTexts?.scanner
+            ? parseConsentText(
+                config.consentTexts.scanner,
+                config?.policyLinks?.termsOfServiceUrl,
+                config?.policyLinks?.privacyPolicyUrl,
+                'text-[#0870B8] hover:underline font-medium'
+              )
+            : parseConsentText(
+                'รูปแบบการทำงาน: โปรแกรมนี้ทำงานโดยการอ่านค่ารหัสประจำตัวอุปกรณ์ (Hardware IDs) จากระบบปฏิบัติการ ซึ่งเป็นข้อมูลทางเทคนิคของชิ้นส่วนต่างๆ ในระดับฮาร์ดแวร์ (เช่น รุ่นเครื่อง, รหัสหน้าจอ, รุ่นเมนบอร์ด) โดยไม่มีการอ่าน Serial Number เมนบอร์ด หรือเข้าถึงไฟล์ส่วนตัว เอกสาร หรือรหัสผ่านใดๆ ทั้งสิ้น\n\nการจัดเก็บข้อมูล: เมื่อโปรแกรมทำงานเสร็จสิ้น ผลลัพธ์สเปคเครื่องจะแสดงบนหน้าเว็บไซต์นี้ทันที และหากคุณเข้าสู่ระบบอยู่ ข้อมูลสเปคเครื่องนี้จะถูกบันทึกลงในโปรไฟล์บัญชีของคุณโดยอัตโนมัติ เพื่อใช้ประโยชน์ในการเทียบหาอะไหล่ที่ใช้งานร่วมกันได้มากที่สุด และใช้เป็นข้อมูลอ้างอิงในการรับประกันสินค้าของ DH Notebook'
+              )}
         </div>
       </div>
-
     </div>
   );
 };
 
 // ==========================================
-// 🧩 Sub-components (SRP: แยกระบบย่อยในไฟล์เพื่อให้อ่านง่าย)
+// 🧩 Sub-components
 // ==========================================
 
-const DataCard = ({ icon, label, value }) => (
-  <div className="flex items-start gap-4 p-4 rounded-xl bg-slate-50 border border-slate-100 hover:bg-white hover:shadow-md transition-all">
-    <div className="bg-white p-2.5 rounded-lg shadow-xs border border-slate-100 text-slate-600 shrink-0">
+const DataCard = ({ icon, label, value, highlight = false }) => (
+  <div
+    className={`flex items-start gap-3.5 p-4 rounded-md border transition-colors ${
+      highlight
+        ? 'bg-emerald-50/50 border-emerald-200'
+        : 'bg-slate-50 border-slate-200 hover:bg-white'
+    }`}
+  >
+    <div className="bg-white p-2 rounded-md border border-slate-200 text-slate-600 shrink-0 mt-0.5">
       {icon}
     </div>
-    <div className="flex flex-col overflow-hidden">
-      <span className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-0.5">{label}</span>
-      <span className="text-sm font-medium text-slate-800 truncate" title={value}>{value}</span>
+    <div className="flex flex-col min-w-0 flex-1">
+      <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">{label}</span>
+      <span className="text-sm font-semibold text-slate-800 break-all leading-snug" title={value}>
+        {value}
+      </span>
     </div>
   </div>
 );
 
 const StepCard = ({ step, title, desc }) => (
-  <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-xs relative overflow-hidden">
-    <div className="absolute -right-4 -top-4 w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center font-black text-3xl text-slate-200">
+  <div className="bg-white rounded-md p-6 border border-slate-200 shadow-xs relative overflow-hidden">
+    <div className="absolute -right-3 -top-3 w-14 h-14 bg-slate-50 rounded-full flex items-center justify-center font-black text-2xl text-slate-200">
       {step}
     </div>
-    <h3 className="font-bold text-slate-800 text-lg mb-2 relative z-10">{title}</h3>
+    <h3 className="font-bold text-slate-800 text-base mb-2 relative z-10">{title}</h3>
     <p className="text-slate-500 text-sm relative z-10 leading-relaxed">{desc}</p>
   </div>
 );
