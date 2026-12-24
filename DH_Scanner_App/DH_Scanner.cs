@@ -69,47 +69,52 @@ namespace DHScanner
                 statusLabel.Text = "กำลังประมวลผล กรุณารอสักครู่...";
                 Application.DoEvents();
 
-                // 0. ยี่ห้อและรุ่นเครื่อง (Brand & Model)
+                // 1. รุ่นเครื่อง (Laptop / All-in-One)
                 string brand = CleanHardwareValue(GetWmiData("SELECT Manufacturer FROM Win32_ComputerSystem", "Manufacturer"));
                 string sysModel = CleanHardwareValue(GetWmiData("SELECT Model FROM Win32_ComputerSystem", "Model"));
                 string productVersion = CleanHardwareValue(GetWmiData("SELECT Version FROM Win32_ComputerSystemProduct", "Version"));
                 string model = BuildDeviceModel(sysModel, productVersion);
 
-                // 1. หน้าจอ (Monitor Panel - EDID + แยกจอโน๊ตบุ๊ค/จอนอก)
+                // 2. หน้าจอทั้งหมด (แยก จอแล็ปท็อป ขึ้นก่อน มอนิเตอร์ + ดึงครบแม้พับฝาจอ)
                 string monitorId = GetMonitorInfo();
 
-                // 2. แบตเตอรี่ (Battery)
-                string battery = GetWmiData("SELECT Name FROM Win32_Battery", "Name");
+                // 3. พัดลม / คีย์บอร์ด / ลำโพง (หากไม่มีรหัสเฉพาะ ให้เป็นค่าว่าง)
+                string fan = GetSpecificFanInfo();
+                string keyboard = GetSpecificKeyboardInfo();
+                string speaker = GetSpecificSpeakerInfo();
 
-                // 3. เมนบอร์ด (Motherboard - ตัด SerialNumber ออกเพื่อ PDPA)
+                // 4. ข้อมูลฮาร์ดแวร์เพิ่มเติม (ตัด SerialNumber เมนบอร์ดออกเพื่อ PDPA)
                 string board = CleanHardwareValue(GetWmiData("SELECT Product FROM Win32_BaseBoard", "Product"));
-
-                // 4. ฮาร์ดดิสก์ (Disk)
                 string disk = GetWmiData("SELECT Model FROM Win32_DiskDrive", "Model");
-
-                // 5. แรม (RAM)
                 string ramPart = GetWmiData("SELECT PartNumber FROM Win32_PhysicalMemory", "PartNumber");
+                string battery = GetWmiData("SELECT Name FROM Win32_Battery", "Name");
 
                 // Clean nulls
                 brand = brand ?? "";
                 model = model ?? "";
                 monitorId = monitorId ?? "";
-                battery = battery ?? "";
+                fan = fan ?? "";
+                keyboard = keyboard ?? "";
+                speaker = speaker ?? "";
                 board = board ?? "";
                 disk = disk ?? "";
                 ramPart = ramPart ?? "";
+                battery = battery ?? "";
 
                 // สร้าง Query String
                 string queryParams = string.Format(
-                    "?v={0}&brand={1}&model={2}&monitor={3}&battery={4}&board={5}&disk={6}&ram={7}",
+                    "?v={0}&brand={1}&model={2}&monitor={3}&fan={4}&keyboard={5}&speaker={6}&board={7}&disk={8}&ram={9}&battery={10}",
                     Uri.EscapeDataString(ScannerVersion),
                     Uri.EscapeDataString(brand),
                     Uri.EscapeDataString(model),
                     Uri.EscapeDataString(monitorId),
-                    Uri.EscapeDataString(battery),
+                    Uri.EscapeDataString(fan),
+                    Uri.EscapeDataString(keyboard),
+                    Uri.EscapeDataString(speaker),
                     Uri.EscapeDataString(board),
                     Uri.EscapeDataString(disk),
-                    Uri.EscapeDataString(ramPart)
+                    Uri.EscapeDataString(ramPart),
+                    Uri.EscapeDataString(battery)
                 );
 
                 string targetUrl = targetBaseUrl + queryParams;
@@ -163,7 +168,6 @@ namespace DHScanner
             {
                 return false;
             }
-            // ต้องมีตัวอักษรภาษาอังกฤษอยู่ด้วย (เช่น IdeaPad 3 15ALC6, ThinkPad T14)
             bool hasLetter = false;
             for (int i = 0; i < v.Length; i++)
             {
@@ -182,40 +186,54 @@ namespace DHScanner
             if (string.IsNullOrEmpty(sysModel)) return productVersion;
             if (!IsMeaningfulVersion(productVersion)) return sysModel;
 
-            // ถ้าชื่อซ้ำกันอยู่แล้ว ใช้ตัวที่ยาวกว่า
             if (sysModel.IndexOf(productVersion, StringComparison.OrdinalIgnoreCase) >= 0) return sysModel;
             if (productVersion.IndexOf(sysModel, StringComparison.OrdinalIgnoreCase) >= 0) return productVersion;
 
-            // เช่น Lenovo: Version = "IdeaPad 3 15ALC6", Model = "82KU" -> "IdeaPad 3 15ALC6 (82KU)"
             return productVersion + " (" + sysModel + ")";
+        }
+
+        private bool IsLikelyInternalPanelHwId(string hwid)
+        {
+            if (string.IsNullOrEmpty(hwid)) return false;
+            string upper = hwid.ToUpperInvariant();
+            string[] internalPrefixes = new string[] {
+                "LEN", "BOE", "AUO", "CMN", "LGD", "IVO", "SDC", "SHP", "CSO", "INX", "N15", "B15", "B14", "NV1", "LP1"
+            };
+            for (int i = 0; i < internalPrefixes.Length; i++)
+            {
+                if (upper.StartsWith(internalPrefixes[i])) return true;
+            }
+            return false;
         }
 
         private string GetMonitorInfo()
         {
+            List<string> laptopMonitors = new List<string>();
+            List<string> externalMonitors = new List<string>();
+            HashSet<string> seenHwIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // 1. ดึงประเภทการเชื่อมต่อจอเพื่อแยกจอแล็ปท็อป (LVDS / eDP / Internal) กับมอนิเตอร์
+            Dictionary<string, bool> internalMap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                // ดึงประเภทการเชื่อมต่อจอเพื่อแยกจอโน๊ตบุ๊ค (eDP/LVDS/Internal) กับจอนอก
-                Dictionary<string, bool> internalMap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-                try
+                ManagementObjectSearcher connSearcher = new ManagementObjectSearcher("root\\wmi", "SELECT InstanceName, VideoOutputTechnology FROM WmiMonitorConnectionParams");
+                foreach (ManagementObject obj in connSearcher.Get())
                 {
-                    ManagementObjectSearcher connSearcher = new ManagementObjectSearcher("root\\wmi", "SELECT InstanceName, VideoOutputTechnology FROM WmiMonitorConnectionParams");
-                    foreach (ManagementObject obj in connSearcher.Get())
+                    if (obj["InstanceName"] != null && obj["VideoOutputTechnology"] != null)
                     {
-                        if (obj["InstanceName"] != null && obj["VideoOutputTechnology"] != null)
-                        {
-                            string inst = obj["InstanceName"].ToString();
-                            long tech = Convert.ToInt64(obj["VideoOutputTechnology"]);
-                            // 6 = LVDS, 11 = Internal DisplayPort (eDP), 0x80000000 (2147483648) = Internal
-                            bool isInternal = (tech == 6 || tech == 11 || tech == 2147483648L || tech == -2147483648L);
-                            internalMap[inst] = isInternal;
-                        }
+                        string inst = obj["InstanceName"].ToString();
+                        long tech = Convert.ToInt64(obj["VideoOutputTechnology"]);
+                        // 6 = LVDS, 11 = Internal DisplayPort (eDP), 0x80000000 = Internal
+                        bool isInternal = (tech == 6 || tech == 11 || tech == 2147483648L || tech == -2147483648L);
+                        internalMap[inst] = isInternal;
                     }
                 }
-                catch { }
+            }
+            catch { }
 
-                List<string> internalMonitors = new List<string>();
-                List<string> externalMonitors = new List<string>();
-
+            // 2. อ่านข้อมูล EDID จาก WmiMonitorID (จอที่กำลัง Active อยู่)
+            try
+            {
                 ManagementObjectSearcher searcher = new ManagementObjectSearcher("root\\wmi", "SELECT InstanceName, UserFriendlyName, ManufacturerName, ProductCodeID FROM WmiMonitorID");
                 foreach (ManagementObject obj in searcher.Get())
                 {
@@ -246,44 +264,135 @@ namespace DHScanner
                     }
 
                     if (string.IsNullOrEmpty(displayEntry)) continue;
+                    if (!string.IsNullOrEmpty(hwid)) seenHwIds.Add(hwid);
 
                     bool isInternal = false;
                     if (internalMap.ContainsKey(inst))
                     {
                         isInternal = internalMap[inst];
                     }
+                    else if (string.IsNullOrEmpty(friendly) && IsLikelyInternalPanelHwId(hwid))
+                    {
+                        isInternal = true;
+                    }
 
                     if (isInternal)
                     {
-                        string tagged = "จอเครื่อง: " + displayEntry;
-                        if (!internalMonitors.Contains(tagged)) internalMonitors.Add(tagged);
+                        string tagged = "จอแล็ปท็อป: " + displayEntry;
+                        if (!laptopMonitors.Contains(tagged)) laptopMonitors.Add(tagged);
                     }
                     else
                     {
-                        string tagged = (internalMap.Count > 0 ? "จอนอก: " : "") + displayEntry;
+                        string tagged = "มอนิเตอร์: " + displayEntry;
                         if (!externalMonitors.Contains(tagged)) externalMonitors.Add(tagged);
                     }
-                }
-
-                List<string> combined = new List<string>();
-                combined.AddRange(internalMonitors);
-                combined.AddRange(externalMonitors);
-
-                if (combined.Count > 0)
-                {
-                    return string.Join(" | ", combined);
                 }
             }
             catch { }
 
-            // Fallback ถ้าอ่าน WmiMonitorID ไม่ได้
-            return GetWmiData("SELECT PNPDeviceID FROM Win32_DesktopMonitor", "PNPDeviceID");
+            // 3. เสริมด้วย Win32_DesktopMonitor เพื่อจับจอแล็ปท็อปที่อาจถูกพับฝา/ปิดจออยู่ตอนสแกน
+            try
+            {
+                ManagementObjectSearcher deskSearcher = new ManagementObjectSearcher("root\\cimv2", "SELECT PNPDeviceID FROM Win32_DesktopMonitor");
+                foreach (ManagementObject obj in deskSearcher.Get())
+                {
+                    if (obj["PNPDeviceID"] == null) continue;
+                    string pnp = obj["PNPDeviceID"].ToString().Trim();
+                    if (string.IsNullOrEmpty(pnp) || pnp.IndexOf("PNP09FF", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+
+                    string hwid = ExtractMonitorHwId(pnp);
+                    if (string.IsNullOrEmpty(hwid) || seenHwIds.Contains(hwid)) continue;
+
+                    seenHwIds.Add(hwid);
+                    if (IsLikelyInternalPanelHwId(hwid))
+                    {
+                        string tagged = "จอแล็ปท็อป: " + hwid;
+                        if (!laptopMonitors.Contains(tagged)) laptopMonitors.Add(tagged);
+                    }
+                    else
+                    {
+                        string tagged = "มอนิเตอร์: " + hwid;
+                        if (!externalMonitors.Contains(tagged)) externalMonitors.Add(tagged);
+                    }
+                }
+            }
+            catch { }
+
+            List<string> combined = new List<string>();
+            combined.AddRange(laptopMonitors);
+            combined.AddRange(externalMonitors);
+            return string.Join(" | ", combined);
+        }
+
+        private string GetSpecificFanInfo()
+        {
+            try
+            {
+                List<string> results = new List<string>();
+                ManagementObjectSearcher searcher = new ManagementObjectSearcher("root\\cimv2", "SELECT Name FROM Win32_Fan");
+                foreach (ManagementObject obj in searcher.Get())
+                {
+                    if (obj["Name"] == null) continue;
+                    string val = obj["Name"].ToString().Trim();
+                    string lower = val.ToLowerInvariant();
+                    if (string.IsNullOrEmpty(val) ||
+                        lower == "fan" ||
+                        lower == "cooling fan" ||
+                        lower == "system fan" ||
+                        lower == "cpu fan")
+                    {
+                        continue;
+                    }
+                    if (!results.Contains(val)) results.Add(val);
+                }
+                return string.Join(" | ", results);
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        private string GetSpecificKeyboardInfo()
+        {
+            try
+            {
+                List<string> results = new List<string>();
+                ManagementObjectSearcher searcher = new ManagementObjectSearcher("root\\cimv2", "SELECT Description FROM Win32_Keyboard");
+                foreach (ManagementObject obj in searcher.Get())
+                {
+                    if (obj["Description"] == null) continue;
+                    string val = obj["Description"].ToString().Trim();
+                    string lower = val.ToLowerInvariant();
+                    if (string.IsNullOrEmpty(val) ||
+                        lower.Contains("standard ps/2") ||
+                        lower.Contains("hid keyboard") ||
+                        lower.Contains("usb input device") ||
+                        lower.Contains("enhanced (101") ||
+                        lower == "keyboard")
+                    {
+                        continue;
+                    }
+                    if (!results.Contains(val)) results.Add(val);
+                }
+                return string.Join(" | ", results);
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        private string GetSpecificSpeakerInfo()
+        {
+            // ลำโพงในตัวโน๊ตบุ๊คไม่มีชิปรหัสอะไหล่ใน WMI (Win32_SoundDevice จะคืนชื่อชิปเสียง เช่น Realtek Audio)
+            // จึงปล่อยเป็นค่าว่างไว้ตามเงื่อนไข หากหาไม่เจอให้เป็นช่องว่าง
+            return "";
         }
 
         private string ExtractMonitorHwId(string instanceName)
         {
             if (string.IsNullOrEmpty(instanceName)) return "";
-            // ตัวอย่าง: DISPLAY\LEN9056\4&12345678&0&UID265988_0 -> LEN9056
             string[] parts = instanceName.Split('\\');
             if (parts.Length >= 2 && !string.IsNullOrEmpty(parts[1]))
             {

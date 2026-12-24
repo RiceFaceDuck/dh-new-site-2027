@@ -21,7 +21,10 @@ import {
   Search,
   MessageCircle,
   AlertTriangle,
-  LogIn
+  LogIn,
+  Fan,
+  Keyboard,
+  Volume2
 } from 'lucide-react';
 import { useCookieConsent } from '../../hooks/useCookieConsent';
 import { parseConsentText } from '../../utils/textParser';
@@ -65,6 +68,37 @@ const copyTextSafely = async (text) => {
   } catch {
     return false;
   }
+};
+
+// แยกข้อความหน้าจอที่คั่นด้วย | ออกเป็นรายการทีละจอ พร้อมระบุประเภท (จอแล็ปท็อป / มอนิเตอร์)
+const parseMonitorsList = (rawMonitor) => {
+  if (!rawMonitor || !rawMonitor.trim()) {
+    return [{ type: 'จอแล็ปท็อป', value: '' }];
+  }
+  const parts = rawMonitor
+    .split('|')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (parts.length === 0) {
+    return [{ type: 'จอแล็ปท็อป', value: '' }];
+  }
+
+  return parts.map((entry) => {
+    if (entry.startsWith('จอแล็ปท็อป:')) {
+      return { type: 'จอแล็ปท็อป', value: entry.replace(/^จอแล็ปท็อป:\s*/, '').trim() };
+    }
+    if (entry.startsWith('จอเครื่อง:')) {
+      return { type: 'จอแล็ปท็อป', value: entry.replace(/^จอเครื่อง:\s*/, '').trim() };
+    }
+    if (entry.startsWith('มอนิเตอร์:')) {
+      return { type: 'มอนิเตอร์', value: entry.replace(/^มอนิเตอร์:\s*/, '').trim() };
+    }
+    if (entry.startsWith('จอนอก:')) {
+      return { type: 'มอนิเตอร์', value: entry.replace(/^จอนอก:\s*/, '').trim() };
+    }
+    return { type: '', value: entry };
+  });
 };
 
 const HardwareScanner = () => {
@@ -111,26 +145,31 @@ const HardwareScanner = () => {
     return () => unsubscribe();
   }, [auth, appId]);
 
-  // 2. Parse URL Params (รองรับทั้ง v1 และ v2 โดยไม่พึ่งแค่ฟิลด์ monitor)
+  // 2. Parse URL Params (ถ้าหาไม่เจอให้เป็นค่าว่าง "")
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const paramKeys = ['brand', 'model', 'monitor', 'battery', 'board', 'disk', 'ram'];
+    const paramKeys = ['brand', 'model', 'monitor', 'fan', 'keyboard', 'speaker', 'battery', 'board', 'disk', 'ram'];
     const hasScanParams = paramKeys.some((key) => params.get(key) !== null);
 
     if (hasScanParams) {
       const brand = (params.get('brand') || '').trim();
       const model = (params.get('model') || '').trim();
       const deviceName = [brand, model].filter(Boolean).join(' ').trim();
+      const rawMonitor = (params.get('monitor') || '').trim();
 
       const data = {
-        brand: brand || 'ไม่พบข้อมูล',
-        model: model || 'ไม่พบข้อมูล',
-        deviceName: deviceName || 'ไม่พบข้อมูล',
-        monitor: (params.get('monitor') || '').trim() || 'ไม่พบข้อมูล',
-        battery: (params.get('battery') || '').trim() || 'ไม่พบข้อมูล',
-        board: (params.get('board') || '').trim() || 'ไม่พบข้อมูล',
-        disk: (params.get('disk') || '').trim() || 'ไม่พบข้อมูล',
-        ram: (params.get('ram') || '').trim() || 'ไม่พบข้อมูล',
+        brand,
+        model,
+        deviceName,
+        monitor: rawMonitor,
+        monitors: parseMonitorsList(rawMonitor),
+        fan: (params.get('fan') || '').trim(),
+        keyboard: (params.get('keyboard') || '').trim(),
+        speaker: (params.get('speaker') || '').trim(),
+        board: (params.get('board') || '').trim(),
+        ram: (params.get('ram') || '').trim(),
+        disk: (params.get('disk') || '').trim(),
+        battery: (params.get('battery') || '').trim(),
         scannerVersion: params.get('v') || '1'
       };
       setHardwareData(data);
@@ -174,28 +213,36 @@ const HardwareScanner = () => {
     saveData();
   }, [user, hardwareData, isSaved, loadingAuth, appId, location.search]);
 
-  // ข้อความสรุปสเปกสำหรับคัดลอกและส่ง LINE
+  // ข้อความสรุปสเปกสำหรับคัดลอกและส่ง LINE (เรียงตามลำดับความสำคัญ)
   const formattedSpecText = useMemo(() => {
     if (!hardwareData) return '';
     const lines = ['สเปคเครื่อง (ตรวจสอบโดย DH Hardware Scanner)'];
-    if (hardwareData.deviceName && hardwareData.deviceName !== 'ไม่พบข้อมูล') {
+    if (hardwareData.deviceName) {
       lines.push(`- รุ่นเครื่อง: ${hardwareData.deviceName}`);
     }
-    lines.push(`- หน้าจอ: ${hardwareData.monitor}`);
-    lines.push(`- แบตเตอรี่: ${hardwareData.battery}`);
-    lines.push(`- เมนบอร์ด: ${hardwareData.board}`);
-    lines.push(`- ฮาร์ดดิสก์: ${hardwareData.disk}`);
-    lines.push(`- แรม: ${hardwareData.ram}`);
+    hardwareData.monitors.forEach((m, idx) => {
+      if (m.value) {
+        const typeTag = m.type ? ` (${m.type})` : '';
+        lines.push(`- หน้าจอ ${idx + 1}${typeTag}: ${m.value}`);
+      }
+    });
+    if (hardwareData.fan) lines.push(`- พัดลม: ${hardwareData.fan}`);
+    if (hardwareData.keyboard) lines.push(`- คีย์บอร์ด: ${hardwareData.keyboard}`);
+    if (hardwareData.speaker) lines.push(`- ลำโพง: ${hardwareData.speaker}`);
+    if (hardwareData.board) lines.push(`- เมนบอร์ด: ${hardwareData.board}`);
+    if (hardwareData.ram) lines.push(`- แรม: ${hardwareData.ram}`);
+    if (hardwareData.disk) lines.push(`- ฮาร์ดดิสก์: ${hardwareData.disk}`);
+    if (hardwareData.battery) lines.push(`- แบตเตอรี่: ${hardwareData.battery}`);
     return lines.join('\n');
   }, [hardwareData]);
 
   // คำค้นหาหลักสำหรับปุ่ม "ค้นหาอะไหล่รุ่นนี้"
   const suggestedSearchQuery = useMemo(() => {
     if (!hardwareData) return '';
-    if (hardwareData.model && hardwareData.model !== 'ไม่พบข้อมูล') return hardwareData.model;
-    if (hardwareData.deviceName && hardwareData.deviceName !== 'ไม่พบข้อมูล') return hardwareData.deviceName;
-    if (hardwareData.battery && hardwareData.battery !== 'ไม่พบข้อมูล') return hardwareData.battery;
-    if (hardwareData.monitor && hardwareData.monitor !== 'ไม่พบข้อมูล') return hardwareData.monitor;
+    if (hardwareData.model) return hardwareData.model;
+    if (hardwareData.deviceName) return hardwareData.deviceName;
+    if (hardwareData.monitors && hardwareData.monitors[0]?.value) return hardwareData.monitors[0].value;
+    if (hardwareData.battery) return hardwareData.battery;
     return '';
   }, [hardwareData]);
 
@@ -219,7 +266,7 @@ const HardwareScanner = () => {
   };
 
   // ==========================================
-  // 🎨 UI: หน้าจอแสดงผลลัพธ์ (Report View - ดูได้ทันทีไม่ต้องบังคับ Login)
+  // 🎨 UI: หน้าจอแสดงผลลัพธ์ (Report View)
   // ==========================================
   if (hardwareData) {
     const isOldVersion = scannerVersion !== '2';
@@ -237,7 +284,7 @@ const HardwareScanner = () => {
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div className="text-sm text-amber-900">
-                <span className="font-bold">คุณกำลังใช้โปรแกรมเวอร์ชันเก่า</span> — โหลดเวอร์ชันใหม่ (v2) เพื่อตรวจจับรุ่นเครื่องและรหัสหน้าจอได้ครบถ้วนขึ้น
+                <span className="font-bold">คุณกำลังใช้โปรแกรมเวอร์ชันเก่า</span> — โหลดเวอร์ชันใหม่ (v2) เพื่อตรวจจับรุ่นเครื่องและแยกหน้าจอได้ครบถ้วนขึ้น
               </div>
             </div>
             <a
@@ -269,7 +316,7 @@ const HardwareScanner = () => {
           <div className="p-6 sm:p-8">
             {/* Action Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-              <h2 className="text-lg font-bold text-slate-800">ข้อมูลอุปกรณ์ของคุณ</h2>
+              <h2 className="text-lg font-bold text-slate-800">ข้อมูลหลักสำหรับเทียบอะไหล่</h2>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -307,39 +354,88 @@ const HardwareScanner = () => {
               </div>
             </div>
 
-            {/* Hardware Cards */}
+            {/* กลุ่ม 1: รุ่นเครื่อง > หน้าจอ 1 > หน้าจอ 2 > หน้าจอ 3 */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="md:col-span-2">
+                <DataCard
+                  icon={<Laptop className="w-5 h-5 text-emerald-600" />}
+                  label="รุ่นเครื่อง (Laptop / All-in-One)"
+                  value={hardwareData.deviceName}
+                  highlight
+                />
+              </div>
+
+              {hardwareData.monitors.map((mon, idx) => {
+                const screenTitle = mon.type
+                  ? `หน้าจอ ${idx + 1} (${mon.type})`
+                  : `หน้าจอ ${idx + 1}`;
+                const isLaptopScreen = mon.type === 'จอแล็ปท็อป';
+                return (
+                  <DataCard
+                    key={`monitor-${idx}`}
+                    icon={
+                      isLaptopScreen ? (
+                        <Laptop className="w-5 h-5 text-teal-600" />
+                      ) : (
+                        <Monitor className="w-5 h-5 text-slate-600" />
+                      )
+                    }
+                    label={screenTitle}
+                    value={mon.value}
+                    highlight={isLaptopScreen}
+                  />
+                );
+              })}
+            </div>
+
+            {/* กลุ่ม 2: อะไหล่อื่นๆ ที่เกี่ยวข้อง (พัดลม / คีย์บอร์ด / ลำโพง) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
               <DataCard
-                icon={<Laptop className="w-5 h-5 text-emerald-600" />}
-                label="รุ่นเครื่อง (Laptop Model)"
-                value={hardwareData.deviceName}
-                highlight
+                icon={<Fan className="w-5 h-5 text-slate-600" />}
+                label="พัดลม (Cooling Fan)"
+                value={hardwareData.fan}
               />
               <DataCard
-                icon={<Monitor className="w-5 h-5" />}
-                label="รุ่นหน้าจอ (Monitor Panel)"
-                value={hardwareData.monitor}
+                icon={<Keyboard className="w-5 h-5 text-slate-600" />}
+                label="คีย์บอร์ด (Keyboard)"
+                value={hardwareData.keyboard}
               />
               <DataCard
-                icon={<Battery className="w-5 h-5" />}
-                label="แบตเตอรี่ (Battery)"
-                value={hardwareData.battery}
+                icon={<Volume2 className="w-5 h-5 text-slate-600" />}
+                label="ลำโพง (Speaker)"
+                value={hardwareData.speaker}
               />
-              <DataCard
-                icon={<Cpu className="w-5 h-5" />}
-                label="เมนบอร์ด (Motherboard)"
-                value={hardwareData.board}
-              />
-              <DataCard
-                icon={<HardDrive className="w-5 h-5" />}
-                label="ฮาร์ดดิสก์ (Storage)"
-                value={hardwareData.disk}
-              />
-              <DataCard
-                icon={<LayoutGrid className="w-5 h-5" />}
-                label="หน่วยความจำ (RAM)"
-                value={hardwareData.ram}
-              />
+            </div>
+
+            {/* กลุ่ม 3: ข้อมูลฮาร์ดแวร์เพิ่มเติม (ข้อมูลรอง / สินค้าที่ร้านไม่ได้จำหน่าย) */}
+            <div className="mt-7 pt-6 border-t border-slate-200">
+              <h3 className="text-sm font-bold text-slate-500 mb-3">ข้อมูลฮาร์ดแวร์เพิ่มเติม (สำหรับอ้างอิง)</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <DataCard
+                  icon={<Cpu className="w-5 h-5" />}
+                  label="เมนบอร์ด (Motherboard)"
+                  value={hardwareData.board}
+                  muted
+                />
+                <DataCard
+                  icon={<LayoutGrid className="w-5 h-5" />}
+                  label="หน่วยความจำ (RAM)"
+                  value={hardwareData.ram}
+                  muted
+                />
+                <DataCard
+                  icon={<HardDrive className="w-5 h-5" />}
+                  label="ฮาร์ดดิสก์ (Storage)"
+                  value={hardwareData.disk}
+                  muted
+                />
+                <DataCard
+                  icon={<Battery className="w-5 h-5" />}
+                  label="แบตเตอรี่ (Battery)"
+                  value={hardwareData.battery}
+                  muted
+                />
+              </div>
             </div>
 
             {/* Optional Login Banner (ไม่บังคับ แต่ชวนบันทึกประวัติ) */}
@@ -472,7 +568,7 @@ const HardwareScanner = () => {
           </div>
           <h2 className="text-2xl font-bold text-slate-800 mb-2">โปรแกรม DH Hardware Scanner v2</h2>
           <p className="text-slate-500 text-sm mb-6 max-w-md">
-            รองรับ Windows 10 / 11 ขนาดไฟล์เล็กมาก (~13 KB) ไม่ต้องติดตั้ง ช่วยอ่านรุ่นเครื่อง รหัสจอ แบตเตอรี่ เมนบอร์ด แรม และฮาร์ดดิสก์ให้ทีมงานช่วยเทียบอะไหล่ได้ไวขึ้น
+            รองรับ Windows 10 / 11 ขนาดไฟล์เล็กมาก (~15 KB) ไม่ต้องติดตั้ง ช่วยอ่านรุ่นเครื่อง รหัสหน้าจอ และข้อมูลฮาร์ดแวร์ให้ทีมงานช่วยเทียบอะไหล่ได้ไวขึ้น
           </p>
           <a
             href={DOWNLOAD_URL}
@@ -499,7 +595,7 @@ const HardwareScanner = () => {
         <StepCard
           step="2"
           title="กดปุ่มเริ่มตรวจสอบ"
-          desc="โปรแกรมจะอ่านรุ่นเครื่อง รหัสหน้าจอ แบตเตอรี่ และชิ้นส่วนอื่นๆ ใช้เวลาเพียง 1 วินาที"
+          desc="โปรแกรมจะอ่านรุ่นเครื่อง รหัสหน้าจอ และข้อมูลชิ้นส่วนต่างๆ ใช้เวลาเพียง 1 วินาที"
         />
         <StepCard
           step="3"
@@ -548,12 +644,14 @@ const HardwareScanner = () => {
 // 🧩 Sub-components
 // ==========================================
 
-const DataCard = ({ icon, label, value, highlight = false }) => (
+const DataCard = ({ icon, label, value, highlight = false, muted = false }) => (
   <div
     className={`flex items-start gap-3.5 p-4 rounded-md border transition-colors ${
       highlight
         ? 'bg-emerald-50/50 border-emerald-200'
-        : 'bg-slate-50 border-slate-200 hover:bg-white'
+        : muted
+          ? 'bg-slate-50/60 border-slate-200/80'
+          : 'bg-slate-50 border-slate-200 hover:bg-white'
     }`}
   >
     <div className="bg-white p-2 rounded-md border border-slate-200 text-slate-600 shrink-0 mt-0.5">
@@ -561,8 +659,8 @@ const DataCard = ({ icon, label, value, highlight = false }) => (
     </div>
     <div className="flex flex-col min-w-0 flex-1">
       <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">{label}</span>
-      <span className="text-sm font-semibold text-slate-800 break-all leading-snug" title={value}>
-        {value}
+      <span className="text-sm font-semibold text-slate-800 break-all leading-snug min-h-[1.25rem]" title={value || ''}>
+        {value || ''}
       </span>
     </div>
   </div>
