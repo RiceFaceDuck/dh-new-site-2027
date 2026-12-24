@@ -620,7 +620,7 @@ namespace DHNotebook.DeployCenter
         private string DetectSpecificFunctionName(string filePath)
         {
             string p = filePath.Replace('\\', '/');
-            if (p.Contains("seo/seoHandlers")) return "serveSitemap,seoRender";
+            if (p.Contains("seo/seoHandlers")) return "serveSitemap,serveMerchantFeed,seoRender";
             if (p.Contains("marketing/recordAdTelemetry")) return "recordAdTelemetry";
             if (p.Contains("marketing/ga4AdSync")) return "ga4AdSyncCron,ga4AdSyncManual";
             if (p.Contains("marketing/partnerVisibilitySync")) return "partnerVisibilitySync";

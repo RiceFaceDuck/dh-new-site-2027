@@ -11,7 +11,7 @@ echo [คำเตือน] เพื่อความปลอดภัยส
 echo ระบบจะบังคับให้ Deploy เจาะจงรายฟังก์ชันเท่านั้น (ไม่ใช้ --force)
 echo --------------------------------------------------
 echo ตัวอย่างชื่อฟังก์ชันที่ใช้บ่อย:
-echo   - serveSitemap,seoRender
+echo   - serveSitemap,serveMerchantFeed,seoRender
 echo   - recordAdTelemetry
 echo   - verifySlipOcr
 echo   - ga4AdSyncCron,ga4AdSyncManual
