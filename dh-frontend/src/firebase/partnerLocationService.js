@@ -39,19 +39,21 @@ export const fetchAllActivePartners = async (forceRefresh = false) => {
     try {
       // 1. ตรวจสอบ Cache ก่อน (Tier 1: LocalStorage, 0 Reads)
       if (!forceRefresh) {
-        const cachedData = localStorage.getItem(CACHE_KEY);
-        if (cachedData) {
-          const parsed = safeJsonParse(cachedData);
-          if (parsed && parsed.data && parsed.timestamp) {
-            const { data, timestamp } = parsed;
-            const now = new Date().getTime();
-            // ถ้าแคชยังไม่หมดอายุ (น้อยกว่า CACHE_TTL_MINUTES)
-            if (now - timestamp < CACHE_TTL_MINUTES * 60 * 1000) {
-              console.log("📍 [LocationService] ดึงข้อมูลพาร์ทเนอร์จาก Cache (Tier 1 LocalStorage, 0 Reads)");
-              return Array.isArray(data) ? data.filter(isVisiblePartner) : [];
+        try {
+          const cachedData = localStorage.getItem(CACHE_KEY);
+          if (cachedData) {
+            const parsed = safeJsonParse(cachedData);
+            if (parsed && parsed.data && parsed.timestamp) {
+              const { data, timestamp } = parsed;
+              const now = new Date().getTime();
+              // ถ้าแคชยังไม่หมดอายุ (น้อยกว่า CACHE_TTL_MINUTES)
+              if (now - timestamp < CACHE_TTL_MINUTES * 60 * 1000) {
+                console.log("📍 [LocationService] ดึงข้อมูลพาร์ทเนอร์จาก Cache (Tier 1 LocalStorage, 0 Reads)");
+                return Array.isArray(data) ? data.filter(isVisiblePartner) : [];
+              }
             }
           }
-        }
+        } catch (_) {}
       }
 
       // 2. ดึงจาก Curated Starter Bundle (Tier 2: Single Document Read = 1 Read เท่านั้น)
@@ -67,7 +69,9 @@ export const fetchAllActivePartners = async (forceRefresh = false) => {
               data: bundleData.items.filter(isVisiblePartner),
               timestamp: new Date().getTime()
             };
-            localStorage.setItem(CACHE_KEY, JSON.stringify(cachePayload));
+            try {
+              localStorage.setItem(CACHE_KEY, JSON.stringify(cachePayload));
+            } catch (_) {}
             return cachePayload.data;
           }
         }
@@ -88,7 +92,9 @@ export const fetchAllActivePartners = async (forceRefresh = false) => {
         data: partners,
         timestamp: new Date().getTime()
       };
-      localStorage.setItem(CACHE_KEY, JSON.stringify(cachePayload));
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(cachePayload));
+      } catch (_) {}
 
       return partners;
     } catch (error) {
@@ -190,6 +196,8 @@ export const getFallbackPartner = async () => {
  * 🧹 ล้างแคชของพาร์ทเนอร์ (ใช้เมื่อแอดมินหรือระบบต้องการบังคับดึงข้อมูลใหม่ทันที)
  */
 export const clearPartnerCache = () => {
-  localStorage.removeItem(CACHE_KEY);
+  try {
+    localStorage.removeItem(CACHE_KEY);
+  } catch (_) {}
   console.log("📍 [LocationService] ล้างแคชข้อมูลพาร์ทเนอร์สำเร็จ");
 };

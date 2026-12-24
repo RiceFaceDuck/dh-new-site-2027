@@ -7,7 +7,7 @@ import { getRenderableImageUrl } from '../../../utils/imageUtils';
 import useAdViewTracker from '../../../hooks/useAdViewTracker';
 import { PROVIDER_SERVICE_FILTERS } from '../../Providers/hooks/useProvidersList';
 
-const ProvidersPreviewCard = ({ partner, placement = 'providers_preview_directory' }) => {
+const ProvidersPreviewCard = ({ partner, placement = 'providers_directory' }) => {
   const rawAvatar =
     partner.storeImage ||
     partner.storeProfile?.logoUrl ||
@@ -101,7 +101,7 @@ const ProvidersPreviewCard = ({ partner, placement = 'providers_preview_director
       {/* Top Identity Row: Framed Logo Stage + Shop Name & Real Capability Tags */}
       <div className="p-3.5 pb-2.5 flex items-start gap-3">
         <div
-          className={`w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] shrink-0 rounded-lg border border-[#E5E0D8] p-1.5 shadow-[inset_0_1px_2px_rgba(28,25,23,0.04)] flex items-center justify-center overflow-hidden ${
+          className={`w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] shrink-0 rounded-lg border border-[#E5E0D8] shadow-[inset_0_1px_2px_rgba(28,25,23,0.04)] flex items-center justify-center overflow-hidden ${
             imgFailed || !resolvedAvatar ? 'bg-[#F4F1EB]' : 'bg-white'
           }`}
         >
@@ -116,7 +116,7 @@ const ProvidersPreviewCard = ({ partner, placement = 'providers_preview_director
               loading="lazy"
               referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
-              className="w-full h-full object-contain rounded-[4px]"
+              className="w-full h-full object-cover object-center block"
             />
           )}
         </div>
