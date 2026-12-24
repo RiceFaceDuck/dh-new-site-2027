@@ -150,21 +150,21 @@ export default function ProductPreviewPartnerBar() {
       ref={boxRef}
       onClick={handleCardClick}
       title={`ดูข้อมูลและสินค้าทั้งหมดของร้าน ${partner.storeName || ''}`}
-      className="group relative overflow-hidden rounded-lg bg-[#E2E5EA] border border-[#1C1917]/15 hover:border-[#EA580C]/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),inset_0_-1px_0_rgba(15,23,42,0.16),0_6px_14px_-6px_rgba(28,25,23,0.20)] p-3 sm:p-3.5 flex flex-col gap-3 cursor-pointer transition-all duration-150"
+      className="group relative overflow-hidden rounded-lg bg-[#F1F3F6] border border-[#1C1917]/20 hover:border-[#EA580C]/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.96),inset_0_-1.5px_0_rgba(15,23,42,0.20),0_12px_24px_-8px_rgba(15,23,42,0.30),0_4px_10px_-2px_rgba(15,23,42,0.18)] p-3 sm:p-3.5 flex flex-col gap-3 cursor-pointer transition-all duration-150"
     >
-      {/* Brushed Silver Steel Texture */}
+      {/* Brushed Silver Steel Texture (Clean Bright Anodized Tone) */}
       <img
         src={brushedSilverSteel}
         alt=""
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 w-full h-full object-cover select-none"
+        className="pointer-events-none absolute inset-0 w-full h-full object-cover select-none opacity-60 brightness-[1.10] contrast-[0.82]"
       />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'linear-gradient(125deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.20) 55%, rgba(15,23,42,0.06) 100%)'
+            'linear-gradient(105deg, rgba(255,255,255,0.36) 0%, rgba(248,250,252,0.14) 42%, rgba(255,255,255,0.54) 76%, rgba(248,250,252,0.70) 100%)'
         }}
       />
 

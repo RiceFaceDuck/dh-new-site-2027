@@ -129,19 +129,19 @@ const MessengerResult = ({
       </div>
 
       {/* Partner Identity Card: Brushed Silver Steel Plate */}
-      <div className="relative overflow-hidden rounded-[10px] bg-[#E2E5EA] border border-[#1C1917]/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_10px_-4px_rgba(28,25,23,0.16)] p-3 flex items-center gap-3">
+      <div className="relative overflow-hidden rounded-[10px] bg-[#F1F3F6] border border-[#1C1917]/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.96),inset_0_-1.5px_0_rgba(15,23,42,0.20),0_10px_20px_-6px_rgba(15,23,42,0.28),0_3px_8px_-2px_rgba(15,23,42,0.16)] p-3 flex items-center gap-3">
         <img
           src={brushedSilverSteel}
           alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 w-full h-full object-cover select-none"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover select-none opacity-60 brightness-[1.10] contrast-[0.82]"
         />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              'linear-gradient(125deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.20) 55%, rgba(15,23,42,0.06) 100%)'
+              'linear-gradient(105deg, rgba(255,255,255,0.36) 0%, rgba(248,250,252,0.14) 42%, rgba(255,255,255,0.54) 76%, rgba(248,250,252,0.70) 100%)'
           }}
         />
 

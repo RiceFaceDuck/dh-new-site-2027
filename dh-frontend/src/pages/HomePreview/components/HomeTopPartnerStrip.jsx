@@ -63,23 +63,23 @@ const CompactPartnerTile = ({ partner }) => {
     <Link
       to={`/store/${partnerUid}`}
       onClick={handleClick}
-      className="group relative overflow-hidden rounded-[10px] min-h-[96px] flex items-stretch bg-[#E2E5EA] border border-[#1C1917]/15 hover:border-[#EA580C]/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),inset_0_-1px_0_rgba(15,23,42,0.18),0_12px_26px_-10px_rgba(28,25,23,0.26),0_4px_8px_-2px_rgba(28,25,23,0.10)] hover:-translate-y-0.5 transition-all duration-200"
+      className="group relative overflow-hidden rounded-[10px] min-h-[96px] flex items-stretch bg-[#F1F3F6] border border-[#1C1917]/20 hover:border-[#EA580C]/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.96),inset_0_-1.5px_0_rgba(15,23,42,0.22),0_14px_28px_-8px_rgba(15,23,42,0.34),0_6px_12px_-3px_rgba(15,23,42,0.20),0_1px_3px_rgba(15,23,42,0.14)] hover:-translate-y-0.5 transition-all duration-200"
     >
-      {/* Real Studio Brushed Silver Stainless Steel Plate */}
+      {/* Real Studio Brushed Silver Stainless Steel Plate (Clean Bright Anodized Tone) */}
       <img
         src={brushedSilverSteel}
         alt=""
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 w-full h-full object-cover select-none"
+        className="pointer-events-none absolute inset-0 w-full h-full object-cover select-none opacity-60 brightness-[1.10] contrast-[0.82]"
       />
 
-      {/* Subtle Dark Shadow Falloff Glaze */}
+      {/* Clean Satin Silver Sheen Glaze (Lifts Right-Side Dark Shadow Without Losing Grain) */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'linear-gradient(125deg, rgba(255,255,255,0.40) 0%, rgba(255,255,255,0.18) 54%, rgba(15,23,42,0.08) 100%)'
+            'linear-gradient(105deg, rgba(255,255,255,0.36) 0%, rgba(248,250,252,0.14) 42%, rgba(255,255,255,0.54) 76%, rgba(248,250,252,0.70) 100%)'
         }}
       />
 
