@@ -24,7 +24,7 @@ const MERCHANT_FEED_TTL_MS = 30 * 60 * 1000;
 const MERCHANT_TITLE_MAX_LEN = 150;
 const MERCHANT_DESC_MAX_LEN = 4500;
 const MERCHANT_BRAND_MAX_LEN = 70;
-const SHELL_TTL_MS = 10 * 60 * 1000;
+const SHELL_TTL_MS = 60 * 1000;
 const ROUTE_CACHE_TTL_MS = 5 * 60 * 1000;
 const ROUTE_CACHE_MAX_SIZE = 500;
 
@@ -1643,7 +1643,7 @@ const fetchSpaShellHtml = async (reqHost) => {
     const resp = await fetch(`https://${safeHost}/index.html`, {
       method: "GET",
       signal: controller.signal,
-      headers: { Accept: "text/html" }
+      headers: { Accept: "text/html", "Cache-Control": "no-cache" }
     });
     if (resp.ok) {
       const html = await resp.text();
@@ -1840,8 +1840,9 @@ exports.seoRender = onRequest(
       const finalHtml = injectSeoIntoShell(shellHtml, payload);
 
       res.set("Content-Type", "text/html; charset=utf-8");
-      if (payload.status === 200) {
-        res.set("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+      const hasQueryParams = req.query && Object.keys(req.query).length > 0;
+      if (payload.status === 200 && !hasQueryParams) {
+        res.set("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=60");
       } else {
         res.set("Cache-Control", "no-store");
       }
