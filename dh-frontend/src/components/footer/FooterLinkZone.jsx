@@ -10,7 +10,9 @@ const FooterLinkZone = ({ title, links, markerColor }) => {
         <span>{title}</span>
       </h3>
       <ul className="space-y-2 text-[13px]">
-        {links?.map((item, index) => {
+        {(Array.isArray(links) ? links : [])
+          .filter((item) => String(item?.label || '').trim() !== '')
+          .map((item, index) => {
           const url = typeof item?.url === 'string' ? item.url.trim() : '';
           const isInternal = url.startsWith('/') && !url.startsWith('//');
           const linkClass =

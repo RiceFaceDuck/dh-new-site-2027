@@ -1,8 +1,16 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { footerClientService } from '../firebase/footerClientService';
 import FooterBrand from './footer/FooterBrand';
 import FooterLinkZone from './footer/FooterLinkZone';
 import FooterContact from './footer/FooterContact';
+
+const FALLBACK_QUICK_LINKS = [
+  { id: 'cat', label: 'หมวดหมู่อะไหล่โน๊ตบุ๊ค', url: '/categories' },
+  { id: 'prov', label: 'ค้นหาร้านซ่อมคอมใกล้ฉัน', url: '/providers' },
+  { id: 'guides', label: 'คู่มือเช็กอาการ & เทียบอะไหล่', url: '/guides' },
+  { id: 'scanner', label: 'โปรแกรมสแกนเช็กสเปกฟรี', url: '/hardware-scanner' }
+];
 
 const Footer = () => {
   const [config, setConfig] = useState(null);
@@ -32,6 +40,10 @@ const Footer = () => {
     bgMap[config.colors?.bgDark] ||
     (config.colors?.bgDark?.startsWith('#') ? config.colors.bgDark : '#0F1D33');
 
+  const validQuickLinks = (Array.isArray(config.quickLinks) ? config.quickLinks : []).filter(
+    (item) => String(item?.label || '').trim() !== ''
+  );
+
   return (
     <footer
       className="relative border-t border-[#1E3250] pt-10 pb-20 md:pb-8 mt-10 md:mt-16 overflow-hidden text-slate-300 transition-colors duration-300"
@@ -47,7 +59,7 @@ const Footer = () => {
 
           <FooterLinkZone
             title="สินค้าและบริการ"
-            links={config.quickLinks}
+            links={validQuickLinks.length > 0 ? validQuickLinks : FALLBACK_QUICK_LINKS}
             markerColor="bg-sky-400"
           />
 
@@ -69,15 +81,15 @@ const Footer = () => {
             © {new Date().getFullYear()} DH Notebook &amp; DH-Servicehub. สงวนลิขสิทธิ์ทั้งหมด
           </p>
           <div className="flex flex-wrap items-center gap-4 sm:gap-5 text-slate-400">
-            <span className="hover:text-slate-200 cursor-pointer transition-colors">
+            <Link to="/privacy-policy" className="hover:text-slate-200 transition-colors">
               นโยบายความเป็นส่วนตัว (Privacy Policy)
-            </span>
-            <span className="hover:text-slate-200 cursor-pointer transition-colors">
+            </Link>
+            <Link to="/terms-of-service" className="hover:text-slate-200 transition-colors">
               เงื่อนไขการใช้งาน (Terms of Service)
-            </span>
-            <span className="hover:text-slate-200 cursor-pointer transition-colors">
+            </Link>
+            <Link to="/cookie-policy" className="hover:text-slate-200 transition-colors">
               นโยบายคุกกี้ (Cookie Policy)
-            </span>
+            </Link>
           </div>
         </div>
       </div>
