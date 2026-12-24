@@ -87,6 +87,21 @@ const QuickAccessTools = ({
         }
       }
 
+      // 🛡️ Automatic Fallback Guard: Guarantee 'info_help' is shown in zone-5
+      if (data?.zones && !data.zones.some((z) => z.menuIds && z.menuIds.includes('info_help'))) {
+        const zone5 = data.zones.find((z) => z.id === 'zone-5' || z.title?.includes('หน้าบ้าน')) || data.zones[0];
+        if (zone5) {
+          const nextIds = [...(zone5.menuIds || [])];
+          const footerIdx = nextIds.indexOf('footer');
+          if (footerIdx >= 0) {
+            nextIds.splice(footerIdx + 1, 0, 'info_help');
+          } else {
+            nextIds.push('info_help');
+          }
+          zone5.menuIds = nextIds;
+        }
+      }
+
       setLayout(data || { zones: [] });
       setIsLoading(false);
     };
@@ -119,6 +134,7 @@ const QuickAccessTools = ({
       case 'ads_config': return () => navigate('/managers/ads-config');
       case 'theme': return () => navigate('/managers/theme');
       case 'footer': return () => navigate('/managers/footer-settings');
+      case 'info_help': return () => navigate('/managers/info-help');
       case 'privacy': return () => navigate('/managers/privacy-cookies');
       case 'redirect': return () => navigate('/managers/redirect');
       case 'scanner': return onOpenScannerModal;
@@ -298,22 +314,35 @@ const QuickAccessTools = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-3">
                 {zone.items.map((item) => {
                   const badge = getBadge(item.id);
+                  const clickHandler = getClickHandler(item.id);
+                  const isDisabled = !clickHandler;
                   return (
                     <button
                       key={item.id}
-                      onClick={getClickHandler(item.id)}
-                      className="group relative overflow-hidden flex items-center gap-3.5 p-3.5 rounded-[14px] text-left bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700 shadow-[0_4px_12px_-3px_rgba(15,23,42,0.09),0_1px_3px_rgba(15,23,42,0.05)] hover:shadow-[0_14px_26px_-8px_rgba(37,99,235,0.18)] hover:border-blue-300 hover:-translate-y-0.5 transition-all duration-250 cursor-pointer"
+                      type="button"
+                      disabled={isDisabled}
+                      onClick={clickHandler}
+                      className={`group relative overflow-hidden flex items-center gap-3.5 p-3.5 rounded-[14px] text-left bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700 shadow-[0_4px_12px_-3px_rgba(15,23,42,0.09),0_1px_3px_rgba(15,23,42,0.05)] transition-all duration-250 ${
+                        isDisabled
+                          ? 'opacity-75 cursor-default'
+                          : 'hover:shadow-[0_14px_26px_-8px_rgba(37,99,235,0.18)] hover:border-blue-300 hover:-translate-y-0.5 cursor-pointer'
+                      }`}
                     >
                       <Icon3D menuId={item.id} iconName={item.iconName} alt={item.title} className="w-12 h-12" />
 
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[13px] font-bold text-slate-800 dark:text-white group-hover:text-blue-700 truncate transition-colors">
+                          <span className={`text-[13px] font-bold text-slate-800 dark:text-white truncate transition-colors ${!isDisabled ? 'group-hover:text-blue-700' : ''}`}>
                             {item.title}
                           </span>
                           {badge > 0 && (
                             <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none">
                               {badge}
+                            </span>
+                          )}
+                          {isDisabled && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold leading-none shrink-0">
+                              เร็วๆ นี้
                             </span>
                           )}
                         </div>
@@ -322,7 +351,9 @@ const QuickAccessTools = ({
                         </p>
                       </div>
 
-                      <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+                      {!isDisabled && (
+                        <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+                      )}
                     </button>
                   );
                 })}

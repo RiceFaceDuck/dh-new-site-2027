@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { trackFooterClick } from '../../firebase/footerAnalyticsService';
 
@@ -9,21 +10,42 @@ const FooterLinkZone = ({ title, links, markerColor }) => {
         <span>{title}</span>
       </h3>
       <ul className="space-y-2 text-[13px]">
-        {links?.map((item, index) => (
-          <li key={index}>
-            <a
-              href={item.url}
-              onClick={() => trackFooterClick(title, item.label, item.url)}
-              className="inline-flex items-center text-slate-400 hover:text-sky-400 font-light transition-colors duration-150 group"
-            >
-              <ChevronRight
-                size={13}
-                className="mr-1 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all"
-              />
-              <span>{item.label}</span>
-            </a>
-          </li>
-        ))}
+        {links?.map((item, index) => {
+          const url = typeof item?.url === 'string' ? item.url.trim() : '';
+          const isInternal = url.startsWith('/') && !url.startsWith('//');
+          const linkClass =
+            'inline-flex items-center text-slate-400 hover:text-sky-400 font-light transition-colors duration-150 group';
+
+          return (
+            <li key={item?.id || index}>
+              {isInternal ? (
+                <Link
+                  to={url}
+                  onClick={() => trackFooterClick(title, item.label, url)}
+                  className={linkClass}
+                >
+                  <ChevronRight
+                    size={13}
+                    className="mr-1 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0"
+                  />
+                  <span>{item.label}</span>
+                </Link>
+              ) : (
+                <a
+                  href={url || '#'}
+                  onClick={() => trackFooterClick(title, item.label, url)}
+                  className={linkClass}
+                >
+                  <ChevronRight
+                    size={13}
+                    className="mr-1 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0"
+                  />
+                  <span>{item.label}</span>
+                </a>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

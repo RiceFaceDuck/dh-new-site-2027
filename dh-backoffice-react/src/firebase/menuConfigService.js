@@ -3,7 +3,7 @@ import { db } from './config';
 
 const COLLECTION_NAME = 'settings';
 const DOC_ID = 'manager_menus';
-const CACHE_KEY = 'dh_manager_menus_cache_v5';
+const CACHE_KEY = 'dh_manager_menus_cache_v6';
 const CACHE_TTL = 3600000; // 1 hour
 
 const DEFAULT_LAYOUT = {
@@ -26,7 +26,7 @@ const DEFAULT_LAYOUT = {
     {
       id: "zone-5",
       title: "🖥️ จัดการระบบหน้าบ้าน",
-      menuIds: ["theme", "footer", "category", "banner", "seo", "error404", "script", "redirect"]
+      menuIds: ["theme", "footer", "info_help", "category", "banner", "seo", "error404", "script", "redirect"]
     }
   ]
 };
@@ -101,6 +101,21 @@ export const menuConfigService = {
             if (targetZone) {
               if (!targetZone.menuIds) targetZone.menuIds = [];
               targetZone.menuIds.push("payment");
+              needsUpdate = true;
+            }
+          }
+
+          const hasInfoHelp = data.zones.some(z => z.menuIds && z.menuIds.includes("info_help"));
+          if (!hasInfoHelp) {
+            const zone5 = data.zones.find(z => z.id === "zone-5" || z.title?.includes("หน้าบ้าน")) || data.zones[0];
+            if (zone5) {
+              if (!zone5.menuIds) zone5.menuIds = [];
+              const footerIdx = zone5.menuIds.indexOf("footer");
+              if (footerIdx >= 0) {
+                zone5.menuIds.splice(footerIdx + 1, 0, "info_help");
+              } else {
+                zone5.menuIds.push("info_help");
+              }
               needsUpdate = true;
             }
           }

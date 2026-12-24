@@ -1,7 +1,11 @@
+import { extractProvinceFromPartner, extractDistrictFromAddress } from './thaiProvinces';
+
 export const SITE_URL = 'https://dh-servicehub.com';
 export const SITE_NAME = 'DH-Servicehub (DH Notebook)';
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/logo.png`;
 export const CONTACT_LINKS = [
+  'https://www.dhnotebook.com/',
+  'https://www.facebook.com/dhnotebookonlineshop',
   'https://line.me/R/ti/p/@dhnotebook',
   'https://m.me/dhnotebook'
 ];
@@ -38,12 +42,7 @@ export const buildWebSiteJsonLd = () => ({
   '@context': 'https://schema.org',
   '@type': 'WebSite',
   name: SITE_NAME,
-  url: `${SITE_URL}/`,
-  potentialAction: {
-    '@type': 'SearchAction',
-    target: `${SITE_URL}/search?q={search_term_string}`,
-    'query-input': 'required name=search_term_string'
-  }
+  url: `${SITE_URL}/`
 });
 
 /**
@@ -131,6 +130,45 @@ export const buildProvidersFaqJsonLd = () => ({
   ]
 });
 
+export const buildHardwareScannerFaqJsonLd = () => ({
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: [
+    {
+      '@type': 'Question',
+      name: 'วิธีเช็กรุ่นหน้าจอโน๊ตบุ๊ค (Part Number / Pin / Hz) ก่อนสั่งซื้อทำอย่างไร?',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'ใช้โปรแกรม DH Hardware Scanner บนหน้า /hardware-scanner เพื่ออ่านรหัส Panel หน้าจอได้โดยไม่ต้องแกะเครื่อง แล้วนำรหัสไปค้นหาหรือทัก LINE @dhnotebook ให้ทีมช่างเทียบสเปก 30 Pin / 40 Pin และความถี่ Hz ให้ตรงรุ่น'
+      }
+    },
+    {
+      '@type': 'Question',
+      name: 'วิธีดูสเปกสายชาร์จโน๊ตบุ๊ค (โวลต์ V / แอมป์ A / ขนาดหัวแจ็ค) ให้ตรงรุ่น?',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'ดูค่า Output (เช่น 19V 3.42A) บนฉลากอะแดปเตอร์ตัวเดิมหรือใต้เครื่องโน๊ตบุ๊ค พร้อมเทียบขนาดหัวแจ็ค แล้วเลือกดูในหมวดสายชาร์จ (/category/adapter) หรือส่งรูปให้แอดมินช่วยเช็กให้ได้'
+      }
+    },
+    {
+      '@type': 'Question',
+      name: 'ไม่ทราบรหัสคีย์บอร์ดหรือพัดลมระบายความร้อนโน๊ตบุ๊ค ต้องเช็กอย่างไร?',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'สามารถใช้ชื่อรุ่นโน๊ตบุ๊คที่สติกเกอร์ใต้เครื่องค้นหาในหมวดคีย์บอร์ด (/category/keyboard) หรือพัดลม (/category/cooling) หรือถ่ายรูปแป้นพิมพ์และใต้เครื่องส่งให้ทีมงานช่วยเทียบ'
+      }
+    },
+    {
+      '@type': 'Question',
+      name: 'ซื้ออะไหล่แล้วต้องการให้ช่างช่วยเปลี่ยน หาร้านซ่อมโน๊ตบุ๊คใกล้บ้านได้อย่างไร?',
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: 'เข้าไปที่หน้าค้นหาร้านซ่อมคอมใกล้ฉัน (/providers) แล้วกดเรียงตามร้านใกล้ฉันด้วย GPS หรือเลือกตามจังหวัดเพื่อติดต่อร้านซ่อมพาร์ทเนอร์ใกล้บ้านได้โดยตรง'
+      }
+    }
+  ]
+});
+
 /**
  * Build ItemList JSON-LD for active repair shops (up to 30 items).
  * @param {Array<Object>} partners
@@ -155,6 +193,12 @@ export const buildProvidersItemListJsonLd = (partners = []) => {
               address: {
                 '@type': 'PostalAddress',
                 streetAddress: p.address,
+                ...(extractDistrictFromAddress(p.address)
+                  ? { addressLocality: extractDistrictFromAddress(p.address) }
+                  : {}),
+                ...(extractProvinceFromPartner(p)
+                  ? { addressRegion: extractProvinceFromPartner(p) }
+                  : {}),
                 addressCountry: 'TH'
               }
             }
@@ -214,6 +258,12 @@ export const buildStoreJsonLd = (partner) => {
           address: {
             '@type': 'PostalAddress',
             streetAddress: partner.address,
+            ...(extractDistrictFromAddress(partner.address)
+              ? { addressLocality: extractDistrictFromAddress(partner.address) }
+              : {}),
+            ...(extractProvinceFromPartner(partner)
+              ? { addressRegion: extractProvinceFromPartner(partner) }
+              : {}),
             addressCountry: 'TH'
           }
         }

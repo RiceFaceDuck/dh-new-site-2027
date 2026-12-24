@@ -10,11 +10,11 @@ import { Monitor, Battery, HardDrive, Cpu, Download, Copy, CheckCircle, Info, Sh
 import { useCookieConsent } from '../../hooks/useCookieConsent';
 import { parseConsentText } from '../../utils/textParser';
 import { getCollectionPath } from 'dh-shared';
-import { DEFAULT_OG_IMAGE, buildBreadcrumbJsonLd, buildCanonicalUrl } from '../../utils/seoConfig';
+import { DEFAULT_OG_IMAGE, buildBreadcrumbJsonLd, buildCanonicalUrl, buildHardwareScannerFaqJsonLd } from '../../utils/seoConfig';
 
 const SCANNER_TITLE = 'โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊ค หาอะไหล่ตรงรุ่นฟรี | DH-Servicehub';
 const SCANNER_DESC =
-  'ดาวน์โหลด DH Hardware Scanner ฟรี เพื่อตรวจสอบรุ่นหน้าจอ แบตเตอรี่ เมนบอร์ด แรม และฮาร์ดดิสก์ สำหรับเทียบหาอะไหล่โน๊ตบุ๊คตรงรุ่นได้แม่นยำ';
+  'ดาวน์โหลด DH Hardware Scanner ฟรี เพื่อตรวจสอบรุ่นหน้าจอ เมนบอร์ด แรม และฮาร์ดดิสก์ สำหรับเทียบหาอะไหล่โน๊ตบุ๊คตรงรุ่นได้แม่นยำ';
 
 const HardwareScanner = () => {
 
@@ -212,6 +212,7 @@ const HardwareScanner = () => {
         <meta property="og:image" content={DEFAULT_OG_IMAGE} />
         <script type="application/ld+json">{JSON.stringify(scannerSoftwareJsonLd)}</script>
         <script type="application/ld+json">{JSON.stringify(scannerBreadcrumbJsonLd)}</script>
+        <script type="application/ld+json">{JSON.stringify(buildHardwareScannerFaqJsonLd())}</script>
       </Helmet>
       
       {/* Hero Section */}

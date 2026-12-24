@@ -162,10 +162,12 @@ export const CANONICAL_QUICK_LINKS = [
 ];
 
 export const CANONICAL_SUPPORT_LINKS = [
-  { id: 's1', label: 'คู่มือการใช้งานระบบ', url: '/help/manual' },
-  { id: 's2', label: 'เงื่อนไขการรับประกัน (Claim)', url: '/help/warranty' },
-  { id: 's3', label: 'สมัครตัวแทนจำหน่าย', url: '/register/partner' },
-  { id: 's4', label: 'ติดตามสถานะคำสั่งซื้อ', url: '/tracking' }
+  { id: 'ih-1', label: 'ต้องการให้ แสดงบริการของฉัน (สมัคร ฟรี)', url: '/info/register-service' },
+  { id: 'ih-2', label: 'พื้นที่ ป้ายโฆษณาหลัก', url: '/info/advertising' },
+  { id: 'ih-3', label: 'บริการหลังการขาย', url: '/info/after-sales' },
+  { id: 'ih-4', label: 'ข้อตกลง เงื่อนไข การให้บริการ', url: '/info/service-terms' },
+  { id: 'ih-5', label: 'ศูนย์ช่วยเหลือด้านการใช้งานเว็บ', url: '/info/help-center' },
+  { id: 'ih-6', label: 'เกี่ยวกับ DH NOTEBOOK', url: '/info/about-dh' }
 ];
 
 export const CANONICAL_DEFAULT_FOOTER_CONFIG = {

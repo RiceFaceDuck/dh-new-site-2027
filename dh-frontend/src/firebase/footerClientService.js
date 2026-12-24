@@ -2,12 +2,43 @@ import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { db } from './config';
 import { safeJsonParse } from 'dh-shared';
 import { getCollectionPath } from 'dh-shared/src/firebase/pathUtils';
-import { CANONICAL_DEFAULT_FOOTER_CONFIG } from 'dh-shared';
+import { CANONICAL_DEFAULT_FOOTER_CONFIG, CANONICAL_SUPPORT_LINKS } from 'dh-shared';
 
 const FOOTER_DOC = 'footer_config';
 const STOREFRONT_DOC = 'storefront_config';
-const CACHE_KEY = 'dh_footer_config_cache';
+const CACHE_KEY = 'dh_footer_config_cache_v2';
 const CACHE_EXPIRY_MS = 60 * 60 * 1000; // 1 ชั่วโมง
+
+const normalizeLabel = (text = '') =>
+  String(text).replace(/\s+/g, ' ').trim().toLowerCase();
+
+const resolveLegacySupportLinks = (supportLinks) => {
+  if (!Array.isArray(supportLinks) || supportLinks.length === 0) {
+    return CANONICAL_SUPPORT_LINKS;
+  }
+
+  return supportLinks.map((item) => {
+    const rawUrl = typeof item?.url === 'string' ? item.url.trim() : '';
+    if (rawUrl && rawUrl !== '#') {
+      return item;
+    }
+
+    const labelNorm = normalizeLabel(item?.label);
+    const matched = CANONICAL_SUPPORT_LINKS.find(
+      (canonical) => normalizeLabel(canonical.label) === labelNorm
+    );
+
+    return matched ? { ...item, url: matched.url } : item;
+  });
+};
+
+const normalizeFooterConfig = (rawConfig) => {
+  const merged = { ...CANONICAL_DEFAULT_FOOTER_CONFIG, ...(rawConfig || {}) };
+  return {
+    ...merged,
+    supportLinks: resolveLegacySupportLinks(merged.supportLinks)
+  };
+};
 
 export const footerClientService = {
   getFooterConfig: async () => {
@@ -19,7 +50,7 @@ export const footerClientService = {
         const isExpired = Date.now() - parsedCache?.timestamp > CACHE_EXPIRY_MS;
         
         if (!isExpired && parsedCache?.data) {
-          return parsedCache.data;
+          return normalizeFooterConfig(parsedCache.data);
         }
       }
     } catch (e) {
@@ -34,18 +65,18 @@ export const footerClientService = {
       const storefrontRef = doc(db, getCollectionPath('settings'), STOREFRONT_DOC);
       const storefrontSnap = await getDoc(storefrontRef);
       if (storefrontSnap.exists() && storefrontSnap.data()?.footer) {
-        configData = { ...CANONICAL_DEFAULT_FOOTER_CONFIG, ...storefrontSnap.data().footer };
+        configData = normalizeFooterConfig(storefrontSnap.data().footer);
       } else {
         // Fallback ไปยัง footer_config doc
         const footerRef = doc(db, getCollectionPath('settings'), FOOTER_DOC);
         const footerSnap = await getDoc(footerRef);
         if (footerSnap.exists()) {
-          configData = { ...CANONICAL_DEFAULT_FOOTER_CONFIG, ...footerSnap.data() };
+          configData = normalizeFooterConfig(footerSnap.data());
         }
       }
 
       if (!configData) {
-        configData = CANONICAL_DEFAULT_FOOTER_CONFIG;
+        configData = normalizeFooterConfig(CANONICAL_DEFAULT_FOOTER_CONFIG);
       }
 
       // 3. เซฟลง Cache เพื่อใช้ในครั้งต่อไป
@@ -61,7 +92,7 @@ export const footerClientService = {
       return configData;
     } catch (error) {
       console.error("🔥 Error fetching footer config:", error);
-      return CANONICAL_DEFAULT_FOOTER_CONFIG;
+      return normalizeFooterConfig(CANONICAL_DEFAULT_FOOTER_CONFIG);
     }
   },
 
@@ -74,7 +105,7 @@ export const footerClientService = {
       const storefrontRef = doc(db, getCollectionPath('settings'), STOREFRONT_DOC);
       return onSnapshot(storefrontRef, (snap) => {
         if (snap.exists() && snap.data()?.footer) {
-          const freshData = { ...CANONICAL_DEFAULT_FOOTER_CONFIG, ...snap.data().footer };
+          const freshData = normalizeFooterConfig(snap.data().footer);
           try {
             sessionStorage.setItem(CACHE_KEY, JSON.stringify({
               data: freshData,

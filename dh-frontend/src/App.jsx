@@ -28,6 +28,7 @@ const ResetPasswordPage = React.lazy(() => import('./pages/ResetPassword/ResetPa
 const PrivacyPolicy = React.lazy(() => import('./pages/legal/PrivacyPolicy'));
 const TermsOfService = React.lazy(() => import('./pages/legal/TermsOfService'));
 const CookiePolicy = React.lazy(() => import('./pages/legal/CookiePolicy'));
+const InfoHelpPage = React.lazy(() => import('./pages/info/InfoHelpPage'));
 
 import CookieConsentBanner from './components/common/CookieConsentBanner';
 import LineBrowserWarning from './components/common/LineBrowserWarning';
@@ -104,11 +105,14 @@ function App() {
                   
                   {/* 🚀 ลงทะเบียน Route สำหรับ Service Providers */}
                   <Route path="/providers" element={<ProvidersPage />} />
+                  <Route path="/providers/province/:province" element={<ProvidersPage />} />
                   
-                  {/* 📜 ลงทะเบียน Route สำหรับหน้า PDPA / Legal */}
+                  {/* 📜 ลงทะเบียน Route สำหรับหน้า PDPA / Legal และศูนย์ข้อมูล & ช่วยเหลือ */}
                   <Route path="/privacy-policy" element={<PrivacyPolicy />} />
                   <Route path="/terms-of-service" element={<TermsOfService />} />
                   <Route path="/cookie-policy" element={<CookiePolicy />} />
+                  <Route path="/info" element={<Navigate to="/info/help-center" replace />} />
+                  <Route path="/info/:slug" element={<InfoHelpPage />} />
                   {/* 🔐 ลงทะเบียน Route สำหรับการตั้งรหัสผ่านใหม่ (Password Reset) */}
                   <Route path="/reset-password" element={<ResetPasswordPage />} />
                 </Route>

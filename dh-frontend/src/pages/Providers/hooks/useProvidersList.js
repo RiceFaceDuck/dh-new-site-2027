@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { fetchAllActivePartners } from '../../../firebase/partnerLocationService';
 import { calculateDistance } from '../../../utils/geoUtils';
+import { extractProvinceFromPartner } from '../../../utils/thaiProvinces';
 
 const ITEMS_PER_PAGE = 15;
 
@@ -38,7 +39,7 @@ const readStoredLocation = () => {
   return null;
 };
 
-export const useProvidersList = () => {
+export const useProvidersList = (selectedProvince = null) => {
   const [allPartners, setAllPartners] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -103,18 +104,36 @@ export const useProvidersList = () => {
     );
   }, []);
 
-  // 2.5 Pre-compute Service Chip Counts (Client-side, 0 Extra Firestore Reads)
+  // 2.5 Pre-compute Province List & Service Chip Counts (Client-side, 0 Extra Firestore Reads)
+  const availableProvinces = useMemo(() => {
+    const map = new Map();
+    allPartners.forEach((p) => {
+      const prov = extractProvinceFromPartner(p);
+      if (prov) {
+        map.set(prov, (map.get(prov) || 0) + 1);
+      }
+    });
+    return Array.from(map.entries())
+      .map(([province, count]) => ({ province, count }))
+      .sort((a, b) => (b.count !== a.count ? b.count - a.count : a.province.localeCompare(b.province, 'th')));
+  }, [allPartners]);
+
+  const provincePartners = useMemo(() => {
+    if (!selectedProvince) return allPartners;
+    return allPartners.filter((p) => extractProvinceFromPartner(p) === selectedProvince);
+  }, [allPartners, selectedProvince]);
+
   const serviceCounts = useMemo(() => {
     const counts = {};
     PROVIDER_SERVICE_FILTERS.forEach((f) => {
-      counts[f.id] = allPartners.filter((p) => matchesServiceFilter(p, f.id)).length;
+      counts[f.id] = provincePartners.filter((p) => matchesServiceFilter(p, f.id)).length;
     });
     return counts;
-  }, [allPartners]);
+  }, [provincePartners]);
 
   // 3. Process Data (Filter & Sort)
   const processedPartners = useMemo(() => {
-    let result = [...allPartners];
+    let result = [...provincePartners];
 
     // Filter by Quick Service Chip
     if (selectedService && selectedService !== 'all') {
@@ -195,7 +214,7 @@ export const useProvidersList = () => {
     }
 
     return result;
-  }, [allPartners, searchTerm, selectedService, userLocation]);
+  }, [provincePartners, searchTerm, selectedService, userLocation]);
 
   // 4. Page-based Pagination (15 ร้านต่อหน้า)
   const totalCount = processedPartners.length;
@@ -231,10 +250,10 @@ export const useProvidersList = () => {
     setCurrentPage(1);
   }, []);
 
-  // Reset pagination when filters change
+  // Reset pagination when filters or province change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, selectedService]);
+  }, [searchTerm, selectedService, selectedProvince]);
 
   // Initial load + silent non-blocking GPS refresh
   useEffect(() => {
@@ -280,12 +299,13 @@ export const useProvidersList = () => {
     };
   }, [loadPartners]);
 
-  const seoPartners = useMemo(() => allPartners.slice(0, 30), [allPartners]);
+  const seoPartners = useMemo(() => provincePartners.slice(0, 30), [provincePartners]);
 
   return {
     loading,
     visiblePartners,
     seoPartners,
+    availableProvinces,
     currentPage: activePage,
     totalPages,
     itemsPerPage: ITEMS_PER_PAGE,
