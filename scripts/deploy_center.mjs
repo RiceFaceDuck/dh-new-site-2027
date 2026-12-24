@@ -327,7 +327,7 @@ async function main() {
         console.log(`  ${BOLD}[1]${RESET} 🎯 Deploy เฉพาะระบบรับยอดวิว/คลิก (${CYAN}recordAdTelemetry${RESET})`);
         console.log(`  ${BOLD}[2]${RESET} 📊 Deploy เฉพาะระบบซิงค์ GA4 (${CYAN}ga4AdSyncCron, ga4AdSyncManual${RESET})`);
         console.log(`  ${BOLD}[3]${RESET} 🗺️ Deploy เฉพาะระบบสถานะหมุดร้าน (${CYAN}partnerVisibilitySync${RESET})`);
-        console.log(`  ${BOLD}[4]${RESET} 🧾 Deploy เฉพาะระบบตรวจสลิป (${CYAN}verifySlipOcr, purgeOldSlips${RESET})`);
+        console.log(`  ${BOLD}[4]${RESET} 🧾 Deploy เฉพาะระบบตรวจสลิป (${CYAN}verifySlipOcr${RESET})`);
         console.log(`  ${BOLD}[5]${RESET} 📦 Deploy เฉพาะระบบจัดการสต็อก (${CYAN}nightlyChunkGuard${RESET})`);
         console.log(`  ${BOLD}[6]${RESET} 💰 Deploy เฉพาะระบบกระเป๋าเงิน (${CYAN}walletFunctions${RESET})`);
         console.log(`  ${BOLD}[7]${RESET} ✍️ พิมพ์ชื่อฟังก์ชันที่ต้องการระบุเอง (Custom Target)`);
@@ -371,10 +371,10 @@ async function main() {
         }
 
         if (fnChoice === '4') {
-          console.log(`\n${CYAN}>>> ยืนยัน Deploy: verifySlipOcr & purgeOldSlips (ตรวจสลิป)${RESET}`);
+          console.log(`\n${CYAN}>>> ยืนยัน Deploy: verifySlipOcr (ตรวจสลิป)${RESET}`);
           const c = await ask(`ดำเนินการต่อหรือไม่? [Y/N, ค่าเริ่มต้น Y]: `);
           if (c.toLowerCase() !== 'n') {
-            runCmd('firebase deploy --only functions:verifySlipOcr,functions:purgeOldSlips');
+            runCmd('firebase deploy --only functions:verifySlipOcr');
           }
           await ask(`กด Enter เพื่อดำเนินการต่อ...`);
           continue;
