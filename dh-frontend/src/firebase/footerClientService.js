@@ -6,11 +6,11 @@ import { CANONICAL_DEFAULT_FOOTER_CONFIG, CANONICAL_SUPPORT_LINKS } from 'dh-sha
 
 const FOOTER_DOC = 'footer_config';
 const STOREFRONT_DOC = 'storefront_config';
-const CACHE_KEY = 'dh_footer_config_cache_v2';
+const CACHE_KEY = 'dh_footer_config_cache_v3';
 const CACHE_EXPIRY_MS = 60 * 60 * 1000; // 1 ชั่วโมง
 
 const normalizeLabel = (text = '') =>
-  String(text).replace(/\s+/g, ' ').trim().toLowerCase();
+  String(text).replace(/[\s()]+/g, ' ').trim().toLowerCase();
 
 const resolveLegacySupportLinks = (supportLinks) => {
   if (!Array.isArray(supportLinks) || supportLinks.length === 0) {
@@ -19,16 +19,22 @@ const resolveLegacySupportLinks = (supportLinks) => {
 
   return supportLinks.map((item) => {
     const rawUrl = typeof item?.url === 'string' ? item.url.trim() : '';
-    if (rawUrl && rawUrl !== '#') {
-      return item;
-    }
-
     const labelNorm = normalizeLabel(item?.label);
     const matched = CANONICAL_SUPPORT_LINKS.find(
       (canonical) => normalizeLabel(canonical.label) === labelNorm
     );
 
-    return matched ? { ...item, url: matched.url } : item;
+    if (matched) {
+      const isValidCanonicalOrExternal =
+        rawUrl.startsWith('/info/') ||
+        rawUrl.startsWith('http://') ||
+        rawUrl.startsWith('https://');
+      if (!rawUrl || rawUrl === '#' || !isValidCanonicalOrExternal) {
+        return { ...item, url: matched.url };
+      }
+    }
+
+    return item;
   });
 };
 

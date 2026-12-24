@@ -155,10 +155,10 @@ export const DEFAULT_FOOTER_STYLING = {
 };
 
 export const CANONICAL_QUICK_LINKS = [
-  { id: 'q1', label: 'อะไหล่ภายใน', url: '/categories/inside' },
-  { id: 'q2', label: 'อุปกรณ์ภายนอก', url: '/categories/outside' },
-  { id: 'q3', label: 'เครื่องมือช่าง', url: '/categories/tools' },
-  { id: 'q4', label: 'โปรโมชั่นพาร์ทเนอร์', url: '/promotions' }
+  { id: 'q1', label: 'หมวดหมู่อะไหล่โน๊ตบุ๊ค', url: '/categories' },
+  { id: 'q2', label: 'ค้นหาร้านซ่อมคอมใกล้ฉัน', url: '/providers' },
+  { id: 'q3', label: 'คู่มือเช็กอาการ & เทียบอะไหล่', url: '/guides' },
+  { id: 'q4', label: 'โปรแกรมสแกนเช็กสเปกฟรี', url: '/hardware-scanner' }
 ];
 
 export const CANONICAL_SUPPORT_LINKS = [
