@@ -6,7 +6,9 @@ import { getStaffNickname } from 'dh-shared/src/utils/staffUtils';
 import { readCachedOrders, writeCachedOrders } from '../../../firebase/orderCacheService';
 import {
     fetchFullOrderById,
+    formatReceiptDateSearchTokens,
     getOrderSearchIndexCount,
+    getOrdersByReceiptDateRangeFromLocalIndex,
     getRecentOrdersFromLocalIndex,
     hydrateOrderSearchIndex,
     searchOrdersInLocalIndex,
@@ -726,14 +728,44 @@ export default function useBillingOrders({
         if (!dateRange.start && !dateRange.end) return enrichedOrders;
         const startMs = dateRange.start ? parseLocalDateBoundary(dateRange.start, false) : null;
         const endMs = dateRange.end ? parseLocalDateBoundary(dateRange.end, true) : null;
-        return enrichedOrders.filter((o) => {
+
+        const byId = new Map();
+        for (const o of enrichedOrders) {
+            if (!o) continue;
+            const key = o.id || o.orderId;
+            if (key) byId.set(key, o);
+        }
+
+        // Supplement with live singleton cache and local search index (0 Reads) so cross-day edited receiptDate orders always appear
+        const supplementalSources = [
+            ...(Array.isArray(singletonOrders) ? singletonOrders : []),
+            ...(enableFullSearchIndex ? getOrdersByReceiptDateRangeFromLocalIndex(dateRange.start, dateRange.end) : [])
+        ];
+        for (const rawOrder of supplementalSources) {
+            if (!rawOrder) continue;
+            const key = rawOrder.id || rawOrder.orderId;
+            if (!key || byId.has(key)) continue;
+            const svc = enableServiceTodos
+                ? (serviceMap[key] || serviceMap[rawOrder.id] || serviceMap[rawOrder.orderId] || {})
+                : {};
+            byId.set(key, {
+                ...rawOrder,
+                staffNickname: getStaffNickname(rawOrder, staffMap),
+                hasPendingClaim: rawOrder.hasPendingClaim || svc.hasPendingClaim || false,
+                hasPendingExchange: rawOrder.hasPendingExchange || svc.hasPendingExchange || false,
+                hasPendingReturn: rawOrder.hasPendingReturn || svc.hasPendingReturn || false,
+                hasPendingTax: rawOrder.hasPendingTax || svc.hasPendingTax || false
+            });
+        }
+
+        return Array.from(byId.values()).filter((o) => {
             const orderMs = getOrderEffectiveDateMs(o);
             if (!orderMs) return false;
             if (startMs !== null && orderMs < startMs) return false;
             if (endMs !== null && orderMs > endMs) return false;
             return true;
         });
-    }, [enrichedOrders, dateRange.start, dateRange.end, searchQuery]);
+    }, [enrichedOrders, dateRange.start, dateRange.end, searchQuery, enableFullSearchIndex, enableServiceTodos, serviceMap, staffMap]);
 
     // Memoized derived filtered & sorted orders
     const filteredOrders = useMemo(() => {
@@ -779,6 +811,9 @@ export default function useBillingOrders({
                                   String(o.taxInvoiceInfo?.companyName || '').toLowerCase().includes(searchTarget) ||
                                   String(o.billNote || o.notes || o.remark || o.memo || '').toLowerCase().includes(searchTarget) ||
                                   String(o.paymentMethod || o.paymentType || '').toLowerCase().includes(searchTarget) ||
+                                  formatReceiptDateSearchTokens(
+                                      typeof (o.receiptDate || o.date) === 'string' ? String(o.receiptDate || o.date).trim() : ''
+                                  ).toLowerCase().includes(searchTarget) ||
                                   String(o.itemKeywords || '').toLowerCase().includes(searchTarget) ||
                                   (Array.isArray(o.itemSkus) && o.itemSkus.some(s => String(s || '').toLowerCase().includes(searchTarget))) ||
                                   (Array.isArray(o.items) && o.items.some(item => 

@@ -333,21 +333,31 @@ export default function LineItemsTable({
                             clearTimeout(blurTimerRef.current);
                             blurTimerRef.current = null;
                           }
-                          setOpenRowDropdown(idx);
+                          if (!row.sku) {
+                            setOpenRowDropdown(idx);
+                          }
                         }}
                         onChange={(e) => {
                           const nextVal = e.target.value;
-                          const patch = row.sku
-                            ? {
-                                name: nextVal,
+                          if (row.sku) {
+                            if (!nextVal.trim()) {
+                              onUpdateRow(idx, {
+                                name: '',
                                 sku: '',
                                 stock: null,
                                 baseWholesale: 0,
                                 baseRetail: 0,
-                                isCustom: Boolean(nextVal.trim())
-                              }
-                            : { name: nextVal, isCustom: Boolean(nextVal.trim()) };
-                          onUpdateRow(idx, patch);
+                                isCustom: false
+                              });
+                              setOpenRowDropdown(idx);
+                              setHighlightIdx(0);
+                            } else {
+                              // Preserve bound SKU, stock, and custom price when staff tweaks display name
+                              onUpdateRow(idx, { name: nextVal });
+                            }
+                            return;
+                          }
+                          onUpdateRow(idx, { name: nextVal, isCustom: Boolean(nextVal.trim()) });
                           setOpenRowDropdown(idx);
                           setHighlightIdx(0);
                         }}
@@ -395,8 +405,28 @@ export default function LineItemsTable({
                       {/* R19: SKU + Custom Item Badge + Collapsible Inline Item Note */}
                       <div className="flex items-center gap-2 flex-wrap mt-1.5">
                         {row.sku ? (
-                          <span className="text-[11.5px] text-slate-500 bv2-num">
-                            SKU: {row.sku}
+                          <span className="inline-flex items-center gap-1.5 text-[11.5px] text-slate-500 bv2-num">
+                            <span>SKU: {row.sku}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onUpdateRow(idx, {
+                                  sku: '',
+                                  name: '',
+                                  stock: null,
+                                  baseWholesale: 0,
+                                  baseRetail: 0,
+                                  isCustom: false
+                                });
+                                setOpenRowDropdown(idx);
+                                setHighlightIdx(0);
+                                setTimeout(() => rowInputRefs.current[idx]?.focus(), 0);
+                              }}
+                              className="text-[11px] font-sans font-medium text-blue-600 hover:underline cursor-pointer"
+                              title="ปลดรหัส SKU เดิมเพื่อค้นหาและเลือกสินค้าตัวใหม่"
+                            >
+                              เปลี่ยนสินค้า
+                            </button>
                           </span>
                         ) : row.name && row.name.trim() ? (
                           <>

@@ -5,7 +5,56 @@ import { readCachedOrders } from './orderCacheService';
 
 const getOrdersColRef = () => collection(db, getCollectionPath('orders'));
 
+const isShortDateWindow = (dateRange, maxDays = 7) => {
+  if (!dateRange?.start || !dateRange?.end) return false;
+  const start = new Date(dateRange.start);
+  const end = new Date(dateRange.end);
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) return false;
+  const diffDays = (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24);
+  return diffDays >= 0 && diffDays <= maxDays;
+};
+
+const mergeAndDedupeOrders = (primaryList = [], secondaryList = []) => {
+  const byId = new Map();
+  for (const item of primaryList) {
+    if (item?.id) byId.set(item.id, item);
+  }
+  for (const item of secondaryList) {
+    if (item?.id && !byId.has(item.id)) byId.set(item.id, item);
+  }
+  return Array.from(byId.values());
+};
+
 export const billingQueryService = {
+  /**
+   * Single-field range query on `receiptDate` (YYYY-MM-DD) — requires no composite index.
+   * Used on short date windows (<= 7 days) so bills whose `receiptDate` was edited across days are never missed.
+   */
+  fetchOrdersByReceiptDateRange: async (dateRange, maxLimit = 100) => {
+    try {
+      if (!dateRange?.start && !dateRange?.end) return [];
+      const qArgs = [getOrdersColRef()];
+      if (dateRange.start) {
+        qArgs.push(where('receiptDate', '>=', String(dateRange.start).trim()));
+      }
+      if (dateRange.end) {
+        qArgs.push(where('receiptDate', '<=', String(dateRange.end).trim()));
+      }
+      qArgs.push(limit(maxLimit));
+      const snap = await getDocs(query(...qArgs));
+      return snap.docs
+        .map((d) => {
+          const data = d.data();
+          delete data.id;
+          return { ...data, id: d.id };
+        })
+        .filter((o) => String(o.orderStatus || o.status || '').toLowerCase() !== 'superseded');
+    } catch (error) {
+      console.warn('fetchOrdersByReceiptDateRange warning:', error);
+      return [];
+    }
+  },
+
   subscribeRecentOrders: (maxLimit = 100, dateRange = null, callback) => {
     let qArgs = [getOrdersColRef()];
     
@@ -24,20 +73,41 @@ export const billingQueryService = {
     qArgs.push(limit(maxLimit));
 
     const q = query(...qArgs);
+    const shouldIncludeReceiptDate = isShortDateWindow(dateRange, 7);
+    let receiptDateFallback = [];
+    let isCancelled = false;
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    if (shouldIncludeReceiptDate) {
+      billingQueryService.fetchOrdersByReceiptDateRange(dateRange, maxLimit).then((extra) => {
+        if (isCancelled) return;
+        receiptDateFallback = extra || [];
+      });
+    }
+
+    const unsubscribe = onSnapshot(q, async (snapshot) => {
       const orders = snapshot.docs.map(doc => {
         const data = doc.data();
         delete data.id; // Ensure we don't accidentally keep a null/invalid id from data
         return { ...data, id: doc.id };
       });
+      if (shouldIncludeReceiptDate) {
+        if (receiptDateFallback.length === 0) {
+          receiptDateFallback = await billingQueryService.fetchOrdersByReceiptDateRange(dateRange, maxLimit);
+          if (isCancelled) return;
+        }
+        if (callback) callback(mergeAndDedupeOrders(orders, receiptDateFallback));
+        return;
+      }
       if (callback) callback(orders);
     }, (error) => {
       console.error("subscribeRecentOrders Error:", error);
       if (callback) callback([]); // Send empty array on error to clear loading state and prevent stuck UI
     });
 
-    return unsubscribe;
+    return () => {
+      isCancelled = true;
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
   },
 
   /**
@@ -63,7 +133,13 @@ export const billingQueryService = {
       }
       qArgs.push(limit(pageSize + 1));
 
-      const snapshot = await getDocs(query(...qArgs));
+      const shouldIncludeReceiptDate = !cursorDoc && isShortDateWindow(dateRange, 7);
+      const [snapshot, receiptDateOrders] = await Promise.all([
+        getDocs(query(...qArgs)),
+        shouldIncludeReceiptDate
+          ? billingQueryService.fetchOrdersByReceiptDateRange(dateRange, pageSize)
+          : Promise.resolve([])
+      ]);
       const docs = snapshot.docs;
       const hasMore = docs.length > pageSize;
       const pageDocs = hasMore ? docs.slice(0, pageSize) : docs;
@@ -72,8 +148,11 @@ export const billingQueryService = {
         delete data.id;
         return { ...data, id: d.id };
       });
+      const mergedOrders = shouldIncludeReceiptDate
+        ? mergeAndDedupeOrders(orders, receiptDateOrders)
+        : orders;
       const lastDoc = pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null;
-      return { orders, lastDoc, hasMore };
+      return { orders: mergedOrders, lastDoc, hasMore };
     } catch (error) {
       console.error('fetchOrdersPage Error:', error);
       return { orders: [], lastDoc: null, hasMore: false };

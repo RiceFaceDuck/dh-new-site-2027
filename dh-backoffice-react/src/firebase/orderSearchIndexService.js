@@ -56,6 +56,26 @@ export function getOrderMonthKey(orderOrMs) {
 }
 
 /**
+ * Extract canonical YYYY-MM-DD receiptDate from order.receiptDate or order.date.
+ */
+export function extractOrderReceiptDateIso(order) {
+  const raw = typeof (order?.receiptDate || order?.date) === 'string'
+    ? String(order.receiptDate || order.date).trim()
+    : '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
+}
+
+/**
+ * Build searchable date tokens (YYYY-MM-DD, DD/MM/YYYY, DD/MM/BBBB) for 0-read local search.
+ */
+export function formatReceiptDateSearchTokens(isoDate) {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
+  const [yyyy, mm, dd] = isoDate.split('-');
+  const beYear = String(Number(yyyy) + 543);
+  return `${isoDate} ${dd}/${mm}/${yyyy} ${dd}/${mm}/${beYear}`;
+}
+
+/**
  * Compress a full order document into a lightweight searchable record (~350-450 bytes).
  * Preserves all fields needed for ReceiptListView table rendering & full-text search.
  */
@@ -95,11 +115,14 @@ export function buildCompactOrderRecord(order, docIdFallback = '') {
     '';
   const customerPhone = cust.phone || order.customerInfo?.phone || order.walkInPhone || '';
 
+  const receiptDate = extractOrderReceiptDateIso(order);
+
   return {
     id,
     orderId: normalizedOrderId,
     draftOrderId: order.draftOrderId || order.originalDraftId || null,
     createdAt: createdMs,
+    ...(receiptDate ? { receiptDate } : {}),
     orderStatus: order.orderStatus || order.status || 'pending',
     status: order.status || order.orderStatus || 'pending',
     paymentStatus: order.paymentStatus || 'unpaid',
@@ -404,6 +427,7 @@ export function searchOrdersInLocalIndex(rawQuery, maxResults = 200) {
       rec.companyName,
       rec.billNote,
       rec.paymentMethod,
+      formatReceiptDateSearchTokens(rec.receiptDate),
       Array.isArray(rec.itemSkus) ? rec.itemSkus.join(' ') : '',
       rec.itemKeywords
     ]
@@ -435,6 +459,30 @@ export function getRecentOrdersFromLocalIndex(maxResults = 200) {
   }
   rows.sort((a, b) => (b._createdAtMs || 0) - (a._createdAtMs || 0));
   return rows.slice(0, maxResults);
+}
+
+/**
+ * Return orders from the in-memory Search Index whose effective receiptDate (or createdAt fallback)
+ * falls within [startIso, endIso] (YYYY-MM-DD, 0 Firestore Reads).
+ */
+export function getOrdersByReceiptDateRangeFromLocalIndex(startIso = '', endIso = '') {
+  if (inMemoryOrdersMap.size === 0 || (!startIso && !endIso)) return [];
+  const rows = [];
+  for (const rec of inMemoryOrdersMap.values()) {
+    const stat = String(rec.orderStatus || rec.status || '').toLowerCase();
+    if (stat === 'superseded') continue;
+    let effectiveIso = extractOrderReceiptDateIso(rec);
+    if (!effectiveIso) {
+      const ms = typeof rec.createdAt === 'number' ? rec.createdAt : extractOrderTimestampMs(rec);
+      const d = new Date(ms);
+      effectiveIso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    if (startIso && effectiveIso < startIso) continue;
+    if (endIso && effectiveIso > endIso) continue;
+    rows.push(hydrateStubForUi(rec));
+  }
+  rows.sort((a, b) => (b._createdAtMs || 0) - (a._createdAtMs || 0));
+  return rows;
 }
 
 /**

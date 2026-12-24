@@ -10,6 +10,11 @@ import {
   buildProductSearchIndex,
   getRankedProductMatches
 } from '../../dh-backoffice-react/src/pages/billing-v2/utils/productSearchRanker';
+import {
+  buildCompactOrderRecord,
+  extractOrderReceiptDateIso,
+  formatReceiptDateSearchTokens
+} from '../../dh-backoffice-react/src/firebase/orderSearchIndexService';
 
 describe('Billing v2 Draft Mapper & Payload Round-Trip Safety Net', () => {
   it('creates a blank draft with R20 defaults OFF and empty shippingFee', () => {
@@ -165,5 +170,30 @@ describe('Billing v2 Product Search Ranker (0-Read In-Memory)', () => {
     const indexed = buildProductSearchIndex(sampleProducts);
     const top = getRankedProductMatches(indexed, '');
     expect(top[top.length - 1].sku).toBe('KB-ASUS-02'); // out-of-stock pushed last
+  });
+});
+
+describe('Order Search Index receiptDate Preservation & Date Tokens', () => {
+  it('extracts canonical receiptDate and builds CE/BE search tokens', () => {
+    expect(extractOrderReceiptDateIso({ receiptDate: '2026-12-23', date: '2026-12-22' })).toBe('2026-12-23');
+    expect(extractOrderReceiptDateIso({ date: '2026-12-22' })).toBe('2026-12-22');
+    expect(extractOrderReceiptDateIso({ receiptDate: 'invalid' })).toBeNull();
+
+    const tokens = formatReceiptDateSearchTokens('2026-12-23');
+    expect(tokens).toContain('2026-12-23');
+    expect(tokens).toContain('23/12/2026');
+    expect(tokens).toContain('23/12/2569');
+  });
+
+  it('preserves edited receiptDate inside compact order search index record', () => {
+    const compact = buildCompactOrderRecord({
+      id: 'DH-26-1283',
+      orderId: 'DH-26-1283',
+      receiptDate: '2026-12-23',
+      createdAt: new Date('2026-12-22T10:00:00Z').getTime(),
+      customer: { uid: 'u1', accountName: 'พี่ปุ๋ย', phone: '0811112222' },
+      items: [{ sku: 'ADAS035', name: 'ASUS 20V 7.5A', qty: 5, price: 630 }]
+    });
+    expect(compact.receiptDate).toBe('2026-12-23');
   });
 });

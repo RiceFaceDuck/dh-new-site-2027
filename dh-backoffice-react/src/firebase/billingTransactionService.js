@@ -341,6 +341,7 @@ export const billingTransactionService = {
       let logsToPost = [];
       let updatedCreditPoints = null;
       let active30dDelta = null;
+      let preservedCreatedAt = orderData.createdAt || null;
       const statusLower = (orderData.orderStatus || orderData.status || '').toLowerCase();
       const customerUid = orderData.customerInfo?.uid || orderData.customer?.uid || orderData.customer?.id || null;
       // ⚡ Preload Role Tier Config into memory cache (0 reads if already cached)
@@ -356,6 +357,7 @@ export const billingTransactionService = {
           // 1. Fetch Dependencies (READS)
           const deps = await fetchDependencies(transaction, orderData, statusLower);
           const { productSnaps, productRefs, settingsSnap, userSnap, counterSnap, terminalId, yearStr, promoFreebieSnaps, oldDraftData, alreadyStockDeducted, prevQtyMap } = deps;
+          preservedCreatedAt = oldDraftData?.createdAt || orderData.createdAt || null;
           
           // 2. Generate Order ID (Always use official DH-YY-XXXX; reuse existing official ID when editing)
           const isOnAccount = (statusLower === 'on_account');
@@ -722,7 +724,16 @@ export const billingTransactionService = {
 
       // ⚡ Background Cache Sync: Refresh catalogs/recent_orders so new order appears on dashboard immediately
       syncRecentOrdersCatalog(finalOrderId).catch(e => console.warn("[OrderSync] Background catalog sync error:", e));
-      upsertOrderInSearchIndex({ ...orderData, id: finalOrderId, orderId: finalOrderId, createdAt: orderData.createdAt || Date.now() }, finalOrderId).catch(() => {});
+      upsertOrderInSearchIndex(
+        {
+          ...orderData,
+          id: finalOrderId,
+          orderId: finalOrderId,
+          receiptDate: orderData.receiptDate || orderData.date || null,
+          createdAt: preservedCreatedAt || Date.now()
+        },
+        finalOrderId
+      ).catch(() => {});
 
       // ⚡ Zero-Write Local Customer Cache Patch (authoritative users/{uid} already updated in transaction)
       if (customerUid && customerUid !== 'WALK-IN') {

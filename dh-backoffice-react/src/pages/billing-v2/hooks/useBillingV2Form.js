@@ -9,7 +9,6 @@ import { userService } from '../../../firebase/userService';
 import { settingsService, DEFAULT_ROLE_TIER_SETTINGS } from '../../../firebase/settingsService';
 import {
   calculateBillingV2Totals,
-  isWholesaleCustomer,
   sanitizeNum
 } from '../utils/billingV2Calculations';
 import {
@@ -318,30 +317,39 @@ export function useBillingV2Form({
       const pref = { ...(cust.preferences || {}), ...mem };
       // 🔒 Policy: ประคองหน้าเปิดบิลให้ตั้งค่า default เป็นราคาส่งไว้ก่อนทุกกรณี
       const targetPriceMode = 'wholesale';
-      // 🔒 Policy: ค่าเริ่มต้นรูปแบบภาษีต้องเป็น "ไม่รวมภาษี" (excluded) เสมอสำหรับทุกลูกค้า ห้ามล็อคหรือเปลี่ยนตามชื่อลูกค้า/localStorage
-      const targetVat = 'excluded';
       const targetCourier = pref.courier || cust.logisticProvider || cust.preferredCourier || 'KEX';
       const shipOpt = SHIPPING_METHOD_OPTIONS.find((s) => s.value === targetCourier);
 
-      setDraft((prev) => ({
-        ...prev,
-        customer: cust,
-        walkInName: '',
-        walkInPhone: '',
-        priceMode: targetPriceMode,
-        vatType: targetVat,
-        vatOnShipping: targetVat === 'exempt' ? false : prev.vatOnShipping,
-        courier: shipOpt ? shipOpt.value : prev.courier,
-        fulfillmentType: shipOpt ? shipOpt.fulfillmentType : prev.fulfillmentType,
-        shippingFee: shipOpt && shipOpt.fulfillmentType !== 'Delivery' ? 0 : prev.shippingFee,
-        useWallet: false,
-        items: prev.items.map((item) => {
-          if (item.isFreebie) return item;
-          if (!item.sku) return item;
-          const nextPrice = item.baseWholesale || item.price;
-          return { ...item, price: Number(nextPrice || item.price || 0) };
-        })
-      }));
+      setDraft((prev) => {
+        const prevCustomerUid = prev.customer?.uid || prev.customer?.id || '';
+        const isSameCustomer = Boolean(uid && prevCustomerUid === uid);
+        const hasManualShippingChoice =
+          Boolean(prev.isEditing) ||
+          (prev.courier && prev.courier !== 'KEX') ||
+          (prev.shippingFee !== '' && Number(prev.shippingFee) > 0);
+        const nextCourier = !hasManualShippingChoice && shipOpt ? shipOpt.value : prev.courier;
+        const nextFulfillmentType =
+          !hasManualShippingChoice && shipOpt ? shipOpt.fulfillmentType : prev.fulfillmentType;
+        const nextShippingFee =
+          !hasManualShippingChoice && shipOpt && shipOpt.fulfillmentType !== 'Delivery'
+            ? 0
+            : prev.shippingFee;
+        const preservedVatType = prev.vatType || 'excluded';
+
+        return {
+          ...prev,
+          customer: cust,
+          walkInName: '',
+          walkInPhone: '',
+          priceMode: targetPriceMode,
+          vatType: preservedVatType,
+          vatOnShipping: preservedVatType === 'exempt' ? false : prev.vatOnShipping,
+          courier: nextCourier,
+          fulfillmentType: nextFulfillmentType,
+          shippingFee: nextShippingFee,
+          useWallet: isSameCustomer ? prev.useWallet : false
+        };
+      });
     },
     [updateDraft]
   );
@@ -741,16 +749,11 @@ export function useBillingV2Form({
       // 🔒 Policy: ประคองหน้าเปิดบิลให้ตั้งค่า default เป็นราคาส่งไว้ก่อนทุกกรณี
       const targetPriceMode = 'wholesale';
 
-      // Optimistically update bill customer, priceMode, and item unit prices
+      // Optimistically update bill customer and priceMode while preserving manual item prices
       setDraft((prev) => ({
         ...prev,
         customer: updatedCustomer,
-        priceMode: targetPriceMode,
-        items: (prev.items || []).map((item) => {
-          if (item.isFreebie || !item.sku) return item;
-          const nextPrice = item.baseWholesale || item.price;
-          return { ...item, price: Number(nextPrice || item.price || 0) };
-        })
+        priceMode: targetPriceMode
       }));
 
       setIsUpdatingCustomerRole(true);
