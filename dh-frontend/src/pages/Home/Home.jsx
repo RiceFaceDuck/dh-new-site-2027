@@ -9,10 +9,7 @@ import { usePreviewNearbyPartners } from '../HomePreview/hooks/usePreviewNearbyP
 import { useHomeProducts } from './hooks/useHomeProducts';
 import {
   DEFAULT_OG_IMAGE,
-  buildCanonicalUrl,
-  buildHomeFaqJsonLd,
-  buildOrganizationJsonLd,
-  buildWebSiteJsonLd
+  buildCanonicalUrl
 } from '../../utils/seoConfig';
 
 const HOME_TITLE = 'DH-Servicehub (DH Notebook) | รวมร้านซ่อมคอม โน๊ตบุ๊คใกล้ฉัน และอะไหล่โน๊ตบุ๊คครบวงจร';
@@ -50,9 +47,6 @@ const Home = () => {
           <meta property="og:title" content={HOME_TITLE} />
           <meta property="og:description" content={HOME_DESC} />
           <meta property="og:image" content={DEFAULT_OG_IMAGE} />
-          <script type="application/ld+json">{JSON.stringify(buildOrganizationJsonLd())}</script>
-          <script type="application/ld+json">{JSON.stringify(buildWebSiteJsonLd())}</script>
-          <script type="application/ld+json">{JSON.stringify(buildHomeFaqJsonLd())}</script>
         </Helmet>
 
         <HomeCommandHero

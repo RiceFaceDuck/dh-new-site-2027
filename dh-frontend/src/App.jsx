@@ -31,6 +31,7 @@ const CookiePolicy = React.lazy(() => import('./pages/legal/CookiePolicy'));
 const InfoHelpPage = React.lazy(() => import('./pages/info/InfoHelpPage'));
 const GuidesIndexPage = React.lazy(() => import('./pages/Guides/GuidesIndexPage'));
 const GuideDetailPage = React.lazy(() => import('./pages/Guides/GuideDetailPage'));
+const NotFound = React.lazy(() => import('./pages/NotFound'));
 
 import CookieConsentBanner from './components/common/CookieConsentBanner';
 import LineBrowserWarning from './components/common/LineBrowserWarning';
@@ -121,6 +122,7 @@ function App() {
                   <Route path="/reset-password" element={<ResetPasswordPage />} />
                   <Route path="/guides" element={<GuidesIndexPage />} />
                   <Route path="/guides/:slug" element={<GuideDetailPage />} />
+                  <Route path="*" element={<NotFound />} />
                 </Route>
               </Routes>
             </Suspense>
