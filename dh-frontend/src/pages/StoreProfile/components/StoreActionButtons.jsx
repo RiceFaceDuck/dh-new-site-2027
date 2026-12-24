@@ -3,6 +3,7 @@ import { useToast } from '../../../context/ToastContext';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { Phone, MapPin, Share2 } from 'lucide-react';
 import { trackAdClick } from '../../../firebase/marketingAnalyticsService';
+import { trackGenerateLead } from '../../../firebase/productAnalyticsService';
 import { resolveMapsUrl } from '../utils/storeUrlUtils';
 
 const StoreActionButtons = ({ partner }) => {
@@ -15,6 +16,7 @@ const StoreActionButtons = ({ partner }) => {
   const mapsUrl = resolveMapsUrl(partner);
 
   const handlePhoneClick = () => {
+    trackGenerateLead({ leadSource: 'partner_contact_click', partnerId: partnerUid || '', label: 'phone' });
     if (partnerUid && adId) {
       trackAdClick('partner_ads', adId, {
         type: 'BUSINESS_CARD',

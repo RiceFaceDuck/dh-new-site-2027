@@ -389,9 +389,11 @@ const rebuildAllChunksLogic = async (db) => {
 
     partnersSnap.forEach(pDoc => {
       const p = pDoc.data() || {};
-      // 🛡️ Visibility Guard: ซ่อนร้านที่ปิด/พัก (isActive false), ร้านที่ไม่มีเครดิต (points <= 0), และร้านผีที่ไม่มีชื่อร้านจริง
+      // 🛡️ Hybrid SEO-Safe Visibility: รวมร้านที่เปิดใช้งาน (isActive !== false) และมีชื่อร้านจริง
+      // ร้านที่แต้มหมด (points <= 0) ยังอยู่ใน Bundle/Sitemap (hasCredit: false) เพื่อไม่ให้หลุด Index แต่จัดอันดับไว้ท้ายสุด
       const hasRealStoreName = Boolean(p.storeName || p.partnerName);
-      if (p.isActive !== false && hasRealStoreName && Number(p.points || 0) > 0) {
+      const pts = Number(p.points || 0);
+      if (p.isActive !== false && hasRealStoreName) {
         allActivePartners.push({
           id: pDoc.id,
           partnerId: p.partnerId || pDoc.id,
@@ -409,7 +411,8 @@ const rebuildAllChunksLogic = async (db) => {
           address: p.address || '',
           landmarks: p.landmarks || '',
           openHours: p.openHours || '',
-          points: Number(p.points || 0),
+          points: pts,
+          hasCredit: pts > 0,
           viewsCount: Number(p.viewCount || p.viewsCount || p.visitCount || 0),
           isVerified: p.isVerified === true,
           isActive: true
@@ -417,9 +420,15 @@ const rebuildAllChunksLogic = async (db) => {
       }
     });
 
+    // จัดเรียงให้ร้านที่มีเครดิต (points > 0) มาก่อนร้านที่แต้มหมดเสมอ
+    allActivePartners.sort((a, b) => {
+      if (a.hasCredit !== b.hasCredit) return a.hasCredit ? -1 : 1;
+      return b.points - a.points;
+    });
+
     let bundlePartners = [];
-    if (allActivePartners.length <= 100) {
-      // ถ้าร้านมีไม่เกิน 100 ร้าน รวบทั้งหมดใส่ในก้อนเดียวเลย (ขนาดเพียง ~30-40KB)
+    if (allActivePartners.length <= 150) {
+      // ถ้าร้านมีไม่เกิน 150 ร้าน รวบทั้งหมดใส่ในก้อนเดียวเลย (ขนาดเพียง ~40-50KB)
       bundlePartners = allActivePartners;
     } else {
       // หากมีร้านค้าจำนวนมากในอนาคต (เช่น 1,000 - 2,000 ร้าน) คัด Curated Starter Bundle:

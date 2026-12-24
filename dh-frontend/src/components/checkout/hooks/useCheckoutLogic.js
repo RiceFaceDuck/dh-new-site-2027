@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../../../hooks/useCart';
 import { submitOrder, createWholesaleRequest } from '../../../firebase/checkoutService';
+import { trackPurchase } from '../../../firebase/productAnalyticsService';
 import { auth } from '../../../firebase/config';
 import { onAuthStateChanged } from 'firebase/auth';
 import { useWalletBalance } from '../../../firebase/walletService';
@@ -150,6 +151,12 @@ export function useCheckoutLogic() {
       );
 
       if (result.success) {
+        trackPurchase({
+          transactionId: result.orderId || result.receiptNumber || result.id,
+          value: totals?.grandTotal ?? totals?.subtotal ?? 0,
+          shipping: totals?.shippingCost ?? 0,
+          items: cartItems
+        });
         clearCart();
         setOrderResult(result);
         window.scrollTo({ top: 0, behavior: 'smooth' });

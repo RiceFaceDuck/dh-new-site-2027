@@ -72,3 +72,56 @@ export const trackMarketplaceClick = (platform, product) => {
     console.debug('[GA4 Telemetry] select_content suppressed:', err?.message);
   }
 };
+
+const mapAnalyticsItems = (items = []) =>
+  (Array.isArray(items) ? items : []).map((item) => ({
+    item_id: item?.sku || item?.id || item?.productId || '',
+    item_name: item?.name || item?.productName || item?.title || 'Spare Part',
+    item_brand: item?.brand || 'DH Standard',
+    item_category: item?.category || 'General',
+    price: Number(item?.salePrice ?? item?.price ?? item?.retailPrice ?? 0) || 0,
+    quantity: Number(item?.quantity ?? item?.qty ?? 1) || 1
+  }));
+
+export const trackBeginCheckout = (cartItems = [], totalValue = 0) => {
+  if (!analytics || !Array.isArray(cartItems) || cartItems.length === 0) return;
+  try {
+    logEvent(analytics, 'begin_checkout', {
+      currency: 'THB',
+      value: Number(totalValue) || 0,
+      items: mapAnalyticsItems(cartItems)
+    });
+  } catch (err) {
+    console.debug('[GA4 Telemetry] begin_checkout suppressed:', err?.message);
+  }
+};
+
+export const trackPurchase = ({ transactionId, value = 0, shipping = 0, items = [] } = {}) => {
+  if (!analytics || !transactionId) return;
+  try {
+    logEvent(analytics, 'purchase', {
+      transaction_id: String(transactionId),
+      currency: 'THB',
+      value: Number(value) || 0,
+      shipping: Number(shipping) || 0,
+      items: mapAnalyticsItems(items)
+    });
+  } catch (err) {
+    console.debug('[GA4 Telemetry] purchase suppressed:', err?.message);
+  }
+};
+
+export const trackGenerateLead = ({ leadSource, label = '', partnerId = '', itemId = '' } = {}) => {
+  if (!analytics || !leadSource) return;
+  try {
+    logEvent(analytics, 'generate_lead', {
+      currency: 'THB',
+      lead_source: String(leadSource),
+      ...(label ? { event_label: String(label) } : {}),
+      ...(partnerId ? { partner_id: String(partnerId) } : {}),
+      ...(itemId ? { item_id: String(itemId) } : {})
+    });
+  } catch (err) {
+    console.debug('[GA4 Telemetry] generate_lead suppressed:', err?.message);
+  }
+};

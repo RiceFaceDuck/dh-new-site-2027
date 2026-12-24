@@ -11,10 +11,11 @@ import { useCookieConsent } from '../../hooks/useCookieConsent';
 import { parseConsentText } from '../../utils/textParser';
 import { getCollectionPath } from 'dh-shared';
 import { DEFAULT_OG_IMAGE, buildBreadcrumbJsonLd, buildCanonicalUrl, buildHardwareScannerFaqJsonLd } from '../../utils/seoConfig';
+import { trackGenerateLead } from '../../firebase/productAnalyticsService';
 
-const SCANNER_TITLE = 'โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊ค หาอะไหล่ตรงรุ่นฟรี | DH-Servicehub';
+const SCANNER_TITLE = 'โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊ค ช่วยเทียบอะไหล่ฟรี | DH-Servicehub';
 const SCANNER_DESC =
-  'ดาวน์โหลด DH Hardware Scanner ฟรี เพื่อตรวจสอบรุ่นหน้าจอ เมนบอร์ด แรม และฮาร์ดดิสก์ สำหรับเทียบหาอะไหล่โน๊ตบุ๊คตรงรุ่นได้แม่นยำ';
+  'ดาวน์โหลด DH Hardware Scanner ฟรี เพื่อตรวจสอบรุ่นหน้าจอ เมนบอร์ด แรม และฮาร์ดดิสก์ สำหรับเทียบหาอะไหล่โน๊ตบุ๊คที่ตรงสเปกหรือใกล้เคียงที่ใช้แทนกันได้';
 
 const HardwareScanner = () => {
 
@@ -239,6 +240,7 @@ const HardwareScanner = () => {
           <a 
             href={downloadLink}
             target="_blank" rel="noopener noreferrer"
+            onClick={() => trackGenerateLead({ leadSource: 'hardware_scanner_download', label: 'DH Hardware Scanner' })}
             className="flex items-center gap-3 bg-emerald-600 hover:bg-emerald-700 text-white px-8 py-4 rounded-full font-bold text-lg shadow-lg shadow-emerald-200 transition-all hover:-translate-y-1"
           >
             <Download className="w-6 h-6" />

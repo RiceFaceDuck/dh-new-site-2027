@@ -1,21 +1,37 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useParams, Link, Navigate, useSearchParams } from 'react-router-dom';
 
-import { categoryService } from '../firebase/categoryService';
+import { categoryService, CATEGORY_ALIASES } from '../firebase/categoryService';
+import { getStorefrontCatalog } from '../services/storefrontCatalogService';
 import ProductList from '../components/ProductList';
+import CategoryBrandBar from '../components/category/CategoryBrandBar';
+import CategorySeoBox from '../components/category/CategorySeoBox';
 import { memoryCache } from '../utils/memoryCache';
-import { ArrowLeft, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import {
+  BRAND_CATALOG,
+  normalizeBrandParam,
+  matchesProductBrand,
+  buildBrandCategorySeoContent
+} from '../utils/seoBrandCatalog';
+import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { DEFAULT_OG_IMAGE, buildBreadcrumbJsonLd, buildCanonicalUrl } from '../utils/seoConfig';
 
+const BATTERY_EXCLUSION_RE = /(?:battery|แบตเตอรี่|แบต\b|batt\b|^bat)/i;
+
 const CategoryPage = () => {
-  const { type } = useParams();
+  const { type, brand } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawPage = parseInt(searchParams.get('page') || '1', 10);
   const currentPage = isNaN(rawPage) || rawPage < 1 ? 1 : rawPage;
 
+  const rawLowerType = (type || '').trim().toLowerCase();
+  const canonicalType = CATEGORY_ALIASES[rawLowerType] || rawLowerType;
+  const activeBrandEntry = useMemo(() => (brand ? normalizeBrandParam(brand) : null), [brand]);
+
   const [products, setProducts] = useState([]);
   const [categoryInfo, setCategoryInfo] = useState(null);
+  const [catalogCategoryItems, setCatalogCategoryItems] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -37,20 +53,48 @@ const CategoryPage = () => {
     });
   }, []);
 
-  // Reset page cache when category type changes
+  // Reset page cache when category type or brand changes
   useEffect(() => {
     pageCacheRef.current = {};
     pageCursorsRef.current = { 1: null };
     totalCountRef.current = 0;
     setTotalCount(0);
-  }, [type]);
+  }, [type, brand]);
 
-  // Fetch page data with 2-Tier Caching & Cursor Pagination
+  // Load category items from 0-read / IDB catalog for Brand Filter Bar & Brand x Category filtering
+  useEffect(() => {
+    let isMounted = true;
+    const loadCatalogBrands = async () => {
+      if (!canonicalType || canonicalType === 'all' || BATTERY_EXCLUSION_RE.test(canonicalType)) {
+        if (isMounted) setCatalogCategoryItems([]);
+        return;
+      }
+      try {
+        const [{ products: allCatalog }] = await Promise.all([getStorefrontCatalog()]);
+        if (!isMounted || !Array.isArray(allCatalog)) return;
+        const matchedCat = allCatalog.filter((item) => {
+          if (!item || item.isActive === false) return false;
+          const itemCatRaw = String(item.category_lower || item.category || '').trim().toLowerCase();
+          const itemCatCanonical = CATEGORY_ALIASES[itemCatRaw] || itemCatRaw;
+          if (itemCatCanonical !== canonicalType) return false;
+          return !BATTERY_EXCLUSION_RE.test(`${item.sku || ''} ${item.name || ''} ${item.category || ''}`);
+        });
+        setCatalogCategoryItems(matchedCat);
+      } catch (err) {
+        console.debug('[CategoryPage] Catalog brand load skipped:', err?.message);
+      }
+    };
+    loadCatalogBrands();
+    return () => { isMounted = false; };
+  }, [canonicalType]);
+
+  // Fetch page data with 2-Tier Caching & Cursor Pagination (or client-side filtering for Brand x Category)
   useEffect(() => {
     let isMounted = true;
     const fetchPageData = async () => {
-      if (!type || type.trim().toLowerCase() === 'all') return;
-      
+      if (!type || rawLowerType === 'all') return;
+      if (brand && !activeBrandEntry) return;
+
       try {
         setLoading(true);
         setError(null);
@@ -59,6 +103,34 @@ const CategoryPage = () => {
         const currentCat = await categoryService.getCategoryByType(type);
         if (!isMounted) return;
         setCategoryInfo(currentCat || null);
+
+        // 1.5 Brand x Category Mode: filter from cached storefront catalog (0 Extra Reads)
+        if (activeBrandEntry) {
+          const [{ products: allCatalog }, { productService }] = await Promise.all([
+            getStorefrontCatalog(),
+            import('../firebase/productService')
+          ]);
+          if (!isMounted) return;
+          await productService.getGlobalBuffer();
+          const brandFiltered = (Array.isArray(allCatalog) ? allCatalog : [])
+            .filter((item) => {
+              if (!item || item.isActive === false) return false;
+              const itemCatRaw = String(item.category_lower || item.category || '').trim().toLowerCase();
+              const itemCatCanonical = CATEGORY_ALIASES[itemCatRaw] || itemCatRaw;
+              if (itemCatCanonical !== canonicalType) return false;
+              if (BATTERY_EXCLUSION_RE.test(`${item.sku || ''} ${item.name || ''} ${item.category || ''}`)) return false;
+              return matchesProductBrand(item, activeBrandEntry.slug);
+            })
+            .map((item) => productService.normalizeProductData({ id: item.sku || item.id, ...item }));
+
+          const sorted = sortInStockFirst(brandFiltered);
+          const startIdx = (currentPage - 1) * itemsPerPage;
+          if (isMounted) {
+            setTotalCount(sorted.length);
+            setProducts(sorted.slice(startIdx, startIdx + itemsPerPage));
+          }
+          return;
+        }
 
         // 2. Check in-memory page cache first (0ms, 0 Reads)
         if (pageCacheRef.current[currentPage]) {
@@ -73,7 +145,7 @@ const CategoryPage = () => {
         }
 
         const { productService } = await import('../firebase/productService');
-        const lowerCaseType = type.trim().toLowerCase();
+        const lowerCaseType = rawLowerType;
 
         // 3. For page 1, fetch Tier 1 Chunk / Query
         if (currentPage === 1) {
@@ -155,7 +227,16 @@ const CategoryPage = () => {
 
     fetchPageData();
     return () => { isMounted = false; };
-  }, [type, currentPage, sortInStockFirst, setSearchParams]);
+  }, [type, brand, rawLowerType, canonicalType, activeBrandEntry, currentPage, sortInStockFirst, setSearchParams]);
+
+  const availableBrands = useMemo(() => {
+    if (!Array.isArray(catalogCategoryItems) || catalogCategoryItems.length === 0) return [];
+    return BRAND_CATALOG.map((b) => ({
+      slug: b.slug,
+      displayName: b.displayName,
+      count: catalogCategoryItems.filter((item) => matchesProductBrand(item, b.slug)).length
+    })).filter((b) => b.count > 0);
+  }, [catalogCategoryItems]);
 
   // Page Change Handler with Smooth Scroll
   const handlePageChange = (newPage) => {
@@ -172,12 +253,17 @@ const CategoryPage = () => {
   };
 
   // 🛡️ Route Alias & Parity Guard: If type is 'all', auto-redirect to canonical /categories hub
-  if (type && type.trim().toLowerCase() === 'all') {
+  if (type && rawLowerType === 'all') {
     return <Navigate to="/categories" replace />;
   }
 
+  // 🛡️ Invalid Brand Guard: redirect unknown brand slug back to canonical category page
+  if (brand && !activeBrandEntry && canonicalType) {
+    return <Navigate to={`/category/${encodeURIComponent(canonicalType)}`} replace />;
+  }
+
   // Calculate pagination boundaries
-  const effectiveTotalCount = totalCount || products.length;
+  const effectiveTotalCount = activeBrandEntry ? totalCount : (totalCount || products.length);
   const totalPages = Math.max(1, Math.ceil(effectiveTotalCount / itemsPerPage));
   const startItem = effectiveTotalCount > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0;
   const endItem = Math.min(currentPage * itemsPerPage, effectiveTotalCount);
@@ -198,15 +284,52 @@ const CategoryPage = () => {
     return pages;
   };
 
-  const categoryPath = `/category/${encodeURIComponent(type || '')}`;
-  const canonicalUrl = buildCanonicalUrl(categoryPath);
-  const categoryTitle = `${type} | หมวดหมู่อะไหล่โน๊ตบุ๊ค DH-Servicehub`;
-  const categoryDesc = `เลือกซื้อ ${type} คุณภาพสูงจาก DH Notebook (DH-Servicehub) จัดส่งรวดเร็วทั่วประเทศ`;
+  const displayCategoryLabel = categoryInfo?.name || type || '';
+  const categoryPath = `/category/${encodeURIComponent(canonicalType || type || '')}`;
+  const activeRoutePath = activeBrandEntry
+    ? `${categoryPath}/${encodeURIComponent(activeBrandEntry.slug)}`
+    : categoryPath;
+  const canonicalUrl = buildCanonicalUrl(activeRoutePath);
+
+  const brandSeoContent = activeBrandEntry
+    ? buildBrandCategorySeoContent(canonicalType, displayCategoryLabel, activeBrandEntry, effectiveTotalCount)
+    : null;
+
+  const categoryTitle = brandSeoContent
+    ? brandSeoContent.title
+    : `${displayCategoryLabel} | หมวดหมู่อะไหล่โน๊ตบุ๊ค DH-Servicehub`;
+  const categoryDesc = brandSeoContent
+    ? brandSeoContent.description
+    : `เลือกซื้อ ${displayCategoryLabel} คุณภาพสูงจาก DH Notebook (DH-Servicehub) จัดส่งรวดเร็วทั่วประเทศ`;
+
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: 'หน้าหลัก', path: '/' },
     { name: 'หมวดหมู่อะไหล่', path: '/categories' },
-    { name: String(type || ''), path: categoryPath }
+    { name: displayCategoryLabel, path: categoryPath },
+    ...(activeBrandEntry
+      ? [{ name: activeBrandEntry.displayName, path: activeRoutePath }]
+      : [])
   ]);
+
+  const collectionPageJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: categoryTitle,
+    description: categoryDesc,
+    url: canonicalUrl
+  };
+
+  const faqJsonLd = brandSeoContent
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: brandSeoContent.faqs.map((f) => ({
+          '@type': 'Question',
+          name: f.question,
+          acceptedAnswer: { '@type': 'Answer', text: f.answer }
+        }))
+      }
+    : null;
 
   return (
     <div className="w-full flex flex-col animate-fade-in pb-16">
@@ -219,36 +342,75 @@ const CategoryPage = () => {
         <meta property="og:title" content={categoryTitle} />
         <meta property="og:description" content={categoryDesc} />
         <meta property="og:image" content={DEFAULT_OG_IMAGE} />
+        <script type="application/ld+json">{JSON.stringify(collectionPageJsonLd)}</script>
         <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd)}</script>
+        {faqJsonLd && (
+          <script type="application/ld+json">{JSON.stringify(faqJsonLd)}</script>
+        )}
       </Helmet>
       <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-2 md:pt-4 space-y-4 md:space-y-6">
         
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-100">
-          <div className="flex items-center gap-3 md:gap-4">
-            <Link 
-              to="/categories" 
-              className="p-2.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md transition-all duration-200 text-slate-500 hover:text-slate-800 shadow-2xs group"
-              aria-label="กลับสู่หมวดหมู่ทั้งหมด"
-            >
-              <ArrowLeft size={18} className="group-hover:-translate-x-0.5 transition-transform" />
-            </Link>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
-                  หมวดหมู่: <span className="text-brand">{categoryInfo?.name || type}</span>
-                </h1>
-                {effectiveTotalCount > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-md text-xs font-bold bg-blue-50 text-brand border border-blue-200">
-                    {effectiveTotalCount} รายการ
-                  </span>
-                )}
+        <div className="flex flex-col gap-3 pb-3 border-b border-slate-100">
+          <nav aria-label="เส้นทางหน้าเว็บ" className="flex items-center gap-1.5 text-xs text-slate-500">
+            <Link to="/" className="hover:text-brand transition-colors">หน้าหลัก</Link>
+            <span className="text-slate-300">/</span>
+            <Link to="/categories" className="hover:text-brand transition-colors">หมวดหมู่อะไหล่</Link>
+            <span className="text-slate-300">/</span>
+            {activeBrandEntry ? (
+              <>
+                <Link to={categoryPath} className="hover:text-brand transition-colors">{displayCategoryLabel}</Link>
+                <span className="text-slate-300">/</span>
+                <span className="text-slate-800 font-semibold">{activeBrandEntry.displayName}</span>
+              </>
+            ) : (
+              <span className="text-slate-800 font-semibold">{displayCategoryLabel}</span>
+            )}
+          </nav>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3 md:gap-4">
+              <Link 
+                to={activeBrandEntry ? categoryPath : '/categories'} 
+                className="p-2.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md transition-all duration-200 text-slate-500 hover:text-slate-800 shadow-2xs group"
+                aria-label={activeBrandEntry ? `กลับสู่ ${displayCategoryLabel}` : 'กลับสู่หมวดหมู่ทั้งหมด'}
+              >
+                <ArrowLeft size={18} className="group-hover:-translate-x-0.5 transition-transform" />
+              </Link>
+              <div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
+                    {activeBrandEntry ? (
+                      <>
+                        {displayCategoryLabel}{' '}
+                        <span className="text-brand">{activeBrandEntry.displayName}</span>
+                      </>
+                    ) : (
+                      <>
+                        หมวดหมู่: <span className="text-brand">{displayCategoryLabel}</span>
+                      </>
+                    )}
+                  </h1>
+                  {effectiveTotalCount > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-md text-xs font-bold bg-blue-50 text-brand border border-blue-200">
+                      {effectiveTotalCount} รายการ
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs md:text-sm text-slate-500 mt-0.5">
+                  {activeBrandEntry
+                    ? `รุ่นยอดนิยม: ${activeBrandEntry.popularSeries.join(', ')} · จัดส่งรวดเร็วทั่วประเทศ`
+                    : 'เลือกซื้ออะไหล่คุณภาพสูง จัดส่งรวดเร็วทั่วประเทศ'}
+                </p>
               </div>
-              <p className="text-xs md:text-sm text-slate-500 mt-0.5">
-                เลือกซื้ออะไหล่คุณภาพสูง จัดส่งรวดเร็วทั่วประเทศ
-              </p>
             </div>
           </div>
+
+          <CategoryBrandBar
+            canonicalCategory={canonicalType}
+            activeBrandSlug={activeBrandEntry?.slug || null}
+            availableBrands={availableBrands}
+          />
         </div>
 
         {/* Product List */}
@@ -330,11 +492,31 @@ const CategoryPage = () => {
               )}
             </>
           ) : (
-            <div className="bg-slate-50 text-slate-500 p-8 rounded-md text-center border border-slate-200 shadow-xs">
-              <p className="text-lg font-medium">ไม่พบสินค้าในหมวดหมู่นี้</p>
+            <div className="bg-slate-50 text-slate-500 p-8 rounded-md text-center border border-slate-200 shadow-xs space-y-3">
+              <p className="text-lg font-medium">
+                {activeBrandEntry
+                  ? `ไม่พบ${displayCategoryLabel}สำหรับยี่ห้อ ${activeBrandEntry.displayName}`
+                  : 'ไม่พบสินค้าในหมวดหมู่นี้'}
+              </p>
+              {activeBrandEntry && (
+                <Link
+                  to={categoryPath}
+                  className="inline-flex items-center px-4 py-2 rounded-md text-sm font-semibold bg-brand text-white hover:opacity-90 transition-opacity"
+                >
+                  ดู{displayCategoryLabel}ทุกยี่ห้อ
+                </Link>
+              )}
             </div>
           )}
         </div>
+
+        {activeBrandEntry && brandSeoContent && (
+          <CategorySeoBox
+            brandEntry={activeBrandEntry}
+            seoContent={brandSeoContent}
+            canonicalCategory={canonicalType}
+          />
+        )}
 
       </div>
     </div>

@@ -7,6 +7,7 @@ import { calculateDistance } from '../../utils/geoUtils';
 import MessengerMenu from './MessengerMenu';
 import MessengerRadar from './MessengerRadar';
 import MessengerResult from './MessengerResult';
+import { trackGenerateLead } from '../../firebase/productAnalyticsService';
 
 const saveLocationToSession = (latitude, longitude) => {
   const coords = { lat: latitude, lng: longitude };
@@ -183,6 +184,13 @@ const FloatingMessenger = () => {
 
   const openLink = (url) => {
     if (!url) return;
+    if (url.includes('line.me')) {
+      trackGenerateLead({ leadSource: 'line_oa_click', label: 'floating_help_widget' });
+    } else if (url.includes('m.me')) {
+      trackGenerateLead({ leadSource: 'messenger_click', label: 'floating_help_widget' });
+    } else if (url.startsWith('tel:') || url.includes('maps.google') || url.includes('goo.gl/maps')) {
+      trackGenerateLead({ leadSource: 'partner_contact_click', partnerId: partner?.id || '', label: 'floating_help_widget' });
+    }
     if (url.startsWith('/')) {
       window.open(url, '_blank', 'noopener,noreferrer');
       return;

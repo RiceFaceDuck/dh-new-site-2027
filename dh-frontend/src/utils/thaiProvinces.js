@@ -154,3 +154,26 @@ export const extractDistrictFromAddress = (address = '') => {
   }
   return null;
 };
+
+export const normalizeDistrictParam = (raw = '') => {
+  let decoded = String(raw || '').trim();
+  if (!decoded) return null;
+  try {
+    decoded = decodeURIComponent(decoded).trim();
+  } catch {
+    // keep raw if malformed URI
+  }
+  const stripped = decoded.replace(/^(?:อำเภอ|อ\.|เขต)\s*/i, '').trim();
+  return stripped || null;
+};
+
+export const extractDistrictFromPartner = (partner) => {
+  if (!partner || typeof partner !== 'object') return null;
+  const fromField = normalizeDistrictParam(partner.district || '');
+  if (fromField) return fromField;
+  return (
+    extractDistrictFromAddress(partner.address || '') ||
+    extractDistrictFromAddress(partner.landmarks || '') ||
+    null
+  );
+};

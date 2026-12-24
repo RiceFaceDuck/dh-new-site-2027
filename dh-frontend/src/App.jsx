@@ -29,6 +29,8 @@ const PrivacyPolicy = React.lazy(() => import('./pages/legal/PrivacyPolicy'));
 const TermsOfService = React.lazy(() => import('./pages/legal/TermsOfService'));
 const CookiePolicy = React.lazy(() => import('./pages/legal/CookiePolicy'));
 const InfoHelpPage = React.lazy(() => import('./pages/info/InfoHelpPage'));
+const GuidesIndexPage = React.lazy(() => import('./pages/Guides/GuidesIndexPage'));
+const GuideDetailPage = React.lazy(() => import('./pages/Guides/GuideDetailPage'));
 
 import CookieConsentBanner from './components/common/CookieConsentBanner';
 import LineBrowserWarning from './components/common/LineBrowserWarning';
@@ -88,6 +90,7 @@ function App() {
                   <Route path="/categories" element={<CategoriesMain />} />
                   {/* 🛡️ Smart Route Redirection: ป้องกัน Dead Route จากลิงก์เก่า /category/all ให้ส่งต่อไปยังศูนย์รวมหมวดหมู่อะไหล่ /categories */}
                   <Route path="/category/all" element={<Navigate to="/categories" replace />} />
+                  <Route path="/category/:type/:brand" element={<CategoryPage />} />
                   <Route path="/category/:type" element={<CategoryPage />} />
                   <Route path="/search" element={<SearchPage />} />
                   <Route path="/product/:id" element={<ProductDetail />} />
@@ -105,6 +108,7 @@ function App() {
                   
                   {/* 🚀 ลงทะเบียน Route สำหรับ Service Providers */}
                   <Route path="/providers" element={<ProvidersPage />} />
+                  <Route path="/providers/province/:province/:district" element={<ProvidersPage />} />
                   <Route path="/providers/province/:province" element={<ProvidersPage />} />
                   
                   {/* 📜 ลงทะเบียน Route สำหรับหน้า PDPA / Legal และศูนย์ข้อมูล & ช่วยเหลือ */}
@@ -115,6 +119,8 @@ function App() {
                   <Route path="/info/:slug" element={<InfoHelpPage />} />
                   {/* 🔐 ลงทะเบียน Route สำหรับการตั้งรหัสผ่านใหม่ (Password Reset) */}
                   <Route path="/reset-password" element={<ResetPasswordPage />} />
+                  <Route path="/guides" element={<GuidesIndexPage />} />
+                  <Route path="/guides/:slug" element={<GuideDetailPage />} />
                 </Route>
               </Routes>
             </Suspense>

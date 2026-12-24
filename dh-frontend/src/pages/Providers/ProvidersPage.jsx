@@ -3,7 +3,7 @@ import { Helmet } from 'react-helmet-async';
 import { Link, useParams } from 'react-router-dom';
 import { HelpCircle, X, MapPin, Search } from 'lucide-react';
 import { useProvidersList, PROVIDER_SERVICE_FILTERS } from './hooks/useProvidersList';
-import { normalizeProvinceParam } from '../../utils/thaiProvinces';
+import { normalizeProvinceParam, normalizeDistrictParam } from '../../utils/thaiProvinces';
 import ProvidersPreviewFilterBar from '../ProvidersPreview/components/ProvidersPreviewFilterBar';
 import ProvidersPreviewList from '../ProvidersPreview/components/ProvidersPreviewList';
 import {
@@ -19,14 +19,16 @@ const PROVIDERS_DESC =
   'ค้นหาร้านซ่อมคอมพิวเตอร์ ร้านซ่อมโน๊ตบุ๊คใกล้บ้านด้วย GPS กรองตามอาการ ซ่อมบอร์ด เปลี่ยนจอ MacBook ปริ้นเตอร์ อัปเกรด SSD/RAM ติดต่อช่างได้โดยตรง';
 
 const ProvidersPage = () => {
-  const { province: rawProvinceParam } = useParams();
+  const { province: rawProvinceParam, district: rawDistrictParam } = useParams();
   const activeProvince = rawProvinceParam ? normalizeProvinceParam(rawProvinceParam) : null;
+  const activeDistrict = rawDistrictParam ? normalizeDistrictParam(rawDistrictParam) : null;
 
   const {
     loading,
     visiblePartners,
     seoPartners,
     availableProvinces,
+    availableDistricts,
     currentPage,
     totalPages,
     startIndex,
@@ -45,7 +47,7 @@ const ProvidersPage = () => {
     requestLocation,
     totalCount,
     allPartnersCount
-  } = useProvidersList(activeProvince);
+  } = useProvidersList(activeProvince, activeDistrict);
 
   const [showGuide, setShowGuide] = useState(false);
 
@@ -61,20 +63,31 @@ const ProvidersPage = () => {
   const activeServiceObj = PROVIDER_SERVICE_FILTERS.find((f) => f.id === selectedService);
   const hasActiveFilter = Boolean(searchTerm.trim() || selectedService !== 'all');
 
-  const pageTitle = activeProvince
+  const pageTitle = activeProvince && activeDistrict
+    ? `ร้านซ่อมคอม โน๊ตบุ๊ค ${activeDistrict} จ.${activeProvince} (${totalCount} ร้าน) | DH-Servicehub`
+    : activeProvince
     ? `รวมร้านซ่อมคอม ร้านซ่อมโน๊ตบุ๊ค จ.${activeProvince} (${totalCount} ร้าน) | DH-Servicehub`
     : PROVIDERS_TITLE;
-  const pageDesc = activeProvince
+  const pageDesc = activeProvince && activeDistrict
+    ? `รวมร้านซ่อมคอมพิวเตอร์และโน๊ตบุ๊คย่าน${activeDistrict} จังหวัด${activeProvince} ซ่อมบอร์ด เปลี่ยนจอ MacBook อัปเกรด SSD/RAM พร้อมเบอร์โทรและพิกัด Google Maps`
+    : activeProvince
     ? `รวมร้านซ่อมคอมพิวเตอร์และโน๊ตบุ๊คในจังหวัด${activeProvince} ซ่อมบอร์ด เปลี่ยนจอ MacBook อัปเกรด SSD/RAM พร้อมเบอร์โทรและพิกัด Google Maps`
     : PROVIDERS_DESC;
   const canonicalUrl = buildCanonicalUrl(
-    activeProvince ? `/providers/province/${encodeURIComponent(activeProvince)}` : '/providers'
+    activeProvince && activeDistrict
+      ? `/providers/province/${encodeURIComponent(activeProvince)}/${encodeURIComponent(activeDistrict)}`
+      : activeProvince
+      ? `/providers/province/${encodeURIComponent(activeProvince)}`
+      : '/providers'
   );
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: 'หน้าหลัก', path: '/' },
     { name: 'ค้นหาช่างและร้านซ่อมคอม', path: '/providers' },
     ...(activeProvince
       ? [{ name: `จ.${activeProvince}`, path: `/providers/province/${encodeURIComponent(activeProvince)}` }]
+      : []),
+    ...(activeProvince && activeDistrict
+      ? [{ name: activeDistrict, path: `/providers/province/${encodeURIComponent(activeProvince)}/${encodeURIComponent(activeDistrict)}` }]
       : [])
   ]);
 
@@ -117,7 +130,22 @@ const ProvidersPage = () => {
                   หน้าหลัก
                 </Link>
                 <span className="text-stone-400">/</span>
-                {activeProvince ? (
+                {activeProvince && activeDistrict ? (
+                  <>
+                    <Link to="/providers" className="hover:text-[#C2410C] transition-colors">
+                      ค้นหาช่างและผู้ให้บริการ
+                    </Link>
+                    <span className="text-stone-400">/</span>
+                    <Link
+                      to={`/providers/province/${encodeURIComponent(activeProvince)}`}
+                      className="hover:text-[#C2410C] transition-colors"
+                    >
+                      จ.{activeProvince}
+                    </Link>
+                    <span className="text-stone-400">/</span>
+                    <span className="text-[#9A3412] font-medium">{activeDistrict}</span>
+                  </>
+                ) : activeProvince ? (
                   <>
                     <Link to="/providers" className="hover:text-[#C2410C] transition-colors">
                       ค้นหาช่างและผู้ให้บริการ
@@ -131,11 +159,17 @@ const ProvidersPage = () => {
               </nav>
 
               <h1 className="font-heading text-xl sm:text-2xl font-bold text-[#1C1917] leading-tight">
-                {activeProvince ? `ร้านซ่อมคอมและโน๊ตบุ๊ค จ.${activeProvince}` : 'ค้นหาช่างและร้านซ่อมใกล้คุณ'}
+                {activeProvince && activeDistrict
+                  ? `ร้านซ่อมคอมและโน๊ตบุ๊ค ${activeDistrict} จ.${activeProvince}`
+                  : activeProvince
+                  ? `ร้านซ่อมคอมและโน๊ตบุ๊ค จ.${activeProvince}`
+                  : 'ค้นหาช่างและร้านซ่อมใกล้คุณ'}
               </h1>
 
               <p className="text-stone-600 font-light mt-1 text-xs md:text-[13.5px] leading-relaxed">
-                {activeProvince
+                {activeProvince && activeDistrict
+                  ? `รวมร้านซ่อมโน๊ตบุ๊คและคอมพิวเตอร์พาร์ทเนอร์ย่าน${activeDistrict} จังหวัด${activeProvince} ติดต่อช่างได้โดยตรงหรือเปิด GPS เทียบระยะทาง`
+                  : activeProvince
                   ? `รวมร้านซ่อมโน๊ตบุ๊คและคอมพิวเตอร์พาร์ทเนอร์ในจังหวัด${activeProvince} ติดต่อช่างได้โดยตรงหรือเปิด GPS เทียบระยะทาง`
                   : 'รวมร้านซ่อมโน้ตบุ๊คและพาร์ทเนอร์ที่เปิดรับงานจริง กดเลือกอาการซ่อมหรือเปิด GPS เพื่อเรียงร้านใกล้ตัวที่สุด'}
               </p>
@@ -149,7 +183,9 @@ const ProvidersPage = () => {
                 >
                   <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0" />
                   <span>
-                    {activeProvince
+                    {activeProvince && activeDistrict
+                      ? `พบ ${totalCount} ร้านใน${activeDistrict}`
+                      : activeProvince
                       ? `พบ ${totalCount} ร้านใน จ.${activeProvince}`
                       : `พร้อมให้บริการ ${allPartnersCount} ร้าน`}
                   </span>
@@ -196,6 +232,47 @@ const ProvidersPage = () => {
           activeServiceLabel={selectedService !== 'all' ? activeServiceObj?.label : null}
           onResetFilters={resetFilters}
         />
+
+        {/* District Internal Linking Navigation (High-Density Only) */}
+        {!loading && activeProvince && availableDistricts.length > 0 && (
+          <nav
+            aria-label={`เลือกดูร้านซ่อมตามเขต/อำเภอใน จ.${activeProvince}`}
+            className="mt-8 bg-white border border-[#D8D2C8] rounded-[10px] p-4 sm:p-5"
+          >
+            <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+              <h2 className="font-heading text-sm sm:text-base font-bold text-[#1C1917]">
+                เลือกดูร้านซ่อมตามเขต/อำเภอ ใน จ.{activeProvince}
+              </h2>
+              {activeDistrict && (
+                <Link
+                  to={`/providers/province/${encodeURIComponent(activeProvince)}`}
+                  className="text-xs font-semibold text-[#C2410C] hover:underline"
+                >
+                  ดูทุกร้านใน จ.{activeProvince}
+                </Link>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {availableDistricts.map(({ district, count }) => {
+                const isSelected = activeDistrict === district;
+                return (
+                  <Link
+                    key={district}
+                    to={`/providers/province/${encodeURIComponent(activeProvince)}/${encodeURIComponent(district)}`}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                      isSelected
+                        ? 'bg-[#23272E] text-white border-[#23272E]'
+                        : 'bg-[#FAF9F7] text-[#1C1917] border-[#D8D2C8] hover:border-[#EA580C] hover:text-[#C2410C]'
+                    }`}
+                  >
+                    <span>{district}</span>
+                    <span className={isSelected ? 'text-stone-300' : 'text-stone-500'}>({count})</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </nav>
+        )}
 
         {/* Province Internal Linking Navigation (Local SEO) */}
         {!loading && availableProvinces.length > 0 && (

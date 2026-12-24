@@ -25,8 +25,11 @@ const llmsTxt = fs.readFileSync(llmsPath, 'utf8');
 assert.ok(llmsTxt.includes('https://dh-servicehub.com/providers'), 'llms.txt must link /providers');
 assert.ok(llmsTxt.includes('/providers/province/'), 'llms.txt must include /providers/province/');
 assert.ok(llmsTxt.includes('https://dh-servicehub.com/category/panel'), 'llms.txt must link /category/panel');
+assert.ok(llmsTxt.includes('https://dh-servicehub.com/category/panel/asus'), 'llms.txt must link /category/panel/asus');
+assert.ok(llmsTxt.includes('https://dh-servicehub.com/guides'), 'llms.txt must link /guides');
 assert.ok(llmsTxt.includes('https://dh-servicehub.com/info/help-center'), 'llms.txt must link /info/help-center');
 assert.ok(!llmsTxt.includes('แท้') && !llmsTxt.includes('100%') && !llmsTxt.includes('ใช้ได้แน่นอน'), 'llms.txt must not contain forbidden copy terms');
+assert.ok(!/(battery|แบตเตอรี่)/i.test(llmsTxt), 'llms.txt must not contain battery terms');
 
 const indexHtml = fs.readFileSync(indexHtmlPath, 'utf8');
 assert.ok(indexHtml.includes('https://dh-servicehub.com/'), 'dist/index.html must contain canonical URL');
@@ -34,6 +37,8 @@ assert.ok(indexHtml.includes('data-seo-static="true"'), 'dist/index.html must co
 assert.ok(indexHtml.includes('https://www.dhnotebook.com/'), 'dist/index.html must link sameAs dhnotebook.com');
 assert.ok(indexHtml.includes('"@type": "FAQPage"'), 'dist/index.html must include FAQPage schema');
 assert.ok(!indexHtml.includes('/search?q='), 'dist/index.html must not contain disallowed /search?q= SearchAction');
+assert.ok(indexHtml.includes('https://www.googletagmanager.com/gtag/js?id=G-F48YMT88SY'), 'dist/index.html must include gtag.js G-F48YMT88SY');
+assert.ok(indexHtml.includes('send_page_view: false'), 'dist/index.html gtag config must set send_page_view: false');
 
 // 2. Check firebase.json rewrites order
 const firebaseJson = JSON.parse(fs.readFileSync(path.join(rootDir, 'firebase.json'), 'utf8'));
@@ -43,24 +48,28 @@ assert.ok(frontendSite, 'dh-notebook-frontend site config must exist');
 const rewrites = frontendSite.rewrites;
 const sitemapIdx = rewrites.findIndex((r) => r.source === '/sitemap.xml' && r.function?.functionId === 'serveSitemap');
 const merchantFeedIdx = rewrites.findIndex((r) => r.source === '/merchant-feed.xml' && r.function?.functionId === 'serveMerchantFeed');
+const homeIdx = rewrites.findIndex((r) => r.source === '/' && r.function?.functionId === 'seoRender');
 const providersIdx = rewrites.findIndex((r) => r.source === '/providers' && r.function?.functionId === 'seoRender');
 const providersProvIdx = rewrites.findIndex((r) => r.source === '/providers/province/**' && r.function?.functionId === 'seoRender');
 const storeIdx = rewrites.findIndex((r) => r.source === '/store/**' && r.function?.functionId === 'seoRender');
 const productIdx = rewrites.findIndex((r) => r.source === '/product/**' && r.function?.functionId === 'seoRender');
 const infoIdx = rewrites.findIndex((r) => r.source === '/info/**' && r.function?.functionId === 'seoRender');
+const guidesIdx = rewrites.findIndex((r) => r.source === '/guides' && r.function?.functionId === 'seoRender');
+const guidesSlugIdx = rewrites.findIndex((r) => r.source === '/guides/**' && r.function?.functionId === 'seoRender');
 const catchAllIdx = rewrites.findIndex((r) => r.source === '**' && r.destination === '/index.html');
 
-assert.ok(sitemapIdx >= 0 && merchantFeedIdx >= 0 && providersIdx >= 0 && providersProvIdx >= 0 && storeIdx >= 0 && productIdx >= 0 && infoIdx >= 0 && catchAllIdx >= 0, 'All required rewrites must exist');
-assert.ok(sitemapIdx < catchAllIdx && merchantFeedIdx < catchAllIdx && providersIdx < catchAllIdx && providersProvIdx < catchAllIdx && storeIdx < catchAllIdx && productIdx < catchAllIdx && infoIdx < catchAllIdx, 'SEO rewrites must precede ** catch-all');
+assert.ok(sitemapIdx >= 0 && merchantFeedIdx >= 0 && homeIdx >= 0 && providersIdx >= 0 && providersProvIdx >= 0 && storeIdx >= 0 && productIdx >= 0 && infoIdx >= 0 && guidesIdx >= 0 && guidesSlugIdx >= 0 && catchAllIdx >= 0, 'All required rewrites must exist');
+assert.ok(sitemapIdx < catchAllIdx && merchantFeedIdx < catchAllIdx && homeIdx < catchAllIdx && providersIdx < catchAllIdx && providersProvIdx < catchAllIdx && storeIdx < catchAllIdx && productIdx < catchAllIdx && infoIdx < catchAllIdx && guidesIdx < catchAllIdx && guidesSlugIdx < catchAllIdx, 'SEO rewrites must precede ** catch-all');
 
 // 3. Check seoHandlers pure builders
 const seoHandlers = require(path.join(rootDir, 'functions', 'seo', 'seoHandlers.js'));
-const { buildSitemapXml, buildMerchantFeedXml, buildPageSeoPayload, injectSeoIntoShell, extractProvinceFromPartner } = seoHandlers._internal;
+const { buildSitemapXml, buildMerchantFeedXml, buildPageSeoPayload, injectSeoIntoShell, extractProvinceFromPartner, extractDistrictFromPartner, formatLastModDate } = seoHandlers._internal;
 
 const xml = buildSitemapXml({
   partners: [
     { id: 'shop-1', storeName: 'ร้านซ่อมคอม A&B', isActive: true, points: 10 },
-    { id: 'shop-zero', storeName: 'Zero Credit', isActive: true, points: 0 }
+    { id: 'shop-zero', storeName: 'Zero Credit', isActive: true, points: 0 },
+    { id: 'shop-inactive', storeName: 'Closed Shop', isActive: false, points: 10 }
   ],
   categories: [
     { type: 'panel' },
@@ -74,7 +83,8 @@ const xml = buildSitemapXml({
 assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>'), 'Sitemap must have XML header');
 assert.ok(xml.includes('<loc>https://dh-servicehub.com/providers</loc>'), 'Sitemap must include /providers');
 assert.ok(xml.includes('<loc>https://dh-servicehub.com/store/shop-1</loc>'), 'Sitemap must include active partner');
-assert.ok(!xml.includes('shop-zero'), 'Sitemap must exclude zero-credit partner');
+assert.ok(xml.includes('<loc>https://dh-servicehub.com/store/shop-zero</loc>'), 'Hybrid SEO-Safe: Sitemap must retain active zero-credit partner');
+assert.ok(!xml.includes('shop-inactive'), 'Sitemap must exclude inactive partner');
 assert.ok(xml.includes('<loc>https://dh-servicehub.com/category/panel</loc>'), 'Sitemap must include canonical panel category');
 assert.ok(!xml.includes('/category/screen'), 'Sitemap must deduplicate screen alias');
 assert.ok(!xml.includes('/category/%E0%B8%A5%E0%B8%B3%E0%B9%82%E0%B8%9E%E0%B8%87'), 'Sitemap must deduplicate Thai speaker alias');
@@ -158,11 +168,13 @@ assert.equal(extractProvinceFromPartner({ address: '16/8 หมู่10 ต.ส�
 const provSitemap = buildSitemapXml({
   partners: [
     { id: 'bkk-1', storeName: 'ร้าน BKK', address: 'เขตบึงกุ่ม กรุงเทพฯ', isActive: true, points: 10 },
-    { id: 'zero-1', storeName: 'ร้าน Zero', address: 'จ.เชียงใหม่', isActive: true, points: 0 }
+    { id: 'zero-1', storeName: 'ร้าน Zero', address: 'จ.เชียงใหม่', isActive: true, points: 0 },
+    { id: 'inact-1', storeName: 'ร้านปิด', address: 'จ.ภูเก็ต', isActive: false, points: 10 }
   ]
 });
 assert.ok(provSitemap.includes(`/providers/province/${encodeURIComponent('กรุงเทพมหานคร')}`), 'Sitemap must include active partner province');
-assert.ok(!provSitemap.includes(encodeURIComponent('เชียงใหม่')), 'Sitemap must exclude zero-credit partner province');
+assert.ok(provSitemap.includes(`/providers/province/${encodeURIComponent('เชียงใหม่')}`), 'Hybrid SEO-Safe: Sitemap must include active zero-credit partner province');
+assert.ok(!provSitemap.includes(encodeURIComponent('ภูเก็ต')), 'Sitemap must exclude inactive partner province');
 
 const provPayload = buildPageSeoPayload('/providers/province/กรุงเทพฯ', {
   partners: [
@@ -209,6 +221,17 @@ const feedXml = buildMerchantFeedXml({
       retailPrice: 1850,
       stockQuantity: 0,
       imageUrl: 'https://example.com/led999.webp',
+      isActive: true
+    },
+    {
+      sku: 'KBD500',
+      name: 'คีย์บอร์ด Lenovo ThinkPad',
+      category: 'keyboard',
+      brand: 'Lenovo',
+      model: 'T14 Gen 1',
+      retailPrice: 900,
+      stockQuantity: 4,
+      imageUrl: 'https://example.com/kbd500.webp',
       isActive: true
     },
     {
@@ -263,7 +286,163 @@ assert.ok(!feedXml.includes('NOIMG01') && !feedXml.includes('ZERO01') && !feedXm
 assert.ok(!/(แท้|100%|ใช้ได้แน่นอน)/.test(feedXml), 'Forbidden words must be stripped from merchant feed');
 assert.ok(!/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(feedXml), 'XML control characters must be stripped');
 const titleMatches = [...feedXml.matchAll(/<g:title>([\s\S]*?)<\/g:title>/g)];
-assert.equal(titleMatches.length, 2, 'Exactly 2 valid items must be emitted');
+assert.equal(titleMatches.length, 3, 'Exactly 3 valid items must be emitted');
 assert.ok(titleMatches.every((m) => m[1].length <= 150), 'All g:title tags must be <= 150 characters');
+assert.ok(feedXml.includes('<g:mpn>ADAC001</g:mpn>'), 'Merchant feed must emit g:mpn');
+assert.ok(feedXml.includes('<g:mpn>T14 Gen 1</g:mpn>'), 'Merchant feed must prefer model/partNumber for g:mpn');
+assert.ok(feedXml.includes('<g:custom_label_0>สายชาร์จและอะแดปเตอร์โน๊ตบุ๊ค</g:custom_label_0>'), 'Merchant feed must emit g:custom_label_0');
+assert.ok(feedXml.includes('<g:custom_label_1>under_500</g:custom_label_1>'), 'Merchant feed must emit under_500 tier');
+assert.ok(feedXml.includes('<g:custom_label_1>500_to_1500</g:custom_label_1>'), 'Merchant feed must emit 500_to_1500 tier');
+assert.ok(feedXml.includes('<g:custom_label_1>over_1500</g:custom_label_1>'), 'Merchant feed must emit over_1500 tier');
+
+// 9. Phase 1 (2027 Organic Discovery): lastmod + Home (/) seoRender checks
+assert.equal(formatLastModDate({ toDate: () => new Date('2026-12-24T08:00:00Z') }), '2026-12-24', 'formatLastModDate must handle Firestore Timestamp');
+assert.equal(formatLastModDate('2026-12-23T12:00:00Z'), '2026-12-23', 'formatLastModDate must handle ISO string');
+assert.equal(formatLastModDate('not-a-date'), null, 'formatLastModDate must return null for invalid date');
+assert.equal(formatLastModDate(null), null, 'formatLastModDate must return null for null');
+
+const xmlWithLastMod = buildSitemapXml({
+  partners: [{ id: 'shop-1', storeName: 'ร้าน A', isActive: true, points: 10 }],
+  categories: [{ type: 'panel' }],
+  products: [{ sku: 'ADAC001', isActive: true }],
+  lastmods: {
+    partners: { toDate: () => new Date('2026-12-24T00:00:00Z') },
+    categories: '2026-12-23T12:00:00Z',
+    products: '2026-12-24T01:00:00Z'
+  }
+});
+assert.ok(xmlWithLastMod.includes('<lastmod>2026-12-24</lastmod>'), 'Sitemap must include <lastmod>2026-12-24</lastmod>');
+assert.ok(xmlWithLastMod.includes('<lastmod>2026-12-23</lastmod>'), 'Sitemap must include <lastmod>2026-12-23</lastmod>');
+assert.ok(!/<loc>https:\/\/dh-servicehub\.com\/product\/SCR-001<\/loc>\s*<lastmod>/.test(xml), 'Sitemap product without lastmods must omit <lastmod>');
+
+const homePayload = buildPageSeoPayload('/', {
+  categories: [{ type: 'panel' }, { type: 'battery' }, { type: 'keyboard' }],
+  partners: [{ id: 'bkk-1', storeName: 'ร้าน BKK', address: 'เขตบึงกุ่ม กรุงเทพฯ', isActive: true, points: 10 }]
+});
+assert.equal(homePayload.status, 200);
+assert.equal(homePayload.noindex, false);
+assert.equal(homePayload.canonical, 'https://dh-servicehub.com/');
+assert.ok(homePayload.jsonLdList.some((j) => j['@type'] === 'Organization'), 'Home must include Organization JSON-LD');
+assert.ok(homePayload.jsonLdList.some((j) => j['@type'] === 'WebSite'), 'Home must include WebSite JSON-LD');
+assert.ok(homePayload.jsonLdList.some((j) => j['@type'] === 'FAQPage'), 'Home must include FAQPage JSON-LD');
+assert.ok(homePayload.semanticHtml.includes('/providers'), 'Home semanticHtml must link /providers');
+assert.ok(homePayload.semanticHtml.includes('/category/panel'), 'Home semanticHtml must link /category/panel');
+assert.ok(homePayload.semanticHtml.includes(`/providers/province/${encodeURIComponent('กรุงเทพมหานคร')}`), 'Home semanticHtml must link province page');
+assert.ok(homePayload.semanticHtml.includes('/hardware-scanner'), 'Home semanticHtml must link /hardware-scanner');
+assert.ok(!/(battery|แบตเตอรี่)/i.test(homePayload.semanticHtml), 'Home semanticHtml must exclude battery');
+
+const renderedHomeHtml = injectSeoIntoShell(indexHtml, homePayload);
+assert.ok(!renderedHomeHtml.includes('data-seo-static="true"'), 'Rendered home HTML must strip static JSON-LD marker');
+assert.ok(renderedHomeHtml.includes('<div id="root"><main'), 'Rendered home HTML must inject semanticHtml inside #root');
+
+// 10. Phase 2: Brand x Category (/category/:type/:brand) checks
+const brandCatItems = [
+  { sku: 'PN-ASUS-1', name: 'จอโน๊ตบุ๊ค ASUS ROG Strix G15 144Hz', category: 'panel', brand: 'ASUS', isActive: true },
+  { sku: 'PN-ASUS-2', name: 'จอ ASUS Vivobook 15 Full HD', category: 'panel', brand: 'asus', isActive: true },
+  { sku: 'PN-ASUS-3', name: 'จอโน๊ตบุ๊ค TUF Gaming F15', category: 'panel', brand: 'OEM', isActive: true },
+  { sku: 'PN-LEN-1', name: 'จอ Lenovo ThinkPad T14', category: 'panel', brand: 'Lenovo', isActive: true },
+  { sku: 'BAT-ASUS-1', name: 'แบตเตอรี่ ASUS', category: 'battery', brand: 'ASUS', isActive: true },
+  { sku: 'BAT-ASUS-2', name: 'แบตเตอรี่ ASUS 2', category: 'battery', brand: 'ASUS', isActive: true },
+  { sku: 'BAT-ASUS-3', name: 'แบตเตอรี่ ASUS 3', category: 'battery', brand: 'ASUS', isActive: true }
+];
+
+const asusPanelPayload = buildPageSeoPayload('/category/panel/asus', { categoryItems: brandCatItems });
+assert.equal(asusPanelPayload.status, 200);
+assert.equal(asusPanelPayload.noindex, false);
+assert.equal(asusPanelPayload.canonical, 'https://dh-servicehub.com/category/panel/asus');
+assert.ok(asusPanelPayload.title.includes('ASUS'), 'Brand category title must include ASUS');
+assert.ok(asusPanelPayload.jsonLdList.some((j) => j['@type'] === 'CollectionPage'), 'Must include CollectionPage JSON-LD');
+assert.ok(asusPanelPayload.jsonLdList.some((j) => j['@type'] === 'ItemList'), 'Must include ItemList JSON-LD');
+assert.ok(asusPanelPayload.jsonLdList.some((j) => j['@type'] === 'FAQPage'), 'Must include FAQPage JSON-LD');
+assert.ok(asusPanelPayload.jsonLdList.some((j) => j['@type'] === 'BreadcrumbList'), 'Must include BreadcrumbList JSON-LD');
+assert.ok(asusPanelPayload.semanticHtml.includes('/product/PN-ASUS-1') && asusPanelPayload.semanticHtml.includes('/product/PN-ASUS-3'), 'Must include matched ASUS panels');
+assert.ok(!asusPanelPayload.semanticHtml.includes('/product/PN-LEN-1'), 'Must not include Lenovo panel on ASUS page');
+assert.ok(asusPanelPayload.semanticHtml.includes('/category/panel/lenovo'), 'Must include sibling brand link for Lenovo');
+assert.ok(!/(แท้|100%|ใช้ได้แน่นอน|battery|แบตเตอรี่)/i.test(asusPanelPayload.semanticHtml), 'Brand category HTML must exclude forbidden and battery terms');
+
+const unknownBrandPayload = buildPageSeoPayload('/category/panel/unknown-brand', { categoryItems: brandCatItems });
+assert.equal(unknownBrandPayload.status, 404);
+assert.equal(unknownBrandPayload.noindex, true);
+
+const batteryBrandPayload = buildPageSeoPayload('/category/battery/asus', { categoryItems: brandCatItems });
+assert.equal(batteryBrandPayload.status, 404);
+assert.equal(batteryBrandPayload.noindex, true);
+
+const brandSitemap = buildSitemapXml({
+  categories: [{ type: 'panel' }, { type: 'battery' }],
+  products: brandCatItems
+});
+assert.ok(brandSitemap.includes('<loc>https://dh-servicehub.com/category/panel/asus</loc>'), 'Sitemap must include /category/panel/asus with >= 3 items');
+assert.ok(!brandSitemap.includes('/category/panel/lenovo'), 'Sitemap must exclude /category/panel/lenovo with < 3 items');
+assert.ok(!brandSitemap.includes('/category/battery/asus'), 'Sitemap must exclude battery brand pages');
+
+// 11. Phase 3B: /guides & /guides/:slug live SEO checks (0 Firestore Reads)
+assert.ok(xml.includes('<loc>https://dh-servicehub.com/guides</loc>'), 'Sitemap must include /guides');
+assert.ok(xml.includes('<loc>https://dh-servicehub.com/guides/how-to-check-laptop-screen-model</loc>'), 'Sitemap must include guide detail pages');
+
+const guidesIndexPayload = buildPageSeoPayload('/guides', {});
+assert.equal(guidesIndexPayload.status, 200);
+assert.equal(guidesIndexPayload.noindex, false);
+assert.ok(guidesIndexPayload.jsonLdList.some((j) => j['@type'] === 'CollectionPage'), 'Guides index must include CollectionPage JSON-LD');
+assert.ok(guidesIndexPayload.jsonLdList.some((j) => j['@type'] === 'ItemList' && j.numberOfItems === 6), 'Guides index must include 6 guides in ItemList');
+assert.ok(guidesIndexPayload.jsonLdList.some((j) => j['@type'] === 'BreadcrumbList'), 'Guides index must include BreadcrumbList');
+assert.ok(guidesIndexPayload.semanticHtml.includes('/guides/how-to-check-laptop-screen-model'), 'Guides index must link to guide detail');
+
+const guideDetailPayload = buildPageSeoPayload('/guides/how-to-check-laptop-screen-model', {});
+assert.equal(guideDetailPayload.status, 200);
+assert.equal(guideDetailPayload.noindex, false);
+assert.equal(guideDetailPayload.canonical, 'https://dh-servicehub.com/guides/how-to-check-laptop-screen-model');
+assert.ok(guideDetailPayload.jsonLdList.some((j) => j['@type'] === 'Article'), 'Guide detail must include Article JSON-LD');
+assert.ok(guideDetailPayload.jsonLdList.some((j) => j['@type'] === 'HowTo'), 'Guide detail must include HowTo JSON-LD');
+assert.ok(guideDetailPayload.jsonLdList.some((j) => j['@type'] === 'FAQPage'), 'Guide detail must include FAQPage JSON-LD');
+assert.ok(guideDetailPayload.jsonLdList.some((j) => j['@type'] === 'BreadcrumbList'), 'Guide detail must include BreadcrumbList JSON-LD');
+assert.ok(!/(แท้|100%|ใช้ได้แน่นอน|ตรงรุ่น|battery|แบตเตอรี่)/i.test(guideDetailPayload.semanticHtml), 'Guide detail HTML must exclude forbidden, fixed-claim, and battery terms');
+
+const missingGuidePayload = buildPageSeoPayload('/guides/does-not-exist', {});
+assert.equal(missingGuidePayload.status, 404);
+assert.equal(missingGuidePayload.noindex, true);
+
+// 12. Phase 4: High-Density District Local SEO + Hybrid SEO-Safe Priority
+assert.equal(extractDistrictFromPartner({ address: '97/259 ซอยโพธิ์แก้ว เขตบึงกุ่ม กรุงเทพฯ' }), 'บึงกุ่ม');
+assert.equal(extractDistrictFromPartner({ address: '93/1 ต.พังโคน อ.พังโคน สกลนคร' }), 'พังโคน');
+
+const districtPartners = [
+  { id: 'bk-zero', storeName: 'ร้าน BKK Zero', address: '123 เขตบึงกุ่ม กรุงเทพฯ', isActive: true, points: 0 },
+  { id: 'bk-paid', storeName: 'ร้าน BKK Paid', address: '456 เขตบึงกุ่ม กรุงเทพฯ', isActive: true, points: 25 },
+  { id: 'bk-single', storeName: 'ร้านเดี่ยว', address: '789 เขตจตุจักร กรุงเทพฯ', isActive: true, points: 10 }
+];
+const districtSitemap = buildSitemapXml({ partners: districtPartners });
+assert.ok(
+  districtSitemap.includes(`/providers/province/${encodeURIComponent('กรุงเทพมหานคร')}/${encodeURIComponent('บึงกุ่ม')}`),
+  'Sitemap must include high-density district (>= 2 shops)'
+);
+assert.ok(
+  !districtSitemap.includes(encodeURIComponent('จตุจักร')),
+  'Sitemap must exclude single-shop district (< 2 shops)'
+);
+assert.ok(
+  /<loc>https:\/\/dh-servicehub\.com\/store\/bk-paid<\/loc>[\s\S]*?<priority>0\.8<\/priority>/.test(districtSitemap),
+  'Credited partner must have priority 0.8'
+);
+assert.ok(
+  /<loc>https:\/\/dh-servicehub\.com\/store\/bk-zero<\/loc>[\s\S]*?<priority>0\.6<\/priority>/.test(districtSitemap),
+  'Hybrid SEO-Safe: zero-credit active partner must have priority 0.6'
+);
+
+const districtPayload = buildPageSeoPayload('/providers/province/กรุงเทพฯ/เขตบึงกุ่ม', { partners: districtPartners });
+assert.equal(districtPayload.status, 200);
+assert.equal(
+  districtPayload.canonical,
+  `https://dh-servicehub.com/providers/province/${encodeURIComponent('กรุงเทพมหานคร')}/${encodeURIComponent('บึงกุ่ม')}`
+);
+assert.ok(
+  districtPayload.semanticHtml.indexOf('/store/bk-paid') < districtPayload.semanticHtml.indexOf('/store/bk-zero'),
+  'Credited partner must appear before zero-credit partner'
+);
+assert.ok(!districtPayload.semanticHtml.includes('/store/bk-single'), 'District page must filter only matched district');
+
+const missingDistrictPayload = buildPageSeoPayload('/providers/province/กรุงเทพฯ/เขตไม่มีร้าน', { partners: districtPartners });
+assert.equal(missingDistrictPayload.status, 404);
+assert.equal(missingDistrictPayload.noindex, true);
 
 console.log('✅ verify_seo_geo.mjs: ALL CHECKS PASSED');

@@ -3,6 +3,7 @@ import { evaluateShippingRules } from 'dh-shared';
 import { useCheckoutLogic } from '../components/checkout/hooks/useCheckoutLogic';
 import { useToast } from '../context/ToastContext';
 import { useCart } from '../hooks/useCart';
+import { trackBeginCheckout } from '../firebase/productAnalyticsService';
 import CartActivePromotions from '../components/cart/CartActivePromotions';
 import CartFreebieProgress from '../components/cart/CartFreebieProgress';
 import { memoryCache } from '../utils/memoryCache';
@@ -45,6 +46,14 @@ const Checkout = () => {
   } = useCheckoutLogic();
 
   const { updateCheckoutConfig } = useCart();
+  const hasTrackedBeginCheckoutRef = useRef(false);
+
+  useEffect(() => {
+    if (!hasTrackedBeginCheckoutRef.current && Array.isArray(cartItems) && cartItems.length > 0) {
+      hasTrackedBeginCheckoutRef.current = true;
+      trackBeginCheckout(cartItems, totals?.grandTotal ?? totals?.subtotal ?? 0);
+    }
+  }, [cartItems, totals]);
   const [freebies, setFreebies] = useState([]);
   const [isFetchingFreebies, setIsFetchingFreebies] = useState(true);
 

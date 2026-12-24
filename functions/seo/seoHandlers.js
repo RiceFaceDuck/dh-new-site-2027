@@ -7,6 +7,14 @@
 
 const { onRequest } = require("firebase-functions/v2/https");
 const { getFirestore } = require("firebase-admin/firestore");
+const {
+  MIN_SITEMAP_BRAND_ITEMS,
+  BRAND_CATALOG,
+  normalizeBrandParam,
+  matchesProductBrand,
+  buildBrandCategorySeoContent
+} = require("./seoBrandCatalog");
+const { SEO_GUIDES, getGuideBySlug } = require("./seoGuidesCatalog");
 
 const SITE_URL = "https://dh-servicehub.com";
 const DEFAULT_OG_IMAGE = `${SITE_URL}/logo.png`;
@@ -210,12 +218,45 @@ const extractProvinceFromPartner = (partner) => {
   );
 };
 
+const MIN_SITEMAP_DISTRICT_SHOPS = 2;
+
 const extractDistrictFromAddress = (address = "") => {
   const text = String(address || "").trim();
   if (!text) return null;
   const match = text.match(/(?:อำเภอ|อ\.|เขต)\s*([ก-๙]+)/);
   return match && match[1] ? match[1].trim() : null;
 };
+
+const normalizeDistrictParam = (raw = "") => {
+  let decoded = String(raw || "").trim();
+  if (!decoded) return null;
+  try {
+    decoded = decodeURIComponent(decoded).trim();
+  } catch {
+    // keep raw if malformed URI
+  }
+  const stripped = decoded.replace(/^(?:อำเภอ|อ\.|เขต)\s*/i, "").trim();
+  return stripped || null;
+};
+
+const extractDistrictFromPartner = (partner) => {
+  if (!partner || typeof partner !== "object") return null;
+  const fromField = normalizeDistrictParam(partner.district || "");
+  if (fromField) return fromField;
+  return (
+    extractDistrictFromAddress(partner.address || "") ||
+    extractDistrictFromAddress(partner.landmarks || "") ||
+    null
+  );
+};
+
+const sortPartnersByCreditDesc = (partners = []) =>
+  [...(Array.isArray(partners) ? partners : [])].sort((a, b) => {
+    const aHas = Number(a?.points || 0) > 0;
+    const bHas = Number(b?.points || 0) > 0;
+    if (aHas !== bHas) return aHas ? -1 : 1;
+    return Number(b?.points || 0) - Number(a?.points || 0);
+  });
 
 const buildPostalAddress = (partner) => {
   if (!partner || !partner.address) return undefined;
@@ -271,41 +312,95 @@ const getBreadcrumbJsonLd = (items = [], siteUrl = SITE_URL) => ({
   }))
 });
 
+const formatLastModDate = (ts) => {
+  if (ts === null || ts === undefined || ts === "") return null;
+  let d = null;
+  if (typeof ts === "object" && typeof ts.toDate === "function") {
+    d = ts.toDate();
+  } else if (ts instanceof Date) {
+    d = ts;
+  } else if (typeof ts === "number" || typeof ts === "string") {
+    d = new Date(ts);
+  }
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return null;
+  const year = d.getUTCFullYear();
+  if (year < 2020 || year > 2100) return null;
+  return d.toISOString().slice(0, 10);
+};
+
+const pickLatestDate = (...dates) => {
+  const valid = dates.filter((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d));
+  if (valid.length === 0) return null;
+  return valid.sort().at(-1);
+};
+
 /**
  * Pure builder for sitemap.xml from pre-aggregated bundle arrays.
  */
-const buildSitemapXml = ({ partners = [], categories = [], products = [], siteUrl = SITE_URL } = {}) => {
+const buildSitemapXml = ({ partners = [], categories = [], products = [], siteUrl = SITE_URL, lastmods = {} } = {}) => {
   const seen = new Set();
   const entries = [];
 
-  const addUrl = (path, priority = "0.7", changefreq = "weekly") => {
+  const partnersLastMod = formatLastModDate(lastmods.partners);
+  const categoriesLastMod = formatLastModDate(lastmods.categories);
+  const productsLastMod = formatLastModDate(lastmods.products);
+  const siteLastMod = formatLastModDate(lastmods.site) || pickLatestDate(partnersLastMod, categoriesLastMod, productsLastMod);
+
+  const addUrl = (path, priority = "0.7", changefreq = "weekly", lastmod = null) => {
     if (entries.length >= MAX_SITEMAP_URLS) return;
     const loc = buildCanonical(path, siteUrl);
     if (seen.has(loc)) return;
     seen.add(loc);
+    const lastmodTag = lastmod ? `\n    <lastmod>${escapeXml(lastmod)}</lastmod>` : "";
     entries.push(
-      `  <url>\n    <loc>${escapeXml(loc)}</loc>\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`
+      `  <url>\n    <loc>${escapeXml(loc)}</loc>${lastmodTag}\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`
     );
   };
 
-  addUrl("/", "1.0", "daily");
-  addUrl("/providers", "0.9", "daily");
-  addUrl("/categories", "0.9", "weekly");
-  addUrl("/hardware-scanner", "0.8", "monthly");
+  addUrl("/", "1.0", "daily", siteLastMod);
+  addUrl("/providers", "0.9", "daily", partnersLastMod || siteLastMod);
+  addUrl("/categories", "0.9", "weekly", categoriesLastMod || siteLastMod);
+  addUrl("/guides", "0.85", "weekly", siteLastMod);
+  addUrl("/hardware-scanner", "0.8", "monthly", siteLastMod);
+
+  SEO_GUIDES.forEach((g) => {
+    addUrl(`/guides/${encodeURIComponent(g.slug)}`, "0.8", "monthly", g.updatedAt || siteLastMod);
+  });
 
   const activeProvinces = new Set();
-  (Array.isArray(partners) ? partners : []).forEach((p) => {
+  const districtCounts = new Map();
+  sortPartnersByCreditDesc(partners).forEach((p) => {
     const pid = p && (p.id || p.partnerId);
     const hasName = Boolean(p && (p.storeName || p.partnerName));
-    if (pid && hasName && p.isActive !== false && Number(p.points || 0) > 0) {
-      addUrl(`/store/${encodeURIComponent(String(pid))}`, "0.8", "weekly");
+    if (pid && hasName && p.isActive !== false) {
+      const storePriority = Number(p.points || 0) > 0 ? "0.8" : "0.6";
+      addUrl(`/store/${encodeURIComponent(String(pid))}`, storePriority, "weekly", partnersLastMod || siteLastMod);
       const prov = extractProvinceFromPartner(p);
-      if (prov) activeProvinces.add(prov);
+      if (prov) {
+        activeProvinces.add(prov);
+        const dist = extractDistrictFromPartner(p);
+        if (dist) {
+          const distKey = `${prov}|||${dist}`;
+          districtCounts.set(distKey, (districtCounts.get(distKey) || 0) + 1);
+        }
+      }
     }
   });
 
   Array.from(activeProvinces).forEach((prov) => {
-    addUrl(`/providers/province/${encodeURIComponent(prov)}`, "0.85", "weekly");
+    addUrl(`/providers/province/${encodeURIComponent(prov)}`, "0.85", "weekly", partnersLastMod || siteLastMod);
+  });
+
+  districtCounts.forEach((count, distKey) => {
+    if (count >= MIN_SITEMAP_DISTRICT_SHOPS) {
+      const [prov, dist] = distKey.split("|||");
+      addUrl(
+        `/providers/province/${encodeURIComponent(prov)}/${encodeURIComponent(dist)}`,
+        "0.8",
+        "weekly",
+        partnersLastMod || siteLastMod
+      );
+    }
   });
 
   (Array.isArray(categories) ? categories : []).forEach((c) => {
@@ -313,19 +408,44 @@ const buildSitemapXml = ({ partners = [], categories = [], products = [], siteUr
     if (rawType) {
       const canonicalType = resolveCategoryAlias(rawType);
       if (canonicalType) {
-        addUrl(`/category/${encodeURIComponent(canonicalType)}`, "0.8", "weekly");
+        addUrl(`/category/${encodeURIComponent(canonicalType)}`, "0.8", "weekly", categoriesLastMod || siteLastMod);
       }
     }
   });
 
   INFO_HELP_SLUGS.forEach((slug) => {
-    addUrl(`/info/${encodeURIComponent(slug)}`, "0.7", "monthly");
+    addUrl(`/info/${encodeURIComponent(slug)}`, "0.7", "monthly", siteLastMod);
   });
 
+  const brandCatCounts = new Map();
   (Array.isArray(products) ? products : []).forEach((prod) => {
     const pid = prod && (prod.sku || prod.id);
     if (pid && prod.isActive !== false) {
-      addUrl(`/product/${encodeURIComponent(String(pid))}`, "0.7", "weekly");
+      addUrl(`/product/${encodeURIComponent(String(pid))}`, "0.7", "weekly", productsLastMod || siteLastMod);
+      if (!isBatteryProduct(prod)) {
+        const canonicalCat = resolveCategoryAlias(prod.category || "");
+        if (canonicalCat && !BATTERY_EXCLUSION_RE.test(canonicalCat)) {
+          for (const brandEntry of BRAND_CATALOG) {
+            if (matchesProductBrand(prod, brandEntry.slug)) {
+              const pairKey = `${canonicalCat}|||${brandEntry.slug}`;
+              brandCatCounts.set(pairKey, (brandCatCounts.get(pairKey) || 0) + 1);
+              break;
+            }
+          }
+        }
+      }
+    }
+  });
+
+  brandCatCounts.forEach((count, pairKey) => {
+    if (count >= MIN_SITEMAP_BRAND_ITEMS) {
+      const [catSlug, brandSlug] = pairKey.split("|||");
+      addUrl(
+        `/category/${encodeURIComponent(catSlug)}/${encodeURIComponent(brandSlug)}`,
+        "0.78",
+        "weekly",
+        productsLastMod || siteLastMod
+      );
     }
   });
 
@@ -409,6 +529,9 @@ const buildMerchantFeedXml = ({ products = [], siteUrl = SITE_URL } = {}) => {
     const availability = Number(prod.stockQuantity ?? prod.qty ?? 0) > 0 ? "in_stock" : "out_of_stock";
     const priceStr = `${price.toFixed(2)} THB`;
     const brand = sanitizeMerchantBrand(prod.brand);
+    const mpn = truncateAtWordBoundary(stripXmlControlChars(prod.partNumber || prod.model || sku).trim(), 70) || sku;
+    const priceTier = price < 500 ? "under_500" : price <= 1500 ? "500_to_1500" : "over_1500";
+    const catLabel = truncateAtWordBoundary(thaiCatLabel, 100);
 
     itemsXml.push(
       [
@@ -423,6 +546,9 @@ const buildMerchantFeedXml = ({ products = [], siteUrl = SITE_URL } = {}) => {
         "      <g:condition>new</g:condition>",
         `      <g:brand>${escapeXml(brand)}</g:brand>`,
         "      <g:identifier_exists>no</g:identifier_exists>",
+        `      <g:mpn>${escapeXml(mpn)}</g:mpn>`,
+        `      <g:custom_label_0>${escapeXml(catLabel)}</g:custom_label_0>`,
+        `      <g:custom_label_1>${priceTier}</g:custom_label_1>`,
         `      <g:google_product_category>${escapeXml(googleCatId)}</g:google_product_category>`,
         `      <g:product_type>${escapeXml(`อะไหล่โน๊ตบุ๊ค > ${thaiCatLabel}`)}</g:product_type>`,
         "    </item>"
@@ -449,6 +575,120 @@ const buildMerchantFeedXml = ({ products = [], siteUrl = SITE_URL } = {}) => {
  */
 const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
   const cleanPath = String(pathname || "/").split("?")[0].split("#")[0];
+
+  if (cleanPath === "/" || cleanPath === "") {
+    const title = "DH-Servicehub (DH Notebook) | รวมร้านซ่อมคอม โน๊ตบุ๊คใกล้ฉัน และอะไหล่โน๊ตบุ๊คครบวงจร";
+    const description =
+      "DH-Servicehub (DH Notebook) ศูนย์รวมร้านซ่อมคอมพิวเตอร์-โน๊ตบุ๊คใกล้คุณทั่วไทย ค้นหาร้านซ่อมบอร์ด เปลี่ยนจอ MacBook และคลังอะไหล่โน๊ตบุ๊คคุณภาพ หน้าจอ คีย์บอร์ด สายชาร์จ พัดลม จัดส่งทั่วประเทศ";
+    const canonical = buildCanonical("/", siteUrl);
+
+    const homeFaqs = [
+      {
+        question: "หาร้านซ่อมคอมหรือร้านซ่อมโน๊ตบุ๊คใกล้ฉันบน DH-Servicehub ได้อย่างไร?",
+        answer: "เข้าหน้าค้นหาช่าง (/providers) แล้วกดปุ่ม \"เรียงตามร้านใกล้ฉัน\" เพื่อใช้พิกัด GPS เรียงร้านซ่อมคอมและโน๊ตบุ๊คพาร์ทเนอร์ที่ใกล้ที่สุด พร้อมกรองตามอาการเสียได้ทันที"
+      },
+      {
+        question: "ไม่รู้รุ่นอะไหล่โน๊ตบุ๊คที่ต้องใช้ จะเช็คยังไง?",
+        answer: "สามารถใช้โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊คฟรีที่หน้า /hardware-scanner เพื่อตรวจสอบรุ่นเครื่องและสเปค หรือทัก LINE OA @dhnotebook เพื่อส่งรูปให้ทีมช่างช่วยเทียบอะไหล่ที่ตรงสเปกหรือใกล้เคียงที่ใช้แทนกันได้"
+      },
+      {
+        question: "DH Notebook มีอะไหล่โน๊ตบุ๊คประเภทไหนบ้าง?",
+        answer: "มีอะไหล่โน๊ตบุ๊คครบวงจร เช่น หน้าจอโน๊ตบุ๊ค คีย์บอร์ด สายชาร์จ อะแดปเตอร์ พัดลมระบายความร้อน บานพับ สายแพรจอ และลำโพง พร้อมจัดส่งทั่วประเทศไทย"
+      },
+      {
+        question: "ร้านซ่อมคอมพาร์ทเนอร์ใน DH-Servicehub ติดต่อโดยตรงได้ไหม?",
+        answer: "ติดต่อได้โดยตรงทุกร้าน ในหน้าโปรไฟล์ร้านค้า (/store/:id) มีเบอร์โทรศัพท์ ปุ่มเปิด Google Maps, LINE และ Messenger ของร้านนั้นๆ ครบถ้วน"
+      }
+    ];
+
+    const fallbackCategories = ["panel", "keyboard", "adapter", "cooling", "cable", "hinge", "built in audio"];
+    const catSet = new Set();
+    (Array.isArray(data.categories) ? data.categories : []).forEach((c) => {
+      const raw = c && (c.type || c.name);
+      if (!raw || BATTERY_EXCLUSION_RE.test(String(raw))) return;
+      const canonicalCat = resolveCategoryAlias(raw);
+      if (canonicalCat && !BATTERY_EXCLUSION_RE.test(canonicalCat)) catSet.add(canonicalCat);
+    });
+    if (catSet.size === 0) {
+      fallbackCategories.forEach((c) => catSet.add(c));
+    }
+    const categoryLinksHtml = Array.from(catSet)
+      .map((cat) => `<li><a href="/category/${encodeURIComponent(cat)}">${escapeHtml(getCategoryThaiLabel(cat))}</a></li>`)
+      .join("");
+
+    const provinceCounts = new Map();
+    (Array.isArray(data.partners) ? data.partners : []).forEach((p) => {
+      if (!p || p.isActive === false || Number(p.points || 0) <= 0) return;
+      const prov = extractProvinceFromPartner(p);
+      if (prov) provinceCounts.set(prov, (provinceCounts.get(prov) || 0) + 1);
+    });
+    const provinceLinksHtml = provinceCounts.size > 0
+      ? `<section><h2>ร้านซ่อมคอมและโน๊ตบุ๊คตามจังหวัด</h2><ul>${Array.from(provinceCounts.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 20)
+          .map(([prov, count]) => `<li><a href="/providers/province/${encodeURIComponent(prov)}">ร้านซ่อมคอม จ.${escapeHtml(prov)} (${count})</a></li>`)
+          .join("")}</ul></section>`
+      : "";
+
+    const semanticHtml = [
+      `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif">`,
+      `<h1>DH-Servicehub (DH Notebook) — ศูนย์รวมร้านซ่อมคอม โน๊ตบุ๊คใกล้ฉัน และอะไหล่โน๊ตบุ๊คครบวงจร</h1>`,
+      `<p>${escapeHtml(description)}</p>`,
+      `<section><h2>บริการหลัก 2 ด้านของ DH-Servicehub</h2><ul>`,
+      `<li><a href="/providers">ค้นหาร้านซ่อมคอมและโน๊ตบุ๊คใกล้ฉันทั่วไทย (/providers)</a> — เรียงตามพิกัด GPS และกรองตามอาการเสีย</li>`,
+      `<li><a href="/categories">สั่งซื้ออะไหล่โน๊ตบุ๊คที่ตรงสเปกหรือใกล้เคียงที่ใช้แทนกันได้ (/categories)</a> — หน้าจอ คีย์บอร์ด สายชาร์จ พัดลม บานพับ สายแพร ลำโพง</li>`,
+      `<li><a href="/hardware-scanner">โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊คฟรี (/hardware-scanner)</a> — ช่วยเช็กรหัสหน้าจอและรุ่นเครื่องก่อนสั่งซื้อ</li>`,
+      `</ul></section>`,
+      `<section><h2>หมวดหมู่อะไหล่โน๊ตบุ๊คยอดนิยม</h2><ul>${categoryLinksHtml}</ul></section>`,
+      provinceLinksHtml,
+      `<p><a href="/guides">คู่มือเช็กอาการเสียและวิธีเทียบอะไหล่</a> · <a href="/info/help-center">ศูนย์ช่วยเหลือ</a> · <a href="/info/after-sales">นโยบายรับประกัน</a> · <a href="/info/about-dh">เกี่ยวกับ DH Notebook</a></p>`,
+      `</main>`
+    ].filter(Boolean).join("");
+
+    return {
+      status: 200,
+      noindex: false,
+      title,
+      description,
+      canonical,
+      ogType: "website",
+      ogImage: DEFAULT_OG_IMAGE,
+      jsonLdList: [
+        {
+          "@context": "https://schema.org",
+          "@type": "Organization",
+          name: "DH Notebook (DH-Servicehub)",
+          alternateName: ["DH Notebook", "DH-Servicehub"],
+          url: canonical,
+          logo: DEFAULT_OG_IMAGE,
+          description: "ศูนย์รวมร้านซ่อมคอมพิวเตอร์-โน๊ตบุ๊คทั่วไทย และคลังอะไหล่โน๊ตบุ๊คคุณภาพครบวงจร",
+          areaServed: { "@type": "Country", name: "Thailand" },
+          sameAs: [
+            "https://www.dhnotebook.com/",
+            "https://www.facebook.com/dhnotebookonlineshop",
+            "https://line.me/R/ti/p/@dhnotebook",
+            "https://m.me/dhnotebook"
+          ]
+        },
+        {
+          "@context": "https://schema.org",
+          "@type": "WebSite",
+          name: "DH-Servicehub (DH Notebook)",
+          url: canonical
+        },
+        {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: homeFaqs.map((f) => ({
+            "@type": "Question",
+            name: f.question,
+            acceptedAnswer: { "@type": "Answer", text: f.answer }
+          }))
+        }
+      ],
+      semanticHtml
+    };
+  }
 
   if (cleanPath === "/providers") {
     const partners = Array.isArray(data.partners) ? data.partners : [];
@@ -523,13 +763,105 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
   }
 
   if (cleanPath.startsWith("/providers/province/")) {
-    const rawProv = cleanPath.slice("/providers/province/".length);
+    const segments = cleanPath
+      .slice("/providers/province/".length)
+      .split("/")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const rawProv = segments[0] || "";
     const canonicalProvince = normalizeProvinceParam(rawProv);
-    const partners = Array.isArray(data.partners) ? data.partners : [];
-    const matched = canonicalProvince
+    const partners = sortPartnersByCreditDesc(
+      (Array.isArray(data.partners) ? data.partners : []).filter((p) => p && p.isActive !== false)
+    );
+    const provinceMatched = canonicalProvince
       ? partners.filter((p) => extractProvinceFromPartner(p) === canonicalProvince)
       : [];
 
+    if (segments.length >= 2) {
+      const canonicalDistrict = normalizeDistrictParam(segments[1] || "");
+      const districtMatched = canonicalDistrict
+        ? provinceMatched.filter((p) => extractDistrictFromPartner(p) === canonicalDistrict)
+        : [];
+
+      if (!canonicalProvince || !canonicalDistrict || districtMatched.length === 0) {
+        return {
+          status: 404,
+          noindex: true,
+          title: "ไม่พบร้านซ่อมคอมในเขต/อำเภอนี้ | DH-Servicehub",
+          description: "ไม่พบข้อมูลร้านซ่อมคอมพิวเตอร์ในเขต/อำเภอที่ระบุ ลองดูร้านซ่อมคอมทั้งหมดในจังหวัด",
+          canonical: buildCanonical(cleanPath, siteUrl),
+          ogType: "website",
+          ogImage: DEFAULT_OG_IMAGE,
+          jsonLdList: [],
+          semanticHtml: `<main style="max-width:720px;margin:24px auto;padding:16px;font-family:sans-serif"><h1>ไม่พบร้านซ่อมคอมในเขต/อำเภอนี้</h1><p><a href="/providers">ดูร้านซ่อมคอมทั้งหมดทั่วไทย</a></p></main>`
+        };
+      }
+
+      const title = `ร้านซ่อมคอม โน๊ตบุ๊ค ${canonicalDistrict} จ.${canonicalProvince} (${districtMatched.length} ร้าน) | DH-Servicehub`;
+      const description = `รวม ${districtMatched.length} ร้านซ่อมคอมพิวเตอร์และโน๊ตบุ๊คย่าน${canonicalDistrict} จังหวัด${canonicalProvince} ซ่อมบอร์ด เปลี่ยนจอ MacBook อัปเกรด SSD/RAM พร้อมเบอร์โทรและพิกัด Google Maps`;
+      const canonical = buildCanonical(
+        `/providers/province/${encodeURIComponent(canonicalProvince)}/${encodeURIComponent(canonicalDistrict)}`,
+        siteUrl
+      );
+
+      const itemList = {
+        "@context": "https://schema.org",
+        "@type": "ItemList",
+        name: `ร้านซ่อมคอมและร้านซ่อมโน๊ตบุ๊ค ${canonicalDistrict} จ.${canonicalProvince}`,
+        numberOfItems: Math.min(districtMatched.length, 100),
+        itemListElement: districtMatched.slice(0, 100).map((p, idx) => {
+          const storeUrl = buildCanonical(`/store/${encodeURIComponent(String(p.id || p.partnerId || ""))}`, siteUrl);
+          return {
+            "@type": "ListItem",
+            position: idx + 1,
+            url: storeUrl,
+            item: {
+              "@type": "ComputerRepair",
+              name: p.storeName || p.partnerName || "ร้านซ่อมคอมพาร์ทเนอร์",
+              url: storeUrl,
+              ...(p.services ? { description: p.services } : {}),
+              ...(p.phone ? { telephone: p.phone } : {}),
+              ...(buildPostalAddress(p) ? { address: buildPostalAddress(p) } : {})
+            }
+          };
+        })
+      };
+
+      const listItemsHtml = districtMatched
+        .map((p) => {
+          const id = encodeURIComponent(String(p.id || p.partnerId || ""));
+          const name = escapeHtml(p.storeName || p.partnerName || "ร้านซ่อมคอมพาร์ทเนอร์");
+          const services = escapeHtml(p.services || "บริการซ่อมคอมพิวเตอร์และโน๊ตบุ๊ค");
+          const address = p.address ? `<p>${escapeHtml(p.address)}</p>` : "";
+          const phone = p.phone ? `<p>โทร: ${escapeHtml(p.phone)}</p>` : "";
+          return `<li><article><h2><a href="/store/${id}">${name}</a></h2><p>${services}</p>${address}${phone}</article></li>`;
+        })
+        .join("");
+
+      const semanticHtml = `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif"><h1>ร้านซ่อมคอมและโน๊ตบุ๊ค ${escapeHtml(canonicalDistrict)} จ.${escapeHtml(canonicalProvince)} (${districtMatched.length} ร้าน)</h1><p>${escapeHtml(description)}</p><ul>${listItemsHtml}</ul><p><a href="/providers/province/${encodeURIComponent(canonicalProvince)}">ดูทุกร้านใน จ.${escapeHtml(canonicalProvince)}</a> · <a href="/providers">ดูร้านซ่อมคอมทั้งหมดทั่วไทย</a></p></main>`;
+
+      return {
+        status: 200,
+        noindex: false,
+        title,
+        description,
+        canonical,
+        ogType: "website",
+        ogImage: DEFAULT_OG_IMAGE,
+        jsonLdList: [
+          getBreadcrumbJsonLd([
+            { name: "หน้าหลัก", path: "/" },
+            { name: "ค้นหาช่างและร้านซ่อมคอม", path: "/providers" },
+            { name: `จ.${canonicalProvince}`, path: `/providers/province/${encodeURIComponent(canonicalProvince)}` },
+            { name: canonicalDistrict, path: `/providers/province/${encodeURIComponent(canonicalProvince)}/${encodeURIComponent(canonicalDistrict)}` }
+          ], siteUrl),
+          itemList
+        ],
+        semanticHtml
+      };
+    }
+
+    const matched = provinceMatched;
     if (!canonicalProvince || matched.length === 0) {
       return {
         status: 404,
@@ -543,6 +875,20 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
         semanticHtml: `<main style="max-width:720px;margin:24px auto;padding:16px;font-family:sans-serif"><h1>ไม่พบร้านซ่อมคอมในจังหวัดนี้</h1><p><a href="/providers">ดูร้านซ่อมคอมทั้งหมดทั่วไทย</a></p></main>`
       };
     }
+
+    const districtCountsMap = new Map();
+    matched.forEach((p) => {
+      const dist = extractDistrictFromPartner(p);
+      if (dist) districtCountsMap.set(dist, (districtCountsMap.get(dist) || 0) + 1);
+    });
+    const highDensityDistricts = Array.from(districtCountsMap.entries())
+      .filter(([, count]) => count >= MIN_SITEMAP_DISTRICT_SHOPS)
+      .sort((a, b) => b[1] - a[1]);
+    const districtNavHtml = highDensityDistricts.length > 0
+      ? `<nav aria-label="เลือกดูร้านซ่อมตามเขต/อำเภอ"><h2>เลือกดูร้านซ่อมตามเขต/อำเภอ</h2><ul>${highDensityDistricts
+          .map(([dist, count]) => `<li><a href="/providers/province/${encodeURIComponent(canonicalProvince)}/${encodeURIComponent(dist)}">ร้านซ่อมคอม ${escapeHtml(dist)} (${count})</a></li>`)
+          .join("")}</ul></nav>`
+      : "";
 
     const title = `รวมร้านซ่อมคอม ร้านซ่อมโน๊ตบุ๊ค จ.${canonicalProvince} (${matched.length} ร้าน) | DH-Servicehub`;
     const description = `รวม ${matched.length} ร้านซ่อมคอมพิวเตอร์และโน๊ตบุ๊คในจังหวัด${canonicalProvince} ซ่อมบอร์ด เปลี่ยนจอ MacBook อัปเกรด SSD/RAM พร้อมเบอร์โทรและพิกัด Google Maps`;
@@ -582,7 +928,7 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
       })
       .join("");
 
-    const semanticHtml = `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif"><h1>ร้านซ่อมคอมและโน๊ตบุ๊ค จ.${escapeHtml(canonicalProvince)} (${matched.length} ร้าน)</h1><p>${escapeHtml(description)}</p><ul>${listItemsHtml}</ul><p><a href="/providers">ดูร้านซ่อมคอมทั้งหมดทั่วไทย</a> · <a href="/categories">หมวดหมู่อะไหล่โน๊ตบุ๊ค</a></p></main>`;
+    const semanticHtml = `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif"><h1>ร้านซ่อมคอมและโน๊ตบุ๊ค จ.${escapeHtml(canonicalProvince)} (${matched.length} ร้าน)</h1><p>${escapeHtml(description)}</p>${districtNavHtml}<ul>${listItemsHtml}</ul><p><a href="/providers">ดูร้านซ่อมคอมทั้งหมดทั่วไทย</a> · <a href="/categories">หมวดหมู่อะไหล่โน๊ตบุ๊ค</a></p></main>`;
 
     return {
       status: 200,
@@ -822,13 +1168,129 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
   }
 
   if (cleanPath.startsWith("/category/")) {
-    const rawType = decodeURIComponent(cleanPath.slice("/category/".length)).trim();
+    const segments = cleanPath
+      .slice("/category/".length)
+      .split("/")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const rawType = decodeURIComponent(segments[0] || "").trim();
     const canonicalType = resolveCategoryAlias(rawType);
     const thaiLabel = getCategoryThaiLabel(canonicalType);
+
+    if (segments.length >= 2) {
+      const rawBrand = decodeURIComponent(segments[1] || "").trim();
+      const brandEntry = normalizeBrandParam(rawBrand);
+      const sourceItems = Array.isArray(data.categoryItems)
+        ? data.categoryItems
+        : (Array.isArray(data.items) ? data.items : []);
+      const validCatItems = sourceItems.filter(
+        (p) => p && p.isActive !== false && !isBatteryProduct(p)
+      );
+      const matchedItems = brandEntry
+        ? validCatItems.filter((p) => matchesProductBrand(p, brandEntry.slug))
+        : [];
+
+      if (!canonicalType || BATTERY_EXCLUSION_RE.test(canonicalType) || !brandEntry || matchedItems.length === 0) {
+        return {
+          status: 404,
+          noindex: true,
+          title: "ไม่พบหมวดหมู่อะไหล่ที่ระบุ | DH-Servicehub",
+          description: "ไม่พบอะไหล่โน๊ตบุ๊คตามหมวดหมู่และยี่ห้อที่ระบุ",
+          canonical: buildCanonical(cleanPath, siteUrl),
+          ogType: "website",
+          ogImage: DEFAULT_OG_IMAGE,
+          jsonLdList: [],
+          semanticHtml: `<main style="max-width:720px;margin:24px auto;padding:16px;font-family:sans-serif"><h1>ไม่พบอะไหล่ในหมวดหมู่และยี่ห้อนี้</h1><p><a href="/categories">ดูหมวดหมู่อะไหล่ทั้งหมด</a> · <a href="/providers">ค้นหาร้านซ่อมคอมใกล้ฉัน</a></p></main>`
+        };
+      }
+
+      const seoContent = buildBrandCategorySeoContent(canonicalType, thaiLabel, brandEntry, matchedItems.length);
+      const canonical = buildCanonical(
+        `/category/${encodeURIComponent(canonicalType)}/${encodeURIComponent(brandEntry.slug)}`,
+        siteUrl
+      );
+
+      const siblingBrands = BRAND_CATALOG.map((b) => ({
+        ...b,
+        count: validCatItems.filter((p) => matchesProductBrand(p, b.slug)).length
+      })).filter((b) => b.count > 0 && b.slug !== brandEntry.slug);
+
+      const siblingNavHtml = siblingBrands.length > 0
+        ? `<nav aria-label="ยี่ห้ออื่นในหมวด ${escapeHtml(thaiLabel)}"><h2>เลือกดูยี่ห้ออื่น</h2><ul>${siblingBrands
+            .map((b) => `<li><a href="/category/${encodeURIComponent(canonicalType)}/${encodeURIComponent(b.slug)}">${escapeHtml(thaiLabel)} ${escapeHtml(b.displayName)} (${b.count})</a></li>`)
+            .join("")}</ul></nav>`
+        : "";
+
+      const seriesHtml = `<p>รุ่นยอดนิยมที่รองรับ: ${escapeHtml(brandEntry.popularSeries.join(", "))}</p>`;
+      const listHtml = matchedItems
+        .slice(0, 200)
+        .map((p) => `<li><a href="/product/${encodeURIComponent(String(p.sku || p.id || ""))}">${escapeHtml(p.name || p.sku || "")}</a></li>`)
+        .join("");
+      const faqHtml = `<section><h2>คำถามที่พบบ่อยเกี่ยวกับ ${escapeHtml(seoContent.h1)}</h2>${seoContent.faqs
+        .map((f) => `<article><h3>${escapeHtml(f.question)}</h3><p>${escapeHtml(f.answer)}</p></article>`)
+        .join("")}</section>`;
+
+      const itemListJsonLd = {
+        "@context": "https://schema.org",
+        "@type": "ItemList",
+        name: seoContent.h1,
+        numberOfItems: Math.min(matchedItems.length, 50),
+        itemListElement: matchedItems.slice(0, 50).map((p, idx) => ({
+          "@type": "ListItem",
+          position: idx + 1,
+          url: buildCanonical(`/product/${encodeURIComponent(String(p.sku || p.id || ""))}`, siteUrl),
+          name: p.name || p.sku || ""
+        }))
+      };
+
+      const faqJsonLd = {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: seoContent.faqs.map((f) => ({
+          "@type": "Question",
+          name: f.question,
+          acceptedAnswer: { "@type": "Answer", text: f.answer }
+        }))
+      };
+
+      const semanticHtml = `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif"><h1>${escapeHtml(seoContent.h1)} (${matchedItems.length} รายการ)</h1><p>${escapeHtml(seoContent.directAnswer)}</p>${seriesHtml}<ul>${listHtml}</ul>${siblingNavHtml}${faqHtml}<p><a href="/category/${encodeURIComponent(canonicalType)}">ดู${escapeHtml(thaiLabel)}ทุกยี่ห้อ</a> · <a href="/hardware-scanner">สแกนเช็กรุ่นฟรี</a> · <a href="/providers">หาร้านซ่อมคอมใกล้ฉัน</a></p></main>`;
+
+      return {
+        status: 200,
+        noindex: false,
+        title: seoContent.title,
+        description: seoContent.description,
+        canonical,
+        ogType: "website",
+        ogImage: DEFAULT_OG_IMAGE,
+        jsonLdList: [
+          { "@context": "https://schema.org", "@type": "CollectionPage", name: seoContent.title, description: seoContent.description, url: canonical },
+          itemListJsonLd,
+          faqJsonLd,
+          getBreadcrumbJsonLd([
+            { name: "หน้าหลัก", path: "/" },
+            { name: "หมวดหมู่อะไหล่", path: "/categories" },
+            { name: thaiLabel, path: `/category/${encodeURIComponent(canonicalType)}` },
+            { name: brandEntry.displayName, path: `/category/${encodeURIComponent(canonicalType)}/${encodeURIComponent(brandEntry.slug)}` }
+          ], siteUrl)
+        ],
+        semanticHtml
+      };
+    }
+
     const items = Array.isArray(data.items) ? data.items : [];
     const title = `${thaiLabel} | อะไหล่โน๊ตบุ๊ค DH-Servicehub`;
     const description = `เลือกซื้อ ${thaiLabel} คุณภาพสูงจาก DH Notebook (DH-Servicehub) จัดส่งรวดเร็วทั่วประเทศ`;
     const canonical = buildCanonical(`/category/${encodeURIComponent(canonicalType)}`, siteUrl);
+    const brandLinks = BRAND_CATALOG.map((b) => ({
+      ...b,
+      count: items.filter((p) => matchesProductBrand(p, b.slug)).length
+    })).filter((b) => b.count > 0);
+    const brandNavHtml = brandLinks.length > 0
+      ? `<nav aria-label="เลือกตามยี่ห้อโน๊ตบุ๊ค"><h2>เลือกตามยี่ห้อ</h2><ul>${brandLinks
+          .map((b) => `<li><a href="/category/${encodeURIComponent(canonicalType)}/${encodeURIComponent(b.slug)}">${escapeHtml(thaiLabel)} ${escapeHtml(b.displayName)} (${b.count})</a></li>`)
+          .join("")}</ul></nav>`
+      : "";
     const listHtml = items
       .slice(0, 300)
       .map((p) => `<li><a href="/product/${encodeURIComponent(String(p.sku || p.id || ""))}">${escapeHtml(p.name || p.sku || "")}</a></li>`)
@@ -850,7 +1312,7 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
           { name: thaiLabel, path: `/category/${encodeURIComponent(canonicalType)}` }
         ], siteUrl)
       ],
-      semanticHtml: `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif"><h1>${escapeHtml(thaiLabel)}</h1><p>${escapeHtml(description)}</p><ul>${listHtml}</ul></main>`
+      semanticHtml: `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif"><h1>${escapeHtml(thaiLabel)}</h1><p>${escapeHtml(description)}</p>${brandNavHtml}<ul>${listHtml}</ul></main>`
     };
   }
 
@@ -925,18 +1387,155 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
     };
   }
 
+  if (cleanPath === "/guides") {
+    const title = "คู่มือเช็กอาการเสีย & วิธีเทียบอะไหล่โน๊ตบุ๊ค | DH-Servicehub";
+    const description =
+      "รวมคู่มือเช็กอาการเสียโน๊ตบุ๊ค วิธีดูรหัสหน้าจอ 30/40 Pin สายชาร์จ คีย์บอร์ด พัดลม และบานพับ เพื่อเทียบอะไหล่ที่ตรงสเปกหรือใกล้เคียงที่ใช้แทนกันได้";
+    const canonical = buildCanonical("/guides", siteUrl);
+    const listHtml = SEO_GUIDES.map(
+      (g) =>
+        `<li><article><h2><a href="/guides/${encodeURIComponent(g.slug)}">${escapeHtml(g.title)}</a></h2><p>${escapeHtml(g.directAnswer)}</p></article></li>`
+    ).join("");
+    const itemListJsonLd = {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      name: title,
+      numberOfItems: SEO_GUIDES.length,
+      itemListElement: SEO_GUIDES.map((g, idx) => ({
+        "@type": "ListItem",
+        position: idx + 1,
+        url: buildCanonical(`/guides/${encodeURIComponent(g.slug)}`, siteUrl),
+        name: g.title
+      }))
+    };
+
+    return {
+      status: 200,
+      noindex: false,
+      title,
+      description,
+      canonical,
+      ogType: "website",
+      ogImage: DEFAULT_OG_IMAGE,
+      jsonLdList: [
+        { "@context": "https://schema.org", "@type": "CollectionPage", name: title, description, url: canonical },
+        itemListJsonLd,
+        getBreadcrumbJsonLd([
+          { name: "หน้าหลัก", path: "/" },
+          { name: "คู่มือเช็กอาการ & อะไหล่", path: "/guides" }
+        ], siteUrl)
+      ],
+      semanticHtml: `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif"><h1>คู่มือเช็กอาการเสีย &amp; วิธีเทียบอะไหล่โน๊ตบุ๊ค</h1><p>${escapeHtml(description)}</p><ul>${listHtml}</ul><p><a href="/hardware-scanner">สแกนเช็กรุ่นฟรี</a> · <a href="/providers">ค้นหาร้านซ่อมคอมใกล้ฉัน</a></p></main>`
+    };
+  }
+
+  if (cleanPath.startsWith("/guides/")) {
+    const slug = decodeURIComponent(cleanPath.slice("/guides/".length)).trim().toLowerCase();
+    const guide = getGuideBySlug(slug);
+    if (!guide) {
+      return {
+        status: 404,
+        noindex: true,
+        title: "ไม่พบคู่มือที่ระบุ | DH-Servicehub",
+        description: "ไม่พบคู่มือเช็กอาการเสียหรือวิธีเทียบอะไหล่ที่คุณต้องการ",
+        canonical: buildCanonical(cleanPath, siteUrl),
+        ogType: "website",
+        ogImage: DEFAULT_OG_IMAGE,
+        jsonLdList: [],
+        semanticHtml: `<main style="max-width:720px;margin:24px auto;padding:16px;font-family:sans-serif"><h1>ไม่พบคู่มือที่ระบุ</h1><p><a href="/guides">ดูคู่มือเช็กอาการเสียทั้งหมด</a> · <a href="/providers">ค้นหาร้านซ่อมคอมใกล้ฉัน</a></p></main>`
+      };
+    }
+
+    const title = `${guide.title} | DH-Servicehub`;
+    const canonical = buildCanonical(`/guides/${encodeURIComponent(guide.slug)}`, siteUrl);
+    const tableRowsHtml = guide.diagnosticTable
+      .map(
+        (r) =>
+          `<tr><td>${escapeHtml(r.symptom)}</td><td>${escapeHtml(r.likelyCause)}</td><td>${escapeHtml(r.recommendedAction)}</td></tr>`
+      )
+      .join("");
+    const stepsHtml = guide.steps
+      .map((s) => `<li><h3>${escapeHtml(s.title)}</h3><p>${escapeHtml(s.detail)}</p></li>`)
+      .join("");
+    const faqsHtml = guide.faqs
+      .map((f) => `<article><h3>${escapeHtml(f.question)}</h3><p>${escapeHtml(f.answer)}</p></article>`)
+      .join("");
+
+    const jsonLdList = [
+      {
+        "@context": "https://schema.org",
+        "@type": "Article",
+        headline: guide.title,
+        description: guide.description,
+        dateModified: guide.updatedAt,
+        author: { "@type": "Organization", name: "DH Notebook (DH-Servicehub)" },
+        publisher: { "@type": "Organization", name: "DH Notebook (DH-Servicehub)", logo: DEFAULT_OG_IMAGE },
+        mainEntityOfPage: canonical
+      },
+      {
+        "@context": "https://schema.org",
+        "@type": "HowTo",
+        name: guide.title,
+        description: guide.description,
+        step: guide.steps.map((s, idx) => ({
+          "@type": "HowToStep",
+          position: idx + 1,
+          name: s.title,
+          text: s.detail
+        }))
+      },
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: guide.faqs.map((f) => ({
+          "@type": "Question",
+          name: f.question,
+          acceptedAnswer: { "@type": "Answer", text: f.answer }
+        }))
+      },
+      getBreadcrumbJsonLd([
+        { name: "หน้าหลัก", path: "/" },
+        { name: "คู่มือเช็กอาการ & อะไหล่", path: "/guides" },
+        { name: guide.shortTitle, path: `/guides/${encodeURIComponent(guide.slug)}` }
+      ], siteUrl)
+    ];
+
+    const semanticHtml = [
+      `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif">`,
+      `<h1>${escapeHtml(guide.title)}</h1>`,
+      `<section><h2>คำตอบสรุปใน 30 วินาที</h2><p>${escapeHtml(guide.directAnswer)}</p></section>`,
+      `<section><h2>ตารางเทียบอาการเบื้องต้น</h2><table><thead><tr><th>อาการที่พบ</th><th>สาเหตุที่เป็นไปได้</th><th>แนวทางแก้ไข</th></tr></thead><tbody>${tableRowsHtml}</tbody></table></section>`,
+      `<section><h2>ขั้นตอนตรวจสอบและเทียบอะไหล่</h2><ol>${stepsHtml}</ol></section>`,
+      `<section><h2>คำถามที่พบบ่อย</h2>${faqsHtml}</section>`,
+      `<p><a href="${escapeHtml(guide.relatedCategoryPath)}">${escapeHtml(guide.relatedCategoryLabel)}</a> · <a href="/hardware-scanner">สแกนเช็กรุ่นฟรี</a> · <a href="/providers">ค้นหาร้านซ่อมคอมใกล้ฉัน</a> · <a href="/guides">กลับหน้ารวมคู่มือ</a></p>`,
+      `</main>`
+    ].join("");
+
+    return {
+      status: 200,
+      noindex: false,
+      title,
+      description: guide.description,
+      canonical,
+      ogType: "article",
+      ogImage: DEFAULT_OG_IMAGE,
+      jsonLdList,
+      semanticHtml
+    };
+  }
+
   // /hardware-scanner or fallback
   const canonical = buildCanonical("/hardware-scanner", siteUrl);
-  const title = "โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊ค หาอะไหล่ตรงรุ่นฟรี | DH-Servicehub";
-  const description = "ดาวน์โหลด DH Hardware Scanner ฟรี เพื่อตรวจสอบรุ่นหน้าจอ เมนบอร์ด แรม และฮาร์ดดิสก์ สำหรับเทียบหาอะไหล่โน๊ตบุ๊คตรงรุ่นได้แม่นยำ";
+  const title = "โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊ค ช่วยเทียบอะไหล่ฟรี | DH-Servicehub";
+  const description = "ดาวน์โหลด DH Hardware Scanner ฟรี เพื่อตรวจสอบรุ่นหน้าจอ เมนบอร์ด แรม และฮาร์ดดิสก์ สำหรับเทียบหาอะไหล่โน๊ตบุ๊คที่ตรงสเปกหรือใกล้เคียงที่ใช้แทนกันได้";
 
   const scannerFaqs = [
     {
       question: "วิธีเช็กรุ่นหน้าจอโน๊ตบุ๊ค (Part Number / Pin / Hz) ก่อนสั่งซื้อทำอย่างไร?",
-      answer: "ใช้โปรแกรม DH Hardware Scanner บนหน้า /hardware-scanner เพื่ออ่านรหัส Panel หน้าจอได้โดยไม่ต้องแกะเครื่อง แล้วนำรหัสไปค้นหาหรือทัก LINE @dhnotebook ให้ทีมช่างเทียบสเปก 30 Pin / 40 Pin และความถี่ Hz ให้ตรงรุ่น"
+      answer: "ใช้โปรแกรม DH Hardware Scanner บนหน้า /hardware-scanner เพื่ออ่านรหัส Panel หน้าจอได้โดยไม่ต้องแกะเครื่อง แล้วนำรหัสไปค้นหาหรือทัก LINE @dhnotebook ให้ทีมช่างเทียบสเปก 30 Pin / 40 Pin และความถี่ Hz ที่ใช้แทนกันได้"
     },
     {
-      question: "วิธีดูสเปกสายชาร์จโน๊ตบุ๊ค (โวลต์ V / แอมป์ A / ขนาดหัวแจ็ค) ให้ตรงรุ่น?",
+      question: "วิธีดูสเปกสายชาร์จโน๊ตบุ๊ค (โวลต์ V / แอมป์ A / ขนาดหัวแจ็ค) ให้เหมาะกับเครื่อง?",
       answer: "ดูค่า Output (เช่น 19V 3.42A) บนฉลากอะแดปเตอร์ตัวเดิมหรือใต้เครื่องโน๊ตบุ๊ค พร้อมเทียบขนาดหัวแจ็ค แล้วเลือกดูในหมวดสายชาร์จ (/category/adapter) หรือส่งรูปให้แอดมินช่วยเช็กให้ได้"
     },
     {
@@ -1105,7 +1704,12 @@ exports.serveSitemap = onRequest(
         partners: partnersSnap.exists ? partnersSnap.data()?.items : [],
         categories: categoriesSnap.exists ? categoriesSnap.data()?.items : [],
         products: productsSnap.exists ? productsSnap.data()?.items : [],
-        siteUrl: SITE_URL
+        siteUrl: SITE_URL,
+        lastmods: {
+          partners: partnersSnap.exists ? partnersSnap.data()?.generatedAt : null,
+          categories: categoriesSnap.exists ? categoriesSnap.data()?.generatedAt : null,
+          products: productsSnap.exists ? productsSnap.data()?.generatedAt : null
+        }
       });
 
       sitemapCache = { xml, expiresAt: now + SITEMAP_TTL_MS };
@@ -1167,7 +1771,14 @@ exports.seoRender = onRequest(
       let data = getCachedRouteData(cleanPath);
       if (!data) {
         data = {};
-        if (cleanPath === "/providers" || cleanPath.startsWith("/providers/province/")) {
+        if (cleanPath === "/" || cleanPath === "") {
+          const [catSnap, partnersSnap] = await Promise.all([
+            db.collection("catalogs").doc("categories_index").get(),
+            db.collection("catalogs").doc("active_partners_bundle").get()
+          ]);
+          data.categories = catSnap.exists && Array.isArray(catSnap.data()?.items) ? catSnap.data().items : [];
+          data.partners = partnersSnap.exists && Array.isArray(partnersSnap.data()?.items) ? partnersSnap.data().items : [];
+        } else if (cleanPath === "/providers" || cleanPath.startsWith("/providers/province/")) {
           const snap = await db.collection("catalogs").doc("active_partners_bundle").get();
           data.partners = snap.exists && Array.isArray(snap.data()?.items) ? snap.data().items : [];
         } else if (cleanPath.startsWith("/store/")) {
@@ -1189,11 +1800,30 @@ exports.seoRender = onRequest(
           const snap = await db.collection("catalogs").doc("categories_index").get();
           data.categories = snap.exists && Array.isArray(snap.data()?.items) ? snap.data().items : [];
         } else if (cleanPath.startsWith("/category/")) {
-          const rawType = decodeURIComponent(cleanPath.slice("/category/".length)).trim();
+          const segments = cleanPath
+            .slice("/category/".length)
+            .split("/")
+            .map((s) => s.trim())
+            .filter(Boolean);
+          const rawType = decodeURIComponent(segments[0] || "").trim();
           const canonicalType = resolveCategoryAlias(rawType);
           if (canonicalType) {
-            const snap = await db.collection("catalogs").doc(`cat_${canonicalType}`).get();
-            data.items = snap.exists && Array.isArray(snap.data()?.items) ? snap.data().items : [];
+            if (segments.length >= 2) {
+              let allCatalogItems = getCachedRouteData("__catalog_storefront_search__");
+              if (!allCatalogItems) {
+                const catalogSnap = await db.collection("catalogs").doc("storefront_search_catalog").get();
+                allCatalogItems = catalogSnap.exists && Array.isArray(catalogSnap.data()?.items)
+                  ? catalogSnap.data().items
+                  : [];
+                setCachedRouteData("__catalog_storefront_search__", allCatalogItems);
+              }
+              data.categoryItems = allCatalogItems.filter(
+                (item) => resolveCategoryAlias(item?.category || "") === canonicalType
+              );
+            } else {
+              const snap = await db.collection("catalogs").doc(`cat_${canonicalType}`).get();
+              data.items = snap.exists && Array.isArray(snap.data()?.items) ? snap.data().items : [];
+            }
           }
         } else if (cleanPath.startsWith("/info/")) {
           const slug = decodeURIComponent(cleanPath.slice("/info/".length)).trim().toLowerCase();
@@ -1228,10 +1858,13 @@ exports._internal = {
   escapeXml,
   safeJsonLd,
   buildCanonical,
+  formatLastModDate,
   resolveCategoryAlias,
   getCategoryThaiLabel,
   normalizeProvinceParam,
   extractProvinceFromPartner,
+  normalizeDistrictParam,
+  extractDistrictFromPartner,
   buildSitemapXml,
   buildMerchantFeedXml,
   sanitizeMerchantText,

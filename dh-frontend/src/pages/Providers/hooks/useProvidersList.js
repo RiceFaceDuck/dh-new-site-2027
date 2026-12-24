@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { fetchAllActivePartners } from '../../../firebase/partnerLocationService';
 import { calculateDistance } from '../../../utils/geoUtils';
-import { extractProvinceFromPartner } from '../../../utils/thaiProvinces';
+import { extractProvinceFromPartner, extractDistrictFromPartner } from '../../../utils/thaiProvinces';
 
 const ITEMS_PER_PAGE = 15;
 
@@ -39,7 +39,7 @@ const readStoredLocation = () => {
   return null;
 };
 
-export const useProvidersList = (selectedProvince = null) => {
+export const useProvidersList = (selectedProvince = null, selectedDistrict = null) => {
   const [allPartners, setAllPartners] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -118,10 +118,30 @@ export const useProvidersList = (selectedProvince = null) => {
       .sort((a, b) => (b.count !== a.count ? b.count - a.count : a.province.localeCompare(b.province, 'th')));
   }, [allPartners]);
 
-  const provincePartners = useMemo(() => {
+  const provinceOnlyPartners = useMemo(() => {
     if (!selectedProvince) return allPartners;
     return allPartners.filter((p) => extractProvinceFromPartner(p) === selectedProvince);
   }, [allPartners, selectedProvince]);
+
+  const availableDistricts = useMemo(() => {
+    if (!selectedProvince) return [];
+    const map = new Map();
+    provinceOnlyPartners.forEach((p) => {
+      const dist = extractDistrictFromPartner(p);
+      if (dist) {
+        map.set(dist, (map.get(dist) || 0) + 1);
+      }
+    });
+    return Array.from(map.entries())
+      .filter(([, count]) => count >= 2)
+      .map(([district, count]) => ({ district, count }))
+      .sort((a, b) => (b.count !== a.count ? b.count - a.count : a.district.localeCompare(b.district, 'th')));
+  }, [provinceOnlyPartners, selectedProvince]);
+
+  const provincePartners = useMemo(() => {
+    if (!selectedProvince || !selectedDistrict) return provinceOnlyPartners;
+    return provinceOnlyPartners.filter((p) => extractDistrictFromPartner(p) === selectedDistrict);
+  }, [provinceOnlyPartners, selectedProvince, selectedDistrict]);
 
   const serviceCounts = useMemo(() => {
     const counts = {};
@@ -250,10 +270,10 @@ export const useProvidersList = (selectedProvince = null) => {
     setCurrentPage(1);
   }, []);
 
-  // Reset pagination when filters or province change
+  // Reset pagination when filters, province, or district change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, selectedService, selectedProvince]);
+  }, [searchTerm, selectedService, selectedProvince, selectedDistrict]);
 
   // Initial load + silent non-blocking GPS refresh
   useEffect(() => {
@@ -306,6 +326,7 @@ export const useProvidersList = (selectedProvince = null) => {
     visiblePartners,
     seoPartners,
     availableProvinces,
+    availableDistricts,
     currentPage: activePage,
     totalPages,
     itemsPerPage: ITEMS_PER_PAGE,
