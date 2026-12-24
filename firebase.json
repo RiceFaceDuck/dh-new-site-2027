@@ -96,7 +96,21 @@
           }
         },
         {
+          "source": "/merchant-feed.xml",
+          "function": {
+            "functionId": "serveMerchantFeed",
+            "region": "asia-southeast1"
+          }
+        },
+        {
           "source": "/providers",
+          "function": {
+            "functionId": "seoRender",
+            "region": "asia-southeast1"
+          }
+        },
+        {
+          "source": "/providers/province/**",
           "function": {
             "functionId": "seoRender",
             "region": "asia-southeast1"
@@ -132,6 +146,13 @@
         },
         {
           "source": "/hardware-scanner",
+          "function": {
+            "functionId": "seoRender",
+            "region": "asia-southeast1"
+          }
+        },
+        {
+          "source": "/info/**",
           "function": {
             "functionId": "seoRender",
             "region": "asia-southeast1"
