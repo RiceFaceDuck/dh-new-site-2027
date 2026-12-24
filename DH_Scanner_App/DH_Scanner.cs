@@ -212,7 +212,6 @@ namespace DHScanner
             List<string> externalMonitors = new List<string>();
             HashSet<string> seenHwIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // 1. ดึงประเภทการเชื่อมต่อจอเพื่อแยกจอแล็ปท็อป (LVDS / eDP / Internal) กับมอนิเตอร์
             Dictionary<string, bool> internalMap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             try
             {
@@ -223,7 +222,6 @@ namespace DHScanner
                     {
                         string inst = obj["InstanceName"].ToString();
                         long tech = Convert.ToInt64(obj["VideoOutputTechnology"]);
-                        // 6 = LVDS, 11 = Internal DisplayPort (eDP), 0x80000000 = Internal
                         bool isInternal = (tech == 6 || tech == 11 || tech == 2147483648L || tech == -2147483648L);
                         internalMap[inst] = isInternal;
                     }
@@ -231,7 +229,6 @@ namespace DHScanner
             }
             catch { }
 
-            // 2. อ่านข้อมูล EDID จาก WmiMonitorID (จอที่กำลัง Active อยู่)
             try
             {
                 ManagementObjectSearcher searcher = new ManagementObjectSearcher("root\\wmi", "SELECT InstanceName, UserFriendlyName, ManufacturerName, ProductCodeID FROM WmiMonitorID");
@@ -290,7 +287,6 @@ namespace DHScanner
             }
             catch { }
 
-            // 3. เสริมด้วย Win32_DesktopMonitor เพื่อจับจอแล็ปท็อปที่อาจถูกพับฝา/ปิดจออยู่ตอนสแกน
             try
             {
                 ManagementObjectSearcher deskSearcher = new ManagementObjectSearcher("root\\cimv2", "SELECT PNPDeviceID FROM Win32_DesktopMonitor");
@@ -338,8 +334,11 @@ namespace DHScanner
                     if (string.IsNullOrEmpty(val) ||
                         lower == "fan" ||
                         lower == "cooling fan" ||
+                        lower == "cooling device" ||
                         lower == "system fan" ||
-                        lower == "cpu fan")
+                        lower == "cpu fan" ||
+                        lower.Contains("acpi") ||
+                        lower.Contains("thermal"))
                     {
                         continue;
                     }
@@ -366,9 +365,12 @@ namespace DHScanner
                     string lower = val.ToLowerInvariant();
                     if (string.IsNullOrEmpty(val) ||
                         lower.Contains("standard ps/2") ||
+                        lower.Contains("ps/2") ||
                         lower.Contains("hid keyboard") ||
                         lower.Contains("usb input device") ||
                         lower.Contains("enhanced (101") ||
+                        lower.Contains("keyboard device") ||
+                        lower.Contains("virtual keyboard") ||
                         lower == "keyboard")
                     {
                         continue;
@@ -385,8 +387,6 @@ namespace DHScanner
 
         private string GetSpecificSpeakerInfo()
         {
-            // ลำโพงในตัวโน๊ตบุ๊คไม่มีชิปรหัสอะไหล่ใน WMI (Win32_SoundDevice จะคืนชื่อชิปเสียง เช่น Realtek Audio)
-            // จึงปล่อยเป็นค่าว่างไว้ตามเงื่อนไข หากหาไม่เจอให้เป็นช่องว่าง
             return "";
         }
 

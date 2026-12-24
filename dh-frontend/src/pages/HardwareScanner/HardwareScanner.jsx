@@ -24,7 +24,10 @@ import {
   LogIn,
   Fan,
   Keyboard,
-  Volume2
+  Volume2,
+  Sparkles,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { useCookieConsent } from '../../hooks/useCookieConsent';
 import { parseConsentText } from '../../utils/textParser';
@@ -38,6 +41,14 @@ const SCANNER_DESC =
 
 const DOWNLOAD_URL = '/downloads/DH-Hardware-Scanner.exe';
 const LINE_OA_URL = 'https://line.me/R/ti/p/@dhnotebook';
+
+const PART_OPTIONS = [
+  { id: 'all', label: 'ทั้งหมด', searchKeyword: '', promptLabel: 'อะไหล่หลักที่สำคัญ (หน้าจอ, พัดลม, คีย์บอร์ด, ลำโพง)' },
+  { id: 'screen', label: 'หน้าจอ', searchKeyword: 'หน้าจอ', promptLabel: 'หน้าจอโน๊ตบุ๊ค (LCD/LED Panel)' },
+  { id: 'fan', label: 'พัดลม', searchKeyword: 'พัดลม', promptLabel: 'พัดลมระบายความร้อน (Cooling Fan)' },
+  { id: 'keyboard', label: 'คีย์บอร์ด', searchKeyword: 'คีย์บอร์ด', promptLabel: 'คีย์บอร์ดโน๊ตบุ๊ค (Keyboard)' },
+  { id: 'speaker', label: 'ลำโพง', searchKeyword: 'ลำโพง', promptLabel: 'ลำโพงโน๊ตบุ๊ค (Internal Speaker)' }
+];
 
 const detectNonWindowsDevice = () => {
   if (typeof navigator === 'undefined') return false;
@@ -101,6 +112,29 @@ const parseMonitorsList = (rawMonitor) => {
   });
 };
 
+// ดึงรหัสรุ่นแกนหลักที่ค้นหาเจอในระบบ searchMatcher ได้แม่นยำขึ้น (ตัดวงเล็บและคำฟุ่มเฟือย)
+const extractSmartModelToken = (modelStr, brandStr) => {
+  const raw = (modelStr || '').trim();
+  if (!raw) return (brandStr || '').trim();
+
+  // ตัดส่วนในวงเล็บออกก่อน เช่น "IdeaPad Gaming 3 15IAH7 (82S9)" -> "IdeaPad Gaming 3 15IAH7"
+  const withoutParens = raw.replace(/\([^)]*\)/g, ' ').replace(/[_/]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const tokens = withoutParens.split(' ').filter(Boolean);
+
+  // หารหัสรุ่นที่มีทั้งตัวอักษรและตัวเลขยาว >= 4 ตัว เช่น 15IAH7, X515EA, AN515-57, G513RC
+  const alphanumericCode = [...tokens]
+    .reverse()
+    .find((t) => t.length >= 4 && /[A-Za-z]/.test(t) && /\d/.test(t));
+  if (alphanumericCode) return alphanumericCode;
+
+  // หากเป็นรหัสตัวเลขล้วน เช่น 3520, 5420, 7490 (ยาว 4 ตัว)
+  const numericCode = [...tokens].reverse().find((t) => /^\d{4}[A-Za-z]?$/.test(t));
+  if (numericCode) return numericCode;
+
+  // Fallback: คืนคำที่ตัดวงเล็บแล้ว (จำกัดไม่เกิน 3 คำท้าย)
+  return tokens.slice(-3).join(' ');
+};
+
 const HardwareScanner = () => {
   const location = useLocation();
   const auth = getAuth();
@@ -110,8 +144,11 @@ const HardwareScanner = () => {
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [hardwareData, setHardwareData] = useState(null);
   const [scannerVersion, setScannerVersion] = useState(null);
+  const [selectedPart, setSelectedPart] = useState('all');
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [showPromptPreview, setShowPromptPreview] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const { config } = useCookieConsent();
@@ -216,7 +253,11 @@ const HardwareScanner = () => {
   // ข้อความสรุปสเปกสำหรับคัดลอกและส่ง LINE (เรียงตามลำดับความสำคัญ)
   const formattedSpecText = useMemo(() => {
     if (!hardwareData) return '';
+    const partObj = PART_OPTIONS.find((p) => p.id === selectedPart);
     const lines = ['สเปคเครื่อง (ตรวจสอบโดย DH Hardware Scanner)'];
+    if (partObj && partObj.id !== 'all') {
+      lines.push(`- อะไหล่ที่ต้องการสอบถาม: ${partObj.label}`);
+    }
     if (hardwareData.deviceName) {
       lines.push(`- รุ่นเครื่อง: ${hardwareData.deviceName}`);
     }
@@ -234,17 +275,58 @@ const HardwareScanner = () => {
     if (hardwareData.disk) lines.push(`- ฮาร์ดดิสก์: ${hardwareData.disk}`);
     if (hardwareData.battery) lines.push(`- แบตเตอรี่: ${hardwareData.battery}`);
     return lines.join('\n');
-  }, [hardwareData]);
+  }, [hardwareData, selectedPart]);
 
-  // คำค้นหาหลักสำหรับปุ่ม "ค้นหาอะไหล่รุ่นนี้"
-  const suggestedSearchQuery = useMemo(() => {
+  // คำค้นหาอัจฉริยะที่ผูกกับรหัสรุ่นแกนหลัก + หมวดอะไหล่ที่ลูกค้าเลือก
+  const smartSearch = useMemo(() => {
+    if (!hardwareData) return { query: '', label: 'ค้นหาอะไหล่รุ่นนี้' };
+    const coreModel = extractSmartModelToken(hardwareData.model, hardwareData.brand);
+    const partObj = PART_OPTIONS.find((p) => p.id === selectedPart) || PART_OPTIONS[0];
+    const laptopScreen = hardwareData.monitors?.find((m) => m.type === 'จอแล็ปท็อป' && m.value)?.value || '';
+
+    const query =
+      partObj.id === 'all'
+        ? coreModel || laptopScreen || hardwareData.battery || ''
+        : [partObj.searchKeyword, coreModel].filter(Boolean).join(' ').trim();
+
+    return {
+      query,
+      coreModel,
+      laptopScreen,
+      label: query ? `ค้นหา "${query}"` : 'ค้นหาอะไหล่รุ่นนี้'
+    };
+  }, [hardwareData, selectedPart]);
+
+  // สร้าง Prompt AI ความน่าเชื่อถือสูง พร้อมให้ AI ประเมินเทียบสินค้าบน dh-servicehub.com ก่อนเป็นหลัก
+  const aiPromptText = useMemo(() => {
     if (!hardwareData) return '';
-    if (hardwareData.model) return hardwareData.model;
-    if (hardwareData.deviceName) return hardwareData.deviceName;
-    if (hardwareData.monitors && hardwareData.monitors[0]?.value) return hardwareData.monitors[0].value;
-    if (hardwareData.battery) return hardwareData.battery;
-    return '';
-  }, [hardwareData]);
+    const partObj = PART_OPTIONS.find((p) => p.id === selectedPart) || PART_OPTIONS[0];
+    const specLines = [];
+    if (hardwareData.deviceName) specLines.push(`- รุ่นเครื่อง: ${hardwareData.deviceName}`);
+    hardwareData.monitors.forEach((m, idx) => {
+      if (m.value) {
+        specLines.push(`- หน้าจอ ${idx + 1}${m.type ? ` (${m.type})` : ''}: ${m.value}`);
+      }
+    });
+    if (hardwareData.fan) specLines.push(`- พัดลม: ${hardwareData.fan}`);
+    if (hardwareData.keyboard) specLines.push(`- คีย์บอร์ด: ${hardwareData.keyboard}`);
+    if (hardwareData.speaker) specLines.push(`- ลำโพง: ${hardwareData.speaker}`);
+    if (hardwareData.board) specLines.push(`- เมนบอร์ด: ${hardwareData.board}`);
+    if (hardwareData.battery) specLines.push(`- แบตเตอรี่: ${hardwareData.battery}`);
+
+    return [
+      `ช่วยวิเคราะห์และค้นหาอะไหล่โน๊ตบุ๊คที่ตรงสเปกหรือใช้ทดแทนกันได้สำหรับเครื่องนี้ให้หน่อยครับ`,
+      ``,
+      `[อะไหล่ที่ต้องการค้นหา]: ${partObj.promptLabel}`,
+      `[ข้อมูลสเปกจาก DH Hardware Scanner]:`,
+      ...specLines,
+      ``,
+      `เงื่อนไขการวิเคราะห์เพื่อความแม่นยำสูงสุด:`,
+      `1. อ้างอิงข้อมูลจากเอกสารทางการของผู้ผลิต (OEM Service Manual / Parts Lookup เช่น Lenovo PSREF, HP PartSurfer, Dell/ASUS/Acer Spec) เพื่อระบุ Part Number (PN) และสเปกจุดสำคัญที่ต้องเช็กก่อนสั่งซื้อ (เช่น หน้าจอ: ขนาดนิ้ว/Pin 30 หรือ 40/Refresh Rate Hz; พัดลม: โวลต์/จำนวนสาย/ฝั่ง CPU-GPU; คีย์บอร์ด: ภาษาไทย-อังกฤษ/ไฟ Backlit/ทรงปุ่ม) ห้ามคาดเดาหากไม่มั่นใจ`,
+      `2. ค้นหาและประเมินเทียบสินค้าที่วางจำหน่ายบนเว็บไซต์ site:dh-servicehub.com (DH Notebook / DH-Servicehub) เป็นอันดับแรก ว่ามีรายการสินค้าตัวไหนที่ตรงรุ่นหรือสเปกใกล้เคียงที่ใช้ร่วมกันได้ พร้อมแนบลิงก์ตรงไปยังหน้าสินค้าหรือหน้าค้นหาบน https://dh-servicehub.com`,
+      `3. สรุปเป็นตารางหรือข้อย่อยที่อ่านง่าย พร้อมระบุจุดที่ควรตรวจสอบเทียบกับอะไหล่เดิมก่อนสั่งซื้อ และแนะนำให้ส่งข้อมูลยืนยันกับทีมช่างของ DH Notebook ทาง LINE @dhnotebook (https://line.me/R/ti/p/@dhnotebook) เพื่อตรวจสอบความเข้ากันได้ก่อนสั่งซื้อ`
+    ].join('\n');
+  }, [hardwareData, selectedPart]);
 
   const handleCopy = async () => {
     if (!formattedSpecText) return;
@@ -256,6 +338,19 @@ const HardwareScanner = () => {
     } else {
       setCopyError(true);
       setTimeout(() => setCopyError(false), 3000);
+    }
+  };
+
+  const handleCopyAiPrompt = async () => {
+    if (!aiPromptText) return;
+    trackGenerateLead({
+      leadSource: 'hardware_scanner_ai_prompt',
+      label: `${selectedPart}:${hardwareData?.deviceName || 'unknown'}`
+    });
+    const ok = await copyTextSafely(aiPromptText);
+    if (ok) {
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 3000);
     }
   };
 
@@ -314,23 +409,54 @@ const HardwareScanner = () => {
 
           {/* Body */}
           <div className="p-6 sm:p-8">
-            {/* Action Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-              <h2 className="text-lg font-bold text-slate-800">ข้อมูลหลักสำหรับเทียบอะไหล่</h2>
+            {/* ตัวเลือกส่วนอะไหล่ที่ต้องการค้นหา */}
+            <div className="mb-6 bg-slate-50 border border-slate-200 rounded-md p-4">
+              <div className="text-xs font-bold text-slate-600 mb-2.5">
+                เลือกส่วนอะไหล่ที่ต้องการค้นหา (ปรับคำค้นหาและ Prompt AI อัตโนมัติ)
+              </div>
+              <div className="flex flex-wrap gap-2 mb-4">
+                {PART_OPTIONS.map((part) => {
+                  const active = selectedPart === part.id;
+                  return (
+                    <button
+                      key={part.id}
+                      type="button"
+                      onClick={() => setSelectedPart(part.id)}
+                      className={`px-3.5 py-1.5 rounded-md text-xs font-bold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                      }`}
+                    >
+                      {part.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Action Buttons */}
               <div className="flex flex-wrap items-center gap-2">
+                {smartSearch.query && (
+                  <Link
+                    to={`/search?q=${encodeURIComponent(smartSearch.query)}`}
+                    className="flex items-center gap-2 px-4 py-2 rounded-md text-sm font-bold bg-[#1B365D] hover:bg-[#112240] text-white transition-colors"
+                  >
+                    <Search className="w-4 h-4" />
+                    {smartSearch.label}
+                  </Link>
+                )}
+
                 <button
                   type="button"
-                  onClick={handleCopy}
+                  onClick={handleCopyAiPrompt}
                   className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-bold border transition-colors cursor-pointer ${
-                    copied
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : copyError
-                        ? 'bg-red-50 text-red-700 border-red-200'
-                        : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                    copiedPrompt
+                      ? 'bg-indigo-50 text-indigo-700 border-indigo-300'
+                      : 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600'
                   }`}
                 >
-                  {copied ? <CheckCircle className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  {copied ? 'คัดลอกแล้ว!' : copyError ? 'คัดลอกไม่สำเร็จ กรุณาลองใหม่' : 'คัดลอกส่งแอดมิน'}
+                  {copiedPrompt ? <CheckCircle className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
+                  {copiedPrompt ? 'คัดลอก Prompt AI แล้ว! (นำไปวางได้เลย)' : 'คัดลอก Prompt AI เทียบอะไหล่'}
                 </button>
 
                 <button
@@ -342,17 +468,45 @@ const HardwareScanner = () => {
                   ส่งเข้า LINE ทันที
                 </button>
 
-                {suggestedSearchQuery && (
-                  <Link
-                    to={`/search?q=${encodeURIComponent(suggestedSearchQuery)}`}
-                    className="flex items-center gap-2 px-4 py-2 rounded-md text-sm font-bold bg-[#1B365D] hover:bg-[#112240] text-white transition-colors"
-                  >
-                    <Search className="w-4 h-4" />
-                    ค้นหาอะไหล่รุ่นนี้
-                  </Link>
-                )}
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-md text-sm font-bold border transition-colors cursor-pointer ${
+                    copied
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : copyError
+                        ? 'bg-red-50 text-red-700 border-red-200'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                  }`}
+                >
+                  {copied ? <CheckCircle className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  {copied ? 'คัดลอกแล้ว!' : copyError ? 'คัดลอกไม่สำเร็จ' : 'คัดลอกสเปก'}
+                </button>
               </div>
+
+              {/* ดูตัวอย่าง Prompt AI (พับ/กางได้) */}
+              <div className="mt-3 pt-2.5 border-t border-slate-200/80 flex items-center justify-between">
+                <span className="text-xs text-slate-500">
+                  นำ Prompt ไปวางใน Gemini หรือ ChatGPT เพื่อให้ช่วยเทียบสเปกและค้นหาสินค้าบน DH-Servicehub อัตโนมัติ
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowPromptPreview((prev) => !prev)}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-800 shrink-0 ml-2 cursor-pointer"
+                >
+                  {showPromptPreview ? 'ซ่อนตัวอย่าง' : 'ดูตัวอย่าง Prompt'}
+                  {showPromptPreview ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+
+              {showPromptPreview && (
+                <pre className="mt-2.5 p-3 bg-white border border-slate-200 rounded-md text-xs text-slate-700 whitespace-pre-wrap font-sans leading-relaxed max-h-56 overflow-y-auto">
+                  {aiPromptText}
+                </pre>
+              )}
             </div>
+
+            <h2 className="text-lg font-bold text-slate-800 mb-4">ข้อมูลหลักสำหรับเทียบอะไหล่</h2>
 
             {/* กลุ่ม 1: รุ่นเครื่อง > หน้าจอ 1 > หน้าจอ 2 > หน้าจอ 3 */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -476,7 +630,7 @@ const HardwareScanner = () => {
               <div>
                 <h3 className="font-bold text-blue-900 text-sm mb-1">ทำอย่างไรต่อ?</h3>
                 <p className="text-sm text-blue-800 leading-relaxed">
-                  กดปุ่ม &ldquo;ส่งเข้า LINE ทันที&rdquo; หรือ &ldquo;คัดลอกส่งแอดมิน&rdquo; เพื่อส่งข้อมูลให้ทีมงาน DH Notebook ช่วยเทียบสเปกอะไหล่และประเมินราคา หรือกด &ldquo;ค้นหาอะไหล่รุ่นนี้&rdquo; เพื่อดูรายการอะไหล่บนเว็บไซต์ได้เลยครับ
+                  เลือกส่วนอะไหล่ที่ต้องการด้านบน แล้วกด &ldquo;ค้นหา&rdquo; เพื่อดูสินค้าบนเว็บ, กด &ldquo;คัดลอก Prompt AI เทียบอะไหล่&rdquo; ไปวางใน Gemini/ChatGPT หรือกด &ldquo;ส่งเข้า LINE ทันที&rdquo; ให้ทีมช่าง DH Notebook ช่วยยืนยันรุ่นก่อนสั่งซื้อได้เลยครับ
                 </p>
               </div>
             </div>
@@ -600,7 +754,7 @@ const HardwareScanner = () => {
         <StepCard
           step="3"
           title="รับผลลัพธ์บนเว็บ"
-          desc="โปรแกรมจะเปิดหน้าเว็บนี้ขึ้นมาอัตโนมัติ เพื่อให้คุณกดส่งเข้า LINE หรือค้นหาอะไหล่ได้ทันที"
+          desc="โปรแกรมจะเปิดหน้าเว็บนี้ขึ้นมาอัตโนมัติ เพื่อให้คุณเลือกอะไหล่ ค้นหา หรือสร้าง Prompt AI ได้ทันที"
         />
       </div>
 
@@ -659,7 +813,7 @@ const DataCard = ({ icon, label, value, highlight = false, muted = false }) => (
     </div>
     <div className="flex flex-col min-w-0 flex-1">
       <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">{label}</span>
-      <span className="text-sm font-semibold text-slate-800 break-all leading-snug min-h-[1.25rem]" title={value || ''}>
+      <span className="text-sm font-semibold text-slate-800 break-words [overflow-wrap:anywhere] leading-snug min-h-[1.25rem]" title={value || ''}>
         {value || ''}
       </span>
     </div>
