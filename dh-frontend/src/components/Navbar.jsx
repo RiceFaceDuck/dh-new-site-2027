@@ -232,6 +232,36 @@ const Navbar = () => {
           />
         </div>
       </div>
+
+      {/* Secondary Quick Navigation Bar (Visible on PC & Mobile) */}
+      <div className="bg-[#0F1D33]/95 border-t border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <nav aria-label="เมนูหลักบริการ" className="flex items-center gap-1.5 sm:gap-2 py-1.5 overflow-x-auto hide-scrollbar text-xs">
+            {[
+              { to: '/categories', label: 'หมวดหมู่อะไหล่', match: (p) => p.startsWith('/categor') },
+              { to: '/providers', label: 'ร้านซ่อมใกล้ฉัน', match: (p) => p.startsWith('/providers') || p.startsWith('/store') },
+              { to: '/guides', label: 'คู่มือช่าง', match: (p) => p.startsWith('/guides') },
+              { to: '/community', label: 'ชุมชนช่าง', match: (p) => p.startsWith('/community') },
+              { to: '/promotions', label: 'โปรโมชัน / คูปอง', match: (p) => p.startsWith('/promotions') }
+            ].map((item) => {
+              const active = item.match(location.pathname);
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`px-2.5 py-1 rounded-sm font-medium whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-white/15 text-white font-semibold'
+                      : 'text-slate-300 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+      </div>
     </header>
   );
 };

@@ -4,7 +4,7 @@ import {
   Megaphone, Search, Code, ShieldCheck, AlertTriangle,
   ArrowRightLeft, HardHat, Code2, ShieldBan, CreditCard, CloudUpload,
   Box, LayoutTemplate, LinkIcon, ImageIcon, LayoutPanelTop, BookOpen, Tags, Gift, RefreshCcw, Wallet, Scan,
-  Truck, Archive, ChevronRight, ChevronDown, ArrowUpRight, Sparkles
+  Truck, Archive, ChevronRight, ChevronDown, ArrowUpRight, Sparkles, MessageSquare
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { menuConfigService } from '../../firebase/menuConfigService';
@@ -16,7 +16,7 @@ const iconMap = {
   Megaphone, Search, Code, ShieldCheck, AlertTriangle,
   ArrowRightLeft, HardHat, Code2, ShieldBan, CreditCard, CloudUpload,
   Box, LayoutTemplate, LinkIcon, ImageIcon, LayoutPanelTop, BookOpen, Tags, Gift, RefreshCcw, Wallet, Scan,
-  Truck, Archive
+  Truck, Archive, MessageSquare
 };
 
 // 🌟 4 เมนูด่วนสำคัญ (Spotlight Executive Modules)
@@ -117,6 +117,21 @@ const QuickAccessTools = ({
         }
       }
 
+      // 🛡️ Automatic Fallback Guard: Guarantee 'community_mod' is shown in zone-5
+      if (data?.zones && !data.zones.some((z) => z.menuIds && z.menuIds.includes('community_mod'))) {
+        const zone5 = data.zones.find((z) => z.id === 'zone-5' || z.title?.includes('หน้าบ้าน')) || data.zones[0];
+        if (zone5) {
+          const nextIds = [...(zone5.menuIds || [])];
+          const guidesIdx = nextIds.indexOf('guides_cms');
+          if (guidesIdx >= 0) {
+            nextIds.splice(guidesIdx + 1, 0, 'community_mod');
+          } else {
+            nextIds.push('community_mod');
+          }
+          zone5.menuIds = nextIds;
+        }
+      }
+
       setLayout(data || { zones: [] });
       setIsLoading(false);
     };
@@ -151,6 +166,7 @@ const QuickAccessTools = ({
       case 'footer': return () => navigate('/managers/footer-settings');
       case 'info_help': return () => navigate('/managers/info-help');
       case 'guides_cms': return () => navigate('/managers/guides');
+      case 'community_mod': return () => navigate('/managers/community');
       case 'privacy': return () => navigate('/managers/privacy-cookies');
       case 'redirect': return () => navigate('/managers/redirect');
       case 'scanner': return onOpenScannerModal;

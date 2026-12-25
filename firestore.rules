@@ -40,6 +40,12 @@ service cloud.firestore {
         )
       );
     }
+
+    function isVerifiedPartner() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/ActivePartners/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/ActivePartners/$(request.auth.uid)).data.get('isActive', true) != false;
+    }
     
     // ============================================
     // 🌟 กฎของ Collections ต่างๆ
@@ -852,6 +858,75 @@ service cloud.firestore {
       allow read: if isStaff() || (resource != null && resource.data.get('status', '') == 'published');
       allow create, update: if isStaff() && request.resource.data.slug is string && request.resource.data.title is string && request.resource.data.status in ['draft', 'published'];
       allow delete: if isStaff();
+    }
+
+    // 9. ชุมชนช่างพาร์ทเนอร์ (Partner Tech Community) & โปรโมชัน/คูปอง (Promotions/Coupons)
+    match /community_posts/{postId} {
+      allow read: if isStaff() || (resource != null && resource.data.get('status', '') == 'published');
+      allow create: if (isStaff() || isVerifiedPartner()) &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() > 0 &&
+        request.resource.data.title.size() <= 200 &&
+        request.resource.data.summary is string &&
+        request.resource.data.summary.size() > 0 &&
+        request.resource.data.summary.size() <= 5000 &&
+        request.resource.data.categoryId in ['case_repair', 'tech_guide', 'it_update', 'new_item_review', 'part_check_qa'] &&
+        request.resource.data.status == 'published' &&
+        request.resource.data.isPinned == false &&
+        request.resource.data.likesCount == 0 &&
+        request.resource.data.commentsCount == 0;
+      allow update: if isStaff() || (
+        isAuthenticated() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+        request.resource.data.likesCount is int &&
+        request.resource.data.likesCount >= 0 &&
+        (
+          request.resource.data.likesCount == resource.data.get('likesCount', 0) + 1 ||
+          request.resource.data.likesCount == resource.data.get('likesCount', 0) - 1
+        )
+      ) || (
+        isAuthenticated() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
+        request.resource.data.commentsCount is int &&
+        request.resource.data.commentsCount == resource.data.get('commentsCount', 0) + 1
+      );
+      allow delete: if isStaff() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
+
+      match /likes/{userId} {
+        allow read: if isAuthenticated() && (request.auth.uid == userId || isStaff());
+        allow create: if isAuthenticated() && request.auth.uid == userId &&
+          request.resource.data.userId == request.auth.uid;
+        allow delete: if isAuthenticated() && (request.auth.uid == userId || isStaff());
+        allow update: if false;
+      }
+
+      match /comments/{commentId} {
+        allow read: if isStaff() || (resource != null && resource.data.get('status', 'published') == 'published');
+        allow create: if isAuthenticated() &&
+          request.resource.data.userId == request.auth.uid &&
+          request.resource.data.text is string &&
+          request.resource.data.text.size() > 0 &&
+          request.resource.data.text.size() <= 2000 &&
+          request.resource.data.status == 'published';
+        allow update: if isStaff();
+        allow delete: if isStaff() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      }
+    }
+
+    match /community_reports/{reportId} {
+      allow read: if isStaff();
+      allow create: if isAuthenticated() &&
+        request.resource.data.reporterId == request.auth.uid &&
+        request.resource.data.postId is string &&
+        request.resource.data.reason in ['spam', 'off_topic', 'inaccurate', 'inappropriate'] &&
+        request.resource.data.status == 'open';
+      allow update, delete: if isStaff();
+    }
+
+    match /promotions_coupons/{docId} {
+      allow read: if isStaff() || (resource != null && resource.data.get('isActive', false) == true);
+      allow write: if isManagerOrAdmin();
     }
   }
 }

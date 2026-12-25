@@ -31,6 +31,9 @@ const CookiePolicy = React.lazy(() => import('./pages/legal/CookiePolicy'));
 const InfoHelpPage = React.lazy(() => import('./pages/info/InfoHelpPage'));
 const GuidesIndexPage = React.lazy(() => import('./pages/Guides/GuidesIndexPage'));
 const GuideDetailPage = React.lazy(() => import('./pages/Guides/GuideDetailPage'));
+const CommunityFeedPage = React.lazy(() => import('./pages/Community/CommunityFeedPage'));
+const CommunityPostDetailPage = React.lazy(() => import('./pages/Community/CommunityPostDetailPage'));
+const PromotionsPage = React.lazy(() => import('./pages/Promotions/PromotionsPage'));
 const NotFound = React.lazy(() => import('./pages/NotFound'));
 
 import CookieConsentBanner from './components/common/CookieConsentBanner';
@@ -122,6 +125,9 @@ function App() {
                   <Route path="/reset-password" element={<ResetPasswordPage />} />
                   <Route path="/guides" element={<GuidesIndexPage />} />
                   <Route path="/guides/:slug" element={<GuideDetailPage />} />
+                  <Route path="/community" element={<CommunityFeedPage />} />
+                  <Route path="/community/:postId" element={<CommunityPostDetailPage />} />
+                  <Route path="/promotions" element={<PromotionsPage />} />
                   <Route path="*" element={<NotFound />} />
                 </Route>
               </Routes>

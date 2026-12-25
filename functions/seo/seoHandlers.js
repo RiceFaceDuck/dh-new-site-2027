@@ -319,6 +319,46 @@ const normalizePublishedGuides = (items) => {
   return published.length > 0 ? published : SEO_GUIDES;
 };
 
+const COMMUNITY_CATEGORY_LABELS = {
+  case_repair: "เคสซ่อมจริง",
+  tech_guide: "เทคนิคช่าง",
+  it_update: "อัปเดตวงการไอที",
+  new_item_review: "รีวิวอะไหล่ / เครื่องมือ",
+  part_check_qa: "เทียบพาร์ท / ปรึกษาอาการ"
+};
+
+const toIsoStringSafe = (ts) => {
+  if (!ts) return "";
+  if (typeof ts === "object" && typeof ts.toDate === "function") {
+    return ts.toDate().toISOString();
+  }
+  if (ts instanceof Date) return ts.toISOString();
+  if (typeof ts === "string") return ts;
+  if (typeof ts === "number") return new Date(ts).toISOString();
+  return "";
+};
+
+const normalizePublishedCommunityPosts = (items) => {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  return items
+    .filter((p) => p && p.id && p.title && p.status === "published")
+    .map((p) => ({
+      ...p,
+      id: String(p.id).trim(),
+      categoryId: p.categoryId || "case_repair",
+      categoryLabel: COMMUNITY_CATEGORY_LABELS[p.categoryId] || "ชุมชนช่าง",
+      title: stripXmlControlChars(String(p.title || "")).trim(),
+      summary: stripXmlControlChars(String(p.summary || "")).trim(),
+      images: Array.isArray(p.images) ? p.images : [],
+      youtubeUrl: String(p.youtubeUrl || "").trim(),
+      authorName: String(p.authorName || "ช่างพาร์ทเนอร์").trim(),
+      authorPartnerId: String(p.authorPartnerId || "").trim(),
+      structuredData: p.structuredData && typeof p.structuredData === "object" ? p.structuredData : {},
+      createdAtIso: toIsoStringSafe(p.createdAt) || "",
+      updatedAtIso: toIsoStringSafe(p.updatedAt) || toIsoStringSafe(p.createdAt) || ""
+    }));
+};
+
 const escapeHtml = (value = "") =>
   String(value)
     .replace(/&/g, "&amp;")
@@ -380,7 +420,7 @@ const pickLatestDate = (...dates) => {
 /**
  * Pure builder for sitemap.xml from pre-aggregated bundle arrays.
  */
-const buildSitemapXml = ({ partners = [], categories = [], products = [], guides = SEO_GUIDES, siteUrl = SITE_URL, lastmods = {} } = {}) => {
+const buildSitemapXml = ({ partners = [], categories = [], products = [], guides = SEO_GUIDES, communityPosts = [], siteUrl = SITE_URL, lastmods = {} } = {}) => {
   const seen = new Set();
   const entries = [];
 
@@ -388,7 +428,8 @@ const buildSitemapXml = ({ partners = [], categories = [], products = [], guides
   const categoriesLastMod = formatLastModDate(lastmods.categories);
   const productsLastMod = formatLastModDate(lastmods.products);
   const guidesLastMod = formatLastModDate(lastmods.guides);
-  const siteLastMod = formatLastModDate(lastmods.site) || pickLatestDate(partnersLastMod, categoriesLastMod, productsLastMod, guidesLastMod);
+  const communityLastMod = formatLastModDate(lastmods.community);
+  const siteLastMod = formatLastModDate(lastmods.site) || pickLatestDate(partnersLastMod, categoriesLastMod, productsLastMod, guidesLastMod, communityLastMod);
 
   const addUrl = (path, priority = "0.7", changefreq = "weekly", lastmod = null) => {
     if (entries.length >= MAX_SITEMAP_URLS) return;
@@ -405,11 +446,18 @@ const buildSitemapXml = ({ partners = [], categories = [], products = [], guides
   addUrl("/providers", "0.9", "daily", partnersLastMod || siteLastMod);
   addUrl("/categories", "0.9", "weekly", categoriesLastMod || siteLastMod);
   addUrl("/guides", "0.85", "weekly", guidesLastMod || siteLastMod);
+  addUrl("/community", "0.85", "daily", communityLastMod || siteLastMod);
+  addUrl("/promotions", "0.6", "weekly", siteLastMod);
   addUrl("/hardware-scanner", "0.8", "monthly", siteLastMod);
 
   const activeGuides = normalizePublishedGuides(guides);
   activeGuides.forEach((g) => {
     addUrl(`/guides/${encodeURIComponent(g.slug)}`, "0.8", "monthly", g.updatedAt || guidesLastMod || siteLastMod);
+  });
+
+  normalizePublishedCommunityPosts(communityPosts).forEach((p) => {
+    const postMod = formatLastModDate(p.updatedAtIso || p.createdAtIso) || communityLastMod || siteLastMod;
+    addUrl(`/community/${encodeURIComponent(p.id)}`, "0.72", "weekly", postMod);
   });
 
   const activeProvinces = new Set();
@@ -624,34 +672,44 @@ const toRfc2822Date = (rawDate) => {
 /**
  * Pure builder for Official Guides RSS 2.0 feed (/rss.xml).
  */
-const buildRssFeedXml = ({ guides = SEO_GUIDES, siteUrl = SITE_URL } = {}) => {
-  const activeGuides = [...normalizePublishedGuides(guides)].sort((a, b) =>
-    String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))
+const buildRssFeedXml = ({ guides = SEO_GUIDES, communityPosts = [], siteUrl = SITE_URL } = {}) => {
+  const activeGuides = normalizePublishedGuides(guides).map((g) => ({
+    link: buildCanonical(`/guides/${encodeURIComponent(g.slug)}`, siteUrl),
+    title: stripXmlControlChars(g.title || ""),
+    desc: stripXmlControlChars([g.description, g.directAnswer].filter(Boolean).join(" — ")).trim(),
+    category: stripXmlControlChars(g.categoryLabel || "คู่มือโน๊ตบุ๊ค"),
+    sortDate: String(g.updatedAt || ""),
+    pubDate: toRfc2822Date(g.updatedAt)
+  }));
+
+  const activePosts = normalizePublishedCommunityPosts(communityPosts)
+    .slice(0, 20)
+    .map((p) => ({
+      link: buildCanonical(`/community/${encodeURIComponent(p.id)}`, siteUrl),
+      title: p.title,
+      desc: p.summary.slice(0, 300),
+      category: `ชุมชนช่าง · ${p.categoryLabel}`,
+      sortDate: String(p.createdAtIso || ""),
+      pubDate: toRfc2822Date(p.createdAtIso)
+    }));
+
+  const mergedEntries = [...activeGuides, ...activePosts].sort((a, b) =>
+    b.sortDate.localeCompare(a.sortDate)
   );
   const guidesUrl = buildCanonical("/guides", siteUrl);
   const rssSelfUrl = buildCanonical("/rss.xml", siteUrl);
-  const latestDate = activeGuides[0]?.updatedAt || new Date().toISOString().slice(0, 10);
+  const latestDate = mergedEntries[0]?.sortDate || new Date().toISOString().slice(0, 10);
 
-  const itemsXml = activeGuides.map((g) => {
-    const link = buildCanonical(`/guides/${encodeURIComponent(g.slug)}`, siteUrl);
-    const title = stripXmlControlChars(g.title || "");
-    const desc = stripXmlControlChars(
-      [g.description, g.directAnswer].filter(Boolean).join(" — ")
-    ).trim();
-    const category = stripXmlControlChars(g.categoryLabel || "คู่มือโน๊ตบุ๊ค");
-    const pubDate = toRfc2822Date(g.updatedAt);
-
-    return [
-      "    <item>",
-      `      <title>${escapeXml(title)}</title>`,
-      `      <link>${escapeXml(link)}</link>`,
-      `      <guid isPermaLink="true">${escapeXml(link)}</guid>`,
-      `      <pubDate>${escapeXml(pubDate)}</pubDate>`,
-      `      <category>${escapeXml(category)}</category>`,
-      `      <description>${escapeXml(desc)}</description>`,
-      "    </item>"
-    ].join("\n");
-  });
+  const itemsXml = mergedEntries.map((entry) => [
+    "    <item>",
+    `      <title>${escapeXml(entry.title)}</title>`,
+    `      <link>${escapeXml(entry.link)}</link>`,
+    `      <guid isPermaLink="true">${escapeXml(entry.link)}</guid>`,
+    `      <pubDate>${escapeXml(entry.pubDate)}</pubDate>`,
+    `      <category>${escapeXml(entry.category)}</category>`,
+    `      <description>${escapeXml(entry.desc)}</description>`,
+    "    </item>"
+  ].join("\n"));
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -1724,6 +1782,154 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
     };
   }
 
+  if (cleanPath === "/community") {
+    const posts = normalizePublishedCommunityPosts(data.communityPosts || []);
+    const title = "ชุมชนช่างโน๊ตบุ๊ค (Partner Tech Community) | DH-Servicehub";
+    const description =
+      "พื้นที่แลกเปลี่ยนเคสซ่อมโน๊ตบุ๊คจริง เทคนิคช่าง รีวิวเครื่องมือ และเทียบสเปกพาร์ตอะไหล่โดยร้านซ่อมพาร์ทเนอร์ทั่วประเทศไทย";
+    const canonical = buildCanonical("/community", siteUrl);
+    const listHtml = posts
+      .slice(0, 30)
+      .map(
+        (p) =>
+          `<li><article><h2><a href="/community/${encodeURIComponent(p.id)}">${escapeHtml(p.title)}</a></h2><p>${escapeHtml(p.summary.slice(0, 220))}</p></article></li>`
+      )
+      .join("");
+    const itemListJsonLd = {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      name: title,
+      numberOfItems: posts.length,
+      itemListElement: posts.slice(0, 30).map((p, idx) => ({
+        "@type": "ListItem",
+        position: idx + 1,
+        url: buildCanonical(`/community/${encodeURIComponent(p.id)}`, siteUrl),
+        name: p.title
+      }))
+    };
+
+    return {
+      status: 200,
+      noindex: false,
+      title,
+      description,
+      canonical,
+      ogType: "website",
+      ogImage: DEFAULT_OG_IMAGE,
+      jsonLdList: [
+        { "@context": "https://schema.org", "@type": "CollectionPage", name: title, description, url: canonical },
+        itemListJsonLd,
+        getBreadcrumbJsonLd([
+          { name: "หน้าหลัก", path: "/" },
+          { name: "ชุมชนช่างโน๊ตบุ๊ค", path: "/community" }
+        ], siteUrl)
+      ],
+      semanticHtml: `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif"><h1>ชุมชนช่างและพาร์ทเนอร์ (Partner Tech Community)</h1><p>${escapeHtml(description)}</p><ul>${listHtml}</ul><p><a href="/guides">คู่มือเช็กอาการ &amp; อะไหล่</a> · <a href="/providers">ค้นหาร้านซ่อมคอมใกล้ฉัน</a></p></main>`
+    };
+  }
+
+  if (cleanPath.startsWith("/community/")) {
+    const postId = decodeURIComponent(cleanPath.slice("/community/".length)).trim();
+    const rawPost = data.communityPost && data.communityPost.status === "published" ? data.communityPost : null;
+    if (!postId || !rawPost) {
+      return {
+        status: 404,
+        noindex: true,
+        title: "ไม่พบโพสต์ที่ต้องการ | DH-Servicehub",
+        description: "โพสต์อาจถูกลบหรือซ่อนโดยผู้ดูแลระบบ",
+        canonical: null,
+        ogType: "website",
+        ogImage: DEFAULT_OG_IMAGE,
+        jsonLdList: [],
+        semanticHtml: `<main style="max-width:720px;margin:24px auto;padding:16px;font-family:sans-serif"><h1>ไม่พบโพสต์ที่ต้องการ</h1><p><a href="/community">กลับหน้าชุมชนช่าง</a> · <a href="/providers">ค้นหาร้านซ่อมคอมใกล้ฉัน</a></p></main>`
+      };
+    }
+
+    const post = normalizePublishedCommunityPosts([{ id: postId, ...rawPost }])[0];
+    const title = `${post.title} | ชุมชนช่าง DH-Servicehub`;
+    const description = (post.summary || post.title).slice(0, 160);
+    const canonical = buildCanonical(`/community/${encodeURIComponent(post.id)}`, siteUrl);
+    const ogImage = (post.images && post.images[0]) || DEFAULT_OG_IMAGE;
+    const youtubeId = extractYouTubeVideoId(post.youtubeUrl);
+
+    const schemaType =
+      post.categoryId === "part_check_qa"
+        ? "QAPage"
+        : post.categoryId === "case_repair"
+          ? "DiscussionForumPosting"
+          : "Article";
+
+    const mainSchema =
+      schemaType === "QAPage"
+        ? {
+            "@context": "https://schema.org",
+            "@type": "QAPage",
+            mainEntity: {
+              "@type": "Question",
+              name: post.title,
+              text: post.summary,
+              ...(post.createdAtIso ? { dateCreated: post.createdAtIso } : {}),
+              answerCount: Number(post.commentsCount || 0),
+              author: { "@type": "Person", name: post.authorName }
+            }
+          }
+        : {
+            "@context": "https://schema.org",
+            "@type": schemaType,
+            headline: post.title,
+            articleBody: post.summary,
+            image: ogImage,
+            ...(post.createdAtIso ? { datePublished: post.createdAtIso } : {}),
+            ...(post.updatedAtIso ? { dateModified: post.updatedAtIso } : {}),
+            author: { "@type": "Person", name: post.authorName },
+            publisher: {
+              "@type": "Organization",
+              name: "DH Notebook (DH-Servicehub)",
+              logo: DEFAULT_OG_IMAGE
+            },
+            mainEntityOfPage: canonical
+          };
+
+    const specsHtml = Object.entries(post.structuredData || {})
+      .filter(([, v]) => (Array.isArray(v) ? v.length > 0 : Boolean(String(v || "").trim())))
+      .map(([k, v]) => `<li><strong>${escapeHtml(k)}:</strong> ${escapeHtml(Array.isArray(v) ? v.join(", ") : String(v))}</li>`)
+      .join("");
+
+    const authorHtml = post.authorPartnerId
+      ? `<p>โดย <a href="/store/${encodeURIComponent(post.authorPartnerId)}">${escapeHtml(post.authorName)}</a></p>`
+      : `<p>โดย ${escapeHtml(post.authorName)}</p>`;
+
+    const semanticHtml = [
+      `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif">`,
+      `<h1>${escapeHtml(post.title)}</h1>`,
+      authorHtml,
+      `<p>${escapeHtml(post.summary)}</p>`,
+      specsHtml ? `<ul>${specsHtml}</ul>` : "",
+      youtubeId ? `<p><a href="https://www.youtube.com/watch?v=${escapeHtml(youtubeId)}">ดูวิดีโอประกอบบน YouTube</a></p>` : "",
+      `<p><a href="/community">กลับหน้าชุมชนช่าง</a> · <a href="/categories">ดูหมวดหมู่อะไหล่</a></p>`,
+      `</main>`
+    ].filter(Boolean).join("");
+
+    return {
+      status: 200,
+      noindex: false,
+      title,
+      description,
+      canonical,
+      ogType: "article",
+      ogImage,
+      jsonLdList: [
+        mainSchema,
+        getBreadcrumbJsonLd([
+          { name: "หน้าหลัก", path: "/" },
+          { name: "ชุมชนช่างโน๊ตบุ๊ค", path: "/community" },
+          { name: post.title, path: `/community/${encodeURIComponent(post.id)}` }
+        ], siteUrl)
+      ],
+      semanticHtml
+    };
+  }
+
   if (cleanPath === "/hardware-scanner") {
     const canonical = buildCanonical("/hardware-scanner", siteUrl);
     const title = "โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊ค ช่วยเทียบอะไหล่ฟรี | DH-Servicehub";
@@ -1914,6 +2120,27 @@ const loadPublishedGuides = async (db) => {
   }
 };
 
+const loadPublishedCommunityPosts = async (db, maxLimit = 50) => {
+  const cacheKey = `__catalog_community_posts_${maxLimit}__`;
+  const cached = getCachedRouteData(cacheKey);
+  if (cached) return cached;
+  try {
+    const snap = await db
+      .collection("community_posts")
+      .where("status", "==", "published")
+      .orderBy("createdAt", "desc")
+      .limit(maxLimit)
+      .get();
+    const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const normalized = normalizePublishedCommunityPosts(items);
+    setCachedRouteData(cacheKey, normalized);
+    return normalized;
+  } catch (err) {
+    console.warn("⚠️ [loadPublishedCommunityPosts] Fallback to []:", err?.message);
+    return [];
+  }
+};
+
 /**
  * 1. Dynamic Sitemap Endpoint (/sitemap.xml)
  * Reads ONLY 4 pre-built bundle documents on cache miss.
@@ -1930,11 +2157,12 @@ exports.serveSitemap = onRequest(
       }
 
       const db = getFirestore();
-      const [partnersSnap, categoriesSnap, productsSnap, guidesSnap] = await Promise.all([
+      const [partnersSnap, categoriesSnap, productsSnap, guidesSnap, communityPosts] = await Promise.all([
         db.collection("catalogs").doc("active_partners_bundle").get(),
         db.collection("catalogs").doc("categories_index").get(),
         db.collection("catalogs").doc("storefront_search_catalog").get(),
-        db.collection("catalogs").doc("official_guides_bundle").get()
+        db.collection("catalogs").doc("official_guides_bundle").get(),
+        loadPublishedCommunityPosts(db, 50)
       ]);
 
       const xml = buildSitemapXml({
@@ -1942,12 +2170,14 @@ exports.serveSitemap = onRequest(
         categories: categoriesSnap.exists ? categoriesSnap.data()?.items : [],
         products: productsSnap.exists ? productsSnap.data()?.items : [],
         guides: guidesSnap.exists ? guidesSnap.data()?.items : SEO_GUIDES,
+        communityPosts,
         siteUrl: SITE_URL,
         lastmods: {
           partners: partnersSnap.exists ? partnersSnap.data()?.generatedAt : null,
           categories: categoriesSnap.exists ? categoriesSnap.data()?.generatedAt : null,
           products: productsSnap.exists ? productsSnap.data()?.generatedAt : null,
-          guides: guidesSnap.exists ? guidesSnap.data()?.generatedAt : null
+          guides: guidesSnap.exists ? guidesSnap.data()?.generatedAt : null,
+          community: communityPosts[0]?.updatedAtIso || communityPosts[0]?.createdAtIso || null
         }
       });
 
@@ -2011,9 +2241,13 @@ exports.serveRssFeed = onRequest(
       }
 
       const db = getFirestore();
-      const guidesSnap = await db.collection("catalogs").doc("official_guides_bundle").get();
+      const [guidesSnap, communityPosts] = await Promise.all([
+        db.collection("catalogs").doc("official_guides_bundle").get(),
+        loadPublishedCommunityPosts(db, 20)
+      ]);
       const xml = buildRssFeedXml({
         guides: guidesSnap.exists ? guidesSnap.data()?.items : SEO_GUIDES,
+        communityPosts,
         siteUrl: SITE_URL
       });
 
@@ -2109,6 +2343,16 @@ exports.seoRender = onRequest(
           matchedKnownRoute = true;
           const { guides } = await loadPublishedGuides(db);
           data.guides = guides;
+        } else if (cleanPath === "/community") {
+          matchedKnownRoute = true;
+          data.communityPosts = await loadPublishedCommunityPosts(db, 15);
+        } else if (cleanPath.startsWith("/community/")) {
+          matchedKnownRoute = true;
+          const postId = decodeURIComponent(cleanPath.slice("/community/".length)).trim();
+          if (postId) {
+            const snap = await db.collection("community_posts").doc(postId).get();
+            data.communityPost = snap.exists ? { id: snap.id, ...snap.data() } : null;
+          }
         } else if (cleanPath.startsWith("/info/")) {
           matchedKnownRoute = true;
           const slug = decodeURIComponent(cleanPath.slice("/info/".length)).trim().toLowerCase();
@@ -2157,6 +2401,7 @@ exports._internal = {
   buildMerchantFeedXml,
   buildRssFeedXml,
   normalizePublishedGuides,
+  normalizePublishedCommunityPosts,
   extractYouTubeVideoId,
   sanitizeMerchantText,
   isBatteryProduct,

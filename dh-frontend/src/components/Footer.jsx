@@ -9,6 +9,8 @@ const FALLBACK_QUICK_LINKS = [
   { id: 'cat', label: 'หมวดหมู่อะไหล่โน๊ตบุ๊ค', url: '/categories' },
   { id: 'prov', label: 'ค้นหาร้านซ่อมคอมใกล้ฉัน', url: '/providers' },
   { id: 'guides', label: 'คู่มือเช็กอาการ & เทียบอะไหล่', url: '/guides' },
+  { id: 'community', label: 'ชุมชนช่าง (Tech Community)', url: '/community' },
+  { id: 'promotions', label: 'โปรโมชัน / คูปอง', url: '/promotions' },
   { id: 'scanner', label: 'โปรแกรมสแกนเช็กสเปกฟรี', url: '/hardware-scanner' }
 ];
 

@@ -41,6 +41,8 @@
 
 ## Diagnostic Guides & Spec-Check Hub (/guides)
 - **ศูนย์คู่มือเช็กอาการเสีย & วิธีเทียบอะไหล่โน๊ตบุ๊ค:** https://dh-servicehub.com/guides
+- **ชุมชนช่างและพาร์ทเนอร์ (Partner Tech Community):** https://dh-servicehub.com/community
+- **โปรโมชันและคูปองส่วนลด:** https://dh-servicehub.com/promotions
 - **ฟีดอัปเดตบทความ (RSS 2.0):** https://dh-servicehub.com/rss.xml
   - วิธีเช็กรหัสหน้าจอโน๊ตบุ๊ค (30 Pin / 40 Pin / 144Hz): https://dh-servicehub.com/guides/how-to-check-laptop-screen-model
   - หน้าจอเป็นเส้น กระพริบ จอมืด เช็กจอหรือสายแพร: https://dh-servicehub.com/guides/laptop-screen-lines-flickering-fix

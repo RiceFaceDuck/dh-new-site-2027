@@ -27,6 +27,8 @@ assert.ok(llmsTxt.includes('/providers/province/'), 'llms.txt must include /prov
 assert.ok(llmsTxt.includes('https://dh-servicehub.com/category/panel'), 'llms.txt must link /category/panel');
 assert.ok(llmsTxt.includes('https://dh-servicehub.com/category/panel/asus'), 'llms.txt must link /category/panel/asus');
 assert.ok(llmsTxt.includes('https://dh-servicehub.com/guides'), 'llms.txt must link /guides');
+assert.ok(llmsTxt.includes('https://dh-servicehub.com/community'), 'llms.txt must link /community');
+assert.ok(llmsTxt.includes('https://dh-servicehub.com/promotions'), 'llms.txt must link /promotions');
 assert.ok(llmsTxt.includes('https://dh-servicehub.com/rss.xml'), 'llms.txt must link /rss.xml');
 assert.ok(llmsTxt.includes('https://dh-servicehub.com/info/help-center'), 'llms.txt must link /info/help-center');
 assert.ok(!llmsTxt.includes('แท้') && !llmsTxt.includes('100%') && !llmsTxt.includes('ใช้ได้แน่นอน'), 'llms.txt must not contain forbidden copy terms');
@@ -59,10 +61,12 @@ const productIdx = rewrites.findIndex((r) => r.source === '/product/**' && r.fun
 const infoIdx = rewrites.findIndex((r) => r.source === '/info/**' && r.function?.functionId === 'seoRender');
 const guidesIdx = rewrites.findIndex((r) => r.source === '/guides' && r.function?.functionId === 'seoRender');
 const guidesSlugIdx = rewrites.findIndex((r) => r.source === '/guides/**' && r.function?.functionId === 'seoRender');
+const communityIdx = rewrites.findIndex((r) => r.source === '/community' && r.function?.functionId === 'seoRender');
+const communityPostIdx = rewrites.findIndex((r) => r.source === '/community/**' && r.function?.functionId === 'seoRender');
 const catchAllIdx = rewrites.findIndex((r) => r.source === '**' && r.destination === '/index.html');
 
-assert.ok(sitemapIdx >= 0 && merchantFeedIdx >= 0 && rssFeedIdx >= 0 && homeIdx >= 0 && providersIdx >= 0 && providersProvIdx >= 0 && storeIdx >= 0 && productIdx >= 0 && infoIdx >= 0 && guidesIdx >= 0 && guidesSlugIdx >= 0 && catchAllIdx >= 0, 'All required rewrites must exist');
-assert.ok(sitemapIdx < catchAllIdx && merchantFeedIdx < catchAllIdx && rssFeedIdx < catchAllIdx && homeIdx < catchAllIdx && providersIdx < catchAllIdx && providersProvIdx < catchAllIdx && storeIdx < catchAllIdx && productIdx < catchAllIdx && infoIdx < catchAllIdx && guidesIdx < catchAllIdx && guidesSlugIdx < catchAllIdx, 'SEO rewrites must precede ** catch-all');
+assert.ok(sitemapIdx >= 0 && merchantFeedIdx >= 0 && rssFeedIdx >= 0 && homeIdx >= 0 && providersIdx >= 0 && providersProvIdx >= 0 && storeIdx >= 0 && productIdx >= 0 && infoIdx >= 0 && guidesIdx >= 0 && guidesSlugIdx >= 0 && communityIdx >= 0 && communityPostIdx >= 0 && catchAllIdx >= 0, 'All required rewrites must exist');
+assert.ok(sitemapIdx < catchAllIdx && merchantFeedIdx < catchAllIdx && rssFeedIdx < catchAllIdx && homeIdx < catchAllIdx && providersIdx < catchAllIdx && providersProvIdx < catchAllIdx && storeIdx < catchAllIdx && productIdx < catchAllIdx && infoIdx < catchAllIdx && guidesIdx < catchAllIdx && guidesSlugIdx < catchAllIdx && communityIdx < catchAllIdx && communityPostIdx < catchAllIdx, 'SEO rewrites must precede ** catch-all');
 
 // 3. Check seoHandlers pure builders
 const seoHandlers = require(path.join(rootDir, 'functions', 'seo', 'seoHandlers.js'));
@@ -561,5 +565,66 @@ assert.equal(extractYouTubeVideoId('https://www.youtube.com/shorts/dQw4w9WgXcQ')
 assert.equal(extractYouTubeVideoId('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
 assert.equal(extractYouTubeVideoId('https://evil.example.com/watch?v=dQw4w9WgXcQ'), null);
 assert.equal(normalizePublishedGuides([]).length, 6, 'Empty bundle must fallback to 6 static guides');
+
+// 15. Phase 4: Partner Tech Community & Promotions SEO/SSR/Sitemap/RSS
+const sampleCommunityPosts = [
+  {
+    id: 'comm-pub-1',
+    status: 'published',
+    categoryId: 'case_repair',
+    title: 'เคสซ่อม ASUS TUF สายแพรจอ 40-Pin',
+    summary: 'ขยับฝาพับแล้วภาพกระพริบ เปลี่ยนสายแพรใหม่จบงาน',
+    authorName: 'ช่างเอก คอมเซอร์วิส',
+    authorPartnerId: 'partner-01',
+    images: ['https://example.com/screen.webp'],
+    createdAt: '2026-12-25T09:00:00+07:00'
+  },
+  {
+    id: 'comm-qa-1',
+    status: 'published',
+    categoryId: 'part_check_qa',
+    title: 'เทียบพัดลม Acer Nitro 5 ฝั่ง GPU',
+    summary: 'เช็กรูยึดน็อตและสาย 4 Pin',
+    authorName: 'ช่างนัท',
+    commentsCount: 3,
+    createdAt: '2026-12-25T08:00:00+07:00'
+  },
+  {
+    id: 'comm-hidden-1',
+    status: 'hidden',
+    categoryId: 'it_update',
+    title: 'โพสต์ที่ถูกซ่อน',
+    summary: 'hidden post',
+    authorName: 'Admin',
+    createdAt: '2026-12-25T07:00:00+07:00'
+  }
+];
+
+const commListPayload = buildPageSeoPayload('/community', { communityPosts: sampleCommunityPosts });
+assert.equal(commListPayload.status, 200);
+assert.ok(commListPayload.semanticHtml.includes('/community/comm-pub-1'), 'Community index SSR must include published post');
+assert.ok(!commListPayload.semanticHtml.includes('comm-hidden-1'), 'Community index SSR must exclude hidden post');
+
+const commDetailPayload = buildPageSeoPayload('/community/comm-pub-1', { communityPost: sampleCommunityPosts[0] });
+assert.equal(commDetailPayload.status, 200);
+assert.equal(commDetailPayload.ogImage, 'https://example.com/screen.webp');
+assert.ok(commDetailPayload.jsonLdList.some((j) => j['@type'] === 'DiscussionForumPosting'), 'Case repair post must emit DiscussionForumPosting JSON-LD');
+
+const commQaPayload = buildPageSeoPayload('/community/comm-qa-1', { communityPost: sampleCommunityPosts[1] });
+assert.equal(commQaPayload.status, 200);
+assert.ok(commQaPayload.jsonLdList.some((j) => j['@type'] === 'QAPage'), 'Q&A post must emit QAPage JSON-LD');
+
+assertHard404(buildPageSeoPayload('/community/not-found', { communityPost: null }), 'missing community post');
+assertHard404(buildPageSeoPayload('/community/comm-hidden-1', { communityPost: sampleCommunityPosts[2] }), 'hidden community post');
+
+const commSitemapXml = buildSitemapXml({ communityPosts: sampleCommunityPosts });
+assert.ok(commSitemapXml.includes('https://dh-servicehub.com/community</loc>'), 'Sitemap must include /community');
+assert.ok(commSitemapXml.includes('https://dh-servicehub.com/promotions</loc>'), 'Sitemap must include /promotions');
+assert.ok(commSitemapXml.includes('/community/comm-pub-1'), 'Sitemap must include published community post');
+assert.ok(!commSitemapXml.includes('comm-hidden-1'), 'Sitemap must exclude hidden community post');
+
+const commRssXml = buildRssFeedXml({ communityPosts: sampleCommunityPosts });
+assert.ok(commRssXml.includes('/community/comm-pub-1'), 'RSS must include published community post');
+assert.ok(!commRssXml.includes('comm-hidden-1'), 'RSS must exclude hidden community post');
 
 console.log('✅ verify_seo_geo.mjs: ALL CHECKS PASSED');

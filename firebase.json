@@ -198,6 +198,20 @@
           }
         },
         {
+          "source": "/community",
+          "function": {
+            "functionId": "seoRender",
+            "region": "asia-southeast1"
+          }
+        },
+        {
+          "source": "/community/**",
+          "function": {
+            "functionId": "seoRender",
+            "region": "asia-southeast1"
+          }
+        },
+        {
           "source": "**",
           "destination": "/index.html"
         }

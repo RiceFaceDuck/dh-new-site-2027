@@ -47,6 +47,7 @@ const GlobalKnowledgeSettings = lazy(() => import('./pages/managers/GlobalKnowle
 const GlobalFooterSettings = lazy(() => import('./pages/managers/GlobalFooterSettings'))
 const InfoHelpSettings = lazy(() => import('./pages/managers/InfoHelpSettings'))
 const OfficialGuidesCms = lazy(() => import('./pages/managers/OfficialGuidesCms'))
+const CommunityModeration = lazy(() => import('./pages/managers/CommunityModeration'))
 const PrivacyCookiesSettings = lazy(() => import('./pages/managers/PrivacyCookiesSettings/index.jsx'))
 const RedirectURLsSettings = lazy(() => import('./pages/managers/RedirectURLsSettings/index.jsx'))
 const RbacSettings = lazy(() => import('./pages/managers/settings/rbac/index.jsx'))
@@ -216,6 +217,7 @@ function AppContent() {
             <Route path="managers/footer-settings" element={<GlobalFooterSettings />} />
             <Route path="managers/info-help" element={<InfoHelpSettings />} />
             <Route path="managers/guides" element={<OfficialGuidesCms />} />
+            <Route path="managers/community" element={<CommunityModeration />} />
             <Route path="managers/privacy-cookies" element={<PrivacyCookiesSettings />} />
             <Route path="managers/redirect" element={<RedirectURLsSettings />} />
             <Route path="managers/rbac" element={<RbacSettings />} />
