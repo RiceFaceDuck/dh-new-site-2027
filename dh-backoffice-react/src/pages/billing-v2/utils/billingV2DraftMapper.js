@@ -583,6 +583,8 @@ export function buildBillingV2OrderPayload({
     customer: draft.customer
       ? {
           uid: custUid,
+          accountId: draft.customer.accountId || draft.customer.customerCode || '',
+          customerCode: draft.customer.customerCode || draft.customer.accountId || '',
           accountName: getCustomerDisplayName(draft.customer, ''),
           phone: draft.customer.phone || draft.customer.phoneNumber || '',
           address: resolvedCustAddress,

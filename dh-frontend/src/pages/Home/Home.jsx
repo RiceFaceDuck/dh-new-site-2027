@@ -2,6 +2,7 @@ import { Helmet } from 'react-helmet-async';
 import HomeCommandHero from '../HomePreview/components/HomeCommandHero';
 import HomeTopPartnerStrip from '../HomePreview/components/HomeTopPartnerStrip';
 import HomeCategoryStrip from '../HomePreview/components/HomeCategoryStrip';
+import HomeBestSellersSection from '../HomePreview/components/HomeBestSellersSection';
 import HomeFeaturedSparesSection from '../HomePreview/components/HomeFeaturedSparesSection';
 import HomeProvidersHub from '../HomePreview/components/HomeProvidersHub';
 import { usePreviewHeroConfig } from '../HomePreview/hooks/usePreviewHeroConfig';
@@ -19,7 +20,7 @@ const HOME_DESC =
 const Home = () => {
   const { banners, loading: heroLoading, autoplay, autoplaySpeed } = usePreviewHeroConfig();
   const partnersState = usePreviewNearbyPartners();
-  const { products, loading, error, isActive, isSlowConnection } = useHomeProducts(12);
+  const { products, bestSellers, loading, error, isActive, isSlowConnection } = useHomeProducts(15);
   const canonicalUrl = buildCanonicalUrl('/');
 
   return (
@@ -70,12 +71,18 @@ const Home = () => {
         <HomeCategoryStrip />
 
         {isActive && (
-          <HomeFeaturedSparesSection
-            products={products}
-            loading={loading}
-            error={error}
-            isSlowConnection={isSlowConnection}
-          />
+          <>
+            <HomeBestSellersSection
+              products={bestSellers}
+              loading={loading}
+            />
+            <HomeFeaturedSparesSection
+              products={products}
+              loading={loading}
+              error={error}
+              isSlowConnection={isSlowConnection}
+            />
+          </>
         )}
 
         <HomeProvidersHub partnersState={partnersState} />

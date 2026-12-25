@@ -102,6 +102,21 @@ const QuickAccessTools = ({
         }
       }
 
+      // 🛡️ Automatic Fallback Guard: Guarantee 'guides_cms' is shown in zone-5
+      if (data?.zones && !data.zones.some((z) => z.menuIds && z.menuIds.includes('guides_cms'))) {
+        const zone5 = data.zones.find((z) => z.id === 'zone-5' || z.title?.includes('หน้าบ้าน')) || data.zones[0];
+        if (zone5) {
+          const nextIds = [...(zone5.menuIds || [])];
+          const infoIdx = nextIds.indexOf('info_help');
+          if (infoIdx >= 0) {
+            nextIds.splice(infoIdx + 1, 0, 'guides_cms');
+          } else {
+            nextIds.push('guides_cms');
+          }
+          zone5.menuIds = nextIds;
+        }
+      }
+
       setLayout(data || { zones: [] });
       setIsLoading(false);
     };
@@ -135,6 +150,7 @@ const QuickAccessTools = ({
       case 'theme': return () => navigate('/managers/theme');
       case 'footer': return () => navigate('/managers/footer-settings');
       case 'info_help': return () => navigate('/managers/info-help');
+      case 'guides_cms': return () => navigate('/managers/guides');
       case 'privacy': return () => navigate('/managers/privacy-cookies');
       case 'redirect': return () => navigate('/managers/redirect');
       case 'scanner': return onOpenScannerModal;

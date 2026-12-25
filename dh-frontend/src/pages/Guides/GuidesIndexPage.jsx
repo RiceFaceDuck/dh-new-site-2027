@@ -1,8 +1,9 @@
 import { useState, useMemo } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
-import { BookOpen, Clock, ArrowRight, Cpu, MapPin, Wrench } from 'lucide-react';
-import { GUIDE_CATEGORIES, SEO_GUIDES } from '../../utils/seoGuidesCatalog';
+import { BookOpen, Clock, ArrowRight, Cpu, MapPin, Wrench, Video } from 'lucide-react';
+import { GUIDE_CATEGORIES, extractYouTubeVideoId } from '../../utils/seoGuidesCatalog';
+import { useOfficialGuides } from '../../hooks/useOfficialGuides';
 import { DEFAULT_OG_IMAGE, buildBreadcrumbJsonLd, buildCanonicalUrl } from '../../utils/seoConfig';
 
 const GUIDES_TITLE = 'คู่มือเช็กอาการเสีย & วิธีเทียบอะไหล่โน๊ตบุ๊ค | DH-Servicehub';
@@ -11,13 +12,14 @@ const GUIDES_DESC =
 
 const GuidesIndexPage = ({ isPreview = false }) => {
   const [selectedCategory, setSelectedCategory] = useState('all');
+  const { guides } = useOfficialGuides({ isPreview });
   const basePath = isPreview ? '/dev-preview/guides' : '/guides';
   const canonicalUrl = buildCanonicalUrl('/guides');
 
   const filteredGuides = useMemo(() => {
-    if (selectedCategory === 'all') return SEO_GUIDES;
-    return SEO_GUIDES.filter((g) => g.categoryId === selectedCategory);
-  }, [selectedCategory]);
+    if (selectedCategory === 'all') return guides;
+    return guides.filter((g) => g.categoryId === selectedCategory);
+  }, [guides, selectedCategory]);
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: 'หน้าหลัก', path: '/' },
@@ -129,55 +131,77 @@ const GuidesIndexPage = ({ isPreview = false }) => {
 
         {/* Guides Grid */}
         <section aria-label="รายการคู่มือแก้ปัญหาโน๊ตบุ๊ค" className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredGuides.map((guide) => (
-            <article
-              key={guide.slug}
-              className="bg-[#FAF9F7] border border-[#D8D2C8] hover:border-[#C2410C] rounded-md p-5 flex flex-col justify-between gap-4 shadow-2xs transition-colors"
-            >
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orange-50 text-[#9A3412] border border-orange-200 font-semibold">
-                    <Wrench size={12} />
-                    <span>{guide.categoryLabel}</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-stone-500">
-                    <Clock size={12} />
-                    <span>อ่าน {guide.readTimeMinutes} นาที</span>
-                  </span>
+          {filteredGuides.map((guide) => {
+            const hasVideo = Boolean(extractYouTubeVideoId(guide.youtubeUrl));
+            return (
+              <article
+                key={guide.slug}
+                className="bg-[#FAF9F7] border border-[#D8D2C8] hover:border-[#C2410C] rounded-md p-5 flex flex-col justify-between gap-4 shadow-2xs transition-colors"
+              >
+                <div className="space-y-2.5">
+                  {guide.coverImage && (
+                    <Link to={`${basePath}/${encodeURIComponent(guide.slug)}`} className="block overflow-hidden rounded-md border border-[#D8D2C8]">
+                      <img
+                        src={guide.coverImage}
+                        alt={guide.title}
+                        loading="lazy"
+                        className="w-full h-40 object-cover"
+                      />
+                    </Link>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orange-50 text-[#9A3412] border border-orange-200 font-semibold">
+                      <Wrench size={12} />
+                      <span>{guide.categoryLabel}</span>
+                    </span>
+                    <div className="flex items-center gap-2 text-stone-500">
+                      {hasVideo && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-stone-100 border border-[#D8D2C8] text-[11px] font-medium text-stone-700">
+                          <Video size={11} className="text-[#C2410C]" />
+                          <span>วิดีโอ</span>
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1">
+                        <Clock size={12} />
+                        <span>อ่าน {guide.readTimeMinutes} นาที</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <h2 className="font-heading text-base sm:text-lg font-bold text-[#1C1917] leading-snug">
+                    <Link
+                      to={`${basePath}/${encodeURIComponent(guide.slug)}`}
+                      className="hover:text-[#C2410C] transition-colors"
+                    >
+                      {guide.title}
+                    </Link>
+                  </h2>
+
+                  <p className="text-xs sm:text-sm text-stone-600 leading-relaxed line-clamp-3">
+                    {guide.directAnswer}
+                  </p>
                 </div>
 
-                <h2 className="font-heading text-base sm:text-lg font-bold text-[#1C1917] leading-snug">
+                <div className="pt-3 border-t border-[#E6E1D8] flex items-center justify-between gap-3">
                   <Link
                     to={`${basePath}/${encodeURIComponent(guide.slug)}`}
-                    className="hover:text-[#C2410C] transition-colors"
+                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#C2410C] hover:text-[#9A3412] transition-colors"
                   >
-                    {guide.title}
+                    <span>อ่านคู่มือ</span>
+                    <ArrowRight size={15} />
                   </Link>
-                </h2>
 
-                <p className="text-xs sm:text-sm text-stone-600 leading-relaxed line-clamp-3">
-                  {guide.directAnswer}
-                </p>
-              </div>
-
-              <div className="pt-3 border-t border-[#E6E1D8] flex items-center justify-between gap-3">
-                <Link
-                  to={`${basePath}/${encodeURIComponent(guide.slug)}`}
-                  className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#C2410C] hover:text-[#9A3412] transition-colors"
-                >
-                  <span>อ่านคู่มือ</span>
-                  <ArrowRight size={15} />
-                </Link>
-
-                <Link
-                  to={guide.relatedCategoryPath}
-                  className="text-xs font-medium text-stone-500 hover:text-[#1C1917] transition-colors truncate"
-                >
-                  {guide.relatedCategoryLabel}
-                </Link>
-              </div>
-            </article>
-          ))}
+                  <Link
+                    to={guide.relatedCategoryPath || '/categories'}
+                    className="text-xs font-medium text-stone-500 hover:text-[#1C1917] transition-colors truncate"
+                  >
+                    {guide.relatedCategoryLabel || 'ดูอะไหล่'}
+                  </Link>
+                </div>
+              </article>
+            );
+          })}
         </section>
       </div>
     </>

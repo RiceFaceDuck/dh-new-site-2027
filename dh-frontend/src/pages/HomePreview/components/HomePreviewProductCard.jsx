@@ -63,7 +63,8 @@ const HomePreviewProductCard = ({
   hasStock,
   addingState,
   onAddToCart,
-  eagerImage = false
+  eagerImage = false,
+  rankBadge = null
 }) => {
   const navigate = useNavigate();
   const { id, name, price, imageUrl, sku, category } = product;
@@ -103,7 +104,7 @@ const HomePreviewProductCard = ({
       className="group cursor-pointer bg-[#FFFFFF] border border-[#D8D2C8] border-b-[4px] border-b-[#C6BEB2] rounded-[10px] overflow-hidden flex flex-col h-full shadow-[inset_0_1px_0_rgba(255,255,255,1),0_2px_3px_-1px_rgba(28,25,23,0.14),0_10px_20px_-8px_rgba(28,25,23,0.16),0_1px_2px_rgba(28,25,23,0.06)] hover:border-[#C2B9AC] hover:border-b-[#B2A899] hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_4px_6px_-2px_rgba(28,25,23,0.16),0_16px_28px_-10px_rgba(28,25,23,0.22)] hover:-translate-y-1 active:translate-y-0 active:scale-[0.99] transition-all duration-150 relative"
     >
       {/* Seamless Full-Bleed Studio Photo Stage */}
-      <div className="relative aspect-square w-full bg-linear-to-b from-[#FFFFFF] via-[#FFFFFF] to-[#FAF8F5] flex items-center justify-center overflow-hidden p-3.5 shrink-0">
+      <div className="relative aspect-square w-full bg-linear-to-b from-[#FFFFFF] via-[#FFFFFF] to-[#FAF8F5] flex items-center justify-center overflow-hidden p-3 lg:p-2.5 xl:p-3 shrink-0">
         {displayCategory && (
           <span
             className={`absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 ${accent.badgeBg} ${accent.badgeText} border ${accent.badgeBorder} shadow-2xs text-[10.5px] font-semibold px-1.5 py-0.5 rounded-sm max-w-[65%] truncate pointer-events-none`}
@@ -111,6 +112,15 @@ const HomePreviewProductCard = ({
             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${accent.dot}`} />
             <span className="truncate">{displayCategory}</span>
           </span>
+        )}
+
+        {rankBadge && hasStock && (
+          <div className="absolute top-2.5 right-2.5 z-20 inline-flex items-center gap-1 bg-[#1C1917]/90 text-[#FFF7ED] border border-white/15 px-1.5 py-0.5 rounded-sm pointer-events-none shadow-2xs">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#F97316] shrink-0" />
+            <span className="font-heading text-[10px] font-bold leading-none tracking-wide">
+              {rankBadge}
+            </span>
+          </div>
         )}
 
         {/* Static Calm UI Badge: Only shown when out of stock */}
@@ -145,7 +155,7 @@ const HomePreviewProductCard = ({
       </div>
 
       {/* Content Zone */}
-      <div className="bg-[#FFFFFF] px-3 pt-2 pb-2.5 flex flex-col gap-1.5 flex-1 text-left">
+      <div className="bg-[#FFFFFF] px-2.5 xl:px-3 pt-2 pb-2 flex flex-col gap-1.5 flex-1 text-left">
         <div
           className="font-mono text-[10.5px] font-medium text-[#57534E] bg-[#F3F0EA] px-1.5 py-0.5 rounded-xs w-fit max-w-full truncate"
           title={`SKU: ${sku}`}
@@ -162,8 +172,8 @@ const HomePreviewProductCard = ({
       </div>
 
       {/* Floating Recessed Action Dock: Price + Burnt Copper Cart CTA */}
-      <div className="mt-auto mx-2.5 mb-2.5 p-1.5 pl-3 rounded-[8px] bg-[#F4F1EB] border border-[#E5DFD5]/80 shadow-[inset_0_1px_2px_rgba(28,25,23,0.06)] flex items-center justify-between gap-2">
-        <span className="font-heading text-[15px] sm:text-[16px] font-bold text-[#1C1917] whitespace-nowrap leading-none">
+      <div className="mt-auto mx-2 xl:mx-2.5 mb-2 xl:mb-2.5 p-1.5 pl-2.5 rounded-[8px] bg-[#F4F1EB] border border-[#E5DFD5]/80 shadow-[inset_0_1px_2px_rgba(28,25,23,0.06)] flex items-center justify-between gap-1.5">
+        <span className="font-heading text-[14px] xl:text-[15px] font-bold text-[#1C1917] whitespace-nowrap leading-none">
           ฿{price ? price.toLocaleString() : '0'}
         </span>
 
@@ -171,7 +181,7 @@ const HomePreviewProductCard = ({
           type="button"
           onClick={(e) => onAddToCart(e, product)}
           disabled={!hasStock || addingState === 'success'}
-          className={`min-h-[32px] px-2.5 rounded-[6px] font-heading text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-all duration-150 z-20 ${
+          className={`min-h-[30px] xl:min-h-[32px] px-2 xl:px-2.5 rounded-[6px] font-heading text-[11.5px] xl:text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-all duration-150 z-20 ${
             addingState === 'success'
               ? 'bg-emerald-600 text-white border border-emerald-700 border-b-2 border-b-emerald-800 shadow-xs'
               : !hasStock

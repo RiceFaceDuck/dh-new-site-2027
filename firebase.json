@@ -87,6 +87,17 @@
         "**/.*",
         "**/node_modules/**"
       ],
+      "redirects": [
+        { "source": "/home", "destination": "/", "type": 301 },
+        { "source": "/products", "destination": "/categories", "type": 301 },
+        { "source": "/shop", "destination": "/categories", "type": 301 },
+        { "source": "/category", "destination": "/categories", "type": 301 },
+        { "source": "/category/all", "destination": "/categories", "type": 301 },
+        { "source": "/article", "destination": "/guides", "type": 301 },
+        { "source": "/articles", "destination": "/guides", "type": 301 },
+        { "source": "/blog", "destination": "/guides", "type": 301 },
+        { "source": "/info", "destination": "/info/help-center", "type": 301 }
+      ],
       "rewrites": [
         {
           "source": "/sitemap.xml",
@@ -99,6 +110,13 @@
           "source": "/merchant-feed.xml",
           "function": {
             "functionId": "serveMerchantFeed",
+            "region": "asia-southeast1"
+          }
+        },
+        {
+          "source": "/rss.xml",
+          "function": {
+            "functionId": "serveRssFeed",
             "region": "asia-southeast1"
           }
         },

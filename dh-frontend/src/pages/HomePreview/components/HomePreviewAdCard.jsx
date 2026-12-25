@@ -300,9 +300,9 @@ const HomePreviewAdCard = ({ ad, placement = 'home_preview_grid' }) => {
         </div>
 
         {/* Content */}
-        <div className="p-3 flex flex-col gap-1.5 flex-1 text-left">
+        <div className="p-2.5 xl:p-3 flex flex-col gap-1.5 flex-1 text-left">
           <h3
-            className="font-heading text-[13.5px] font-bold text-stone-100 leading-snug line-clamp-2 break-words group-hover:text-[#FDBA74] transition-colors"
+            className="font-heading text-[13px] xl:text-[13.5px] font-bold text-stone-100 leading-snug line-clamp-2 break-words group-hover:text-[#FDBA74] transition-colors"
             title={ad.title}
           >
             {ad.title}
@@ -319,7 +319,7 @@ const HomePreviewAdCard = ({ ad, placement = 'home_preview_grid' }) => {
 
           <div className="mt-auto pt-2.5 border-t border-white/10 flex flex-col gap-2">
             {isProduct && ad.price && (
-              <div className="font-heading text-[15px] font-bold text-white leading-none">
+              <div className="font-heading text-[14px] xl:text-[15px] font-bold text-white leading-none">
                 ฿{Number(ad.price).toLocaleString()}
               </div>
             )}

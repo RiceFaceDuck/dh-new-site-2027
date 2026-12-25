@@ -27,6 +27,7 @@ export const AVAILABLE_MENUS = {
   theme: { title: "ธีมและพื้นหลัง", subtitle: "รูปแบบสีและภาพแบ็คกราวนด์", iconName: "ImageIcon", colorTheme: "fuchsia" },
   footer: { title: "ตั้งค่าพื้นที่ส่วนล่าง", subtitle: "แก้ไขข้อมูลติดต่อส่วนท้ายเว็บ", iconName: "LayoutPanelTop", colorTheme: "indigo" },
   info_help: { title: "หน้าข้อมูล & ช่วยเหลือ", subtitle: "จัดการเนื้อหา 6 เมนูช่วยเหลือและนโยบาย", iconName: "BookOpen", colorTheme: "sky" },
+  guides_cms: { title: "จัดการบทความ (Guides CMS)", subtitle: "เขียน แก้ไข และเผยแพร่คู่มือหน้าเว็บ + RSS", iconName: "BookOpen", colorTheme: "orange" },
   pricing: { title: "นโยบายราคาปลีก", subtitle: "กำหนดสูตรคำนวณราคาขาย", iconName: "Calculator", colorTheme: "emerald" },
   history: { title: "ประวัติระบบ", subtitle: "ตรวจสอบบันทึกการทำงาน", iconName: "History", colorTheme: "purple" },
   email: { title: "อีเมลบริษัท", subtitle: "ตั้งค่าเมลเซิร์ฟเวอร์", iconName: "Mail", colorTheme: "blue" },

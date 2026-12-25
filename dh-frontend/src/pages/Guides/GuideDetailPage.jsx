@@ -9,15 +9,18 @@ import {
   MapPin,
   ShoppingBag,
   MessageCircle,
-  BookOpen
+  BookOpen,
+  Video
 } from 'lucide-react';
-import { getGuideBySlug, getRelatedGuides } from '../../utils/seoGuidesCatalog';
+import { extractYouTubeVideoId } from '../../utils/seoGuidesCatalog';
+import { useOfficialGuides } from '../../hooks/useOfficialGuides';
 import { DEFAULT_OG_IMAGE, buildBreadcrumbJsonLd, buildCanonicalUrl } from '../../utils/seoConfig';
 import { trackGenerateLead } from '../../firebase/productAnalyticsService';
 
 const GuideDetailPage = ({ isPreview = false }) => {
   const { slug } = useParams();
   const basePath = isPreview ? '/dev-preview/guides' : '/guides';
+  const { getGuideBySlug, getRelatedGuides } = useOfficialGuides({ isPreview });
   const guide = getGuideBySlug(slug);
   const relatedGuides = getRelatedGuides(slug, 3);
 
@@ -43,11 +46,17 @@ const GuideDetailPage = ({ isPreview = false }) => {
 
   const canonicalUrl = buildCanonicalUrl(`/guides/${encodeURIComponent(guide.slug)}`);
   const pageTitle = `${guide.title} | DH-Servicehub`;
+  const ogImage = guide.coverImage || DEFAULT_OG_IMAGE;
+  const youtubeId = extractYouTubeVideoId(guide.youtubeUrl);
+  const diagnosticRows = Array.isArray(guide.diagnosticTable) ? guide.diagnosticTable : [];
+  const stepsList = Array.isArray(guide.steps) ? guide.steps : [];
+  const faqsList = Array.isArray(guide.faqs) ? guide.faqs : [];
+  const relatedProductIds = Array.isArray(guide.relatedProductIds) ? guide.relatedProductIds : [];
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: 'หน้าหลัก', path: '/' },
     { name: 'คู่มือเช็กอาการ & อะไหล่', path: '/guides' },
-    { name: guide.shortTitle, path: `/guides/${guide.slug}` }
+    { name: guide.shortTitle || guide.title, path: `/guides/${guide.slug}` }
   ]);
 
   const articleJsonLd = {
@@ -55,34 +64,35 @@ const GuideDetailPage = ({ isPreview = false }) => {
     '@type': 'Article',
     headline: guide.title,
     description: guide.description,
+    image: ogImage,
     dateModified: guide.updatedAt,
     author: { '@type': 'Organization', name: 'DH Notebook (DH-Servicehub)' },
     publisher: { '@type': 'Organization', name: 'DH Notebook (DH-Servicehub)', logo: DEFAULT_OG_IMAGE },
     mainEntityOfPage: canonicalUrl
   };
 
-  const howToJsonLd = {
+  const howToJsonLd = stepsList.length > 0 ? {
     '@context': 'https://schema.org',
     '@type': 'HowTo',
     name: guide.title,
     description: guide.description,
-    step: guide.steps.map((s, idx) => ({
+    step: stepsList.map((s, idx) => ({
       '@type': 'HowToStep',
       position: idx + 1,
       name: s.title,
       text: s.detail
     }))
-  };
+  } : null;
 
-  const faqJsonLd = {
+  const faqJsonLd = faqsList.length > 0 ? {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    mainEntity: guide.faqs.map((f) => ({
+    mainEntity: faqsList.map((f) => ({
       '@type': 'Question',
       name: f.question,
       acceptedAnswer: { '@type': 'Answer', text: f.answer }
     }))
-  };
+  } : null;
 
   return (
     <>
@@ -108,14 +118,14 @@ const GuideDetailPage = ({ isPreview = false }) => {
           <meta property="og:type" content="article" />
           <meta property="og:title" content={pageTitle} />
           <meta property="og:description" content={guide.description} />
-          <meta property="og:image" content={DEFAULT_OG_IMAGE} />
+          <meta property="og:image" content={ogImage} />
           {!isPreview && (
             <script type="application/ld+json">{JSON.stringify(articleJsonLd)}</script>
           )}
-          {!isPreview && (
+          {!isPreview && howToJsonLd && (
             <script type="application/ld+json">{JSON.stringify(howToJsonLd)}</script>
           )}
-          {!isPreview && (
+          {!isPreview && faqJsonLd && (
             <script type="application/ld+json">{JSON.stringify(faqJsonLd)}</script>
           )}
           {!isPreview && (
@@ -174,84 +184,121 @@ const GuideDetailPage = ({ isPreview = false }) => {
                   {guide.directAnswer}
                 </p>
               </div>
+
+              {guide.coverImage && (
+                <div className="pt-2">
+                  <img
+                    src={guide.coverImage}
+                    alt={guide.title}
+                    className="w-full max-h-80 object-cover rounded-md border border-[#D8D2C8]"
+                  />
+                </div>
+              )}
             </header>
 
+            {/* Privacy-Enhanced YouTube Video Embed */}
+            {youtubeId && (
+              <section className="bg-[#FAF9F7] border border-[#D8D2C8] rounded-md p-5 sm:p-6 space-y-3 shadow-2xs">
+                <h2 className="font-heading text-base sm:text-lg font-bold text-[#1C1917] flex items-center gap-2">
+                  <Video size={18} className="text-[#C2410C]" />
+                  <span>วิดีโอสาธิตและแนวทางตรวจสอบ</span>
+                </h2>
+                <div className="aspect-video w-full overflow-hidden rounded-md border border-[#D8D2C8] bg-black">
+                  <iframe
+                    src={`https://www.youtube-nocookie.com/embed/${youtubeId}`}
+                    title={guide.title}
+                    loading="lazy"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    className="w-full h-full border-0"
+                  />
+                </div>
+              </section>
+            )}
+
             {/* Quick Diagnostic Table */}
-            <section className="bg-[#FAF9F7] border border-[#D8D2C8] rounded-md p-5 sm:p-6 space-y-3 shadow-2xs">
-              <h2 className="font-heading text-base sm:text-lg font-bold text-[#1C1917]">
-                ตารางเทียบอาการเบื้องต้น
-              </h2>
-              <div className="overflow-x-auto border border-[#D8D2C8] rounded-md bg-white">
-                <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                  <thead>
-                    <tr className="bg-stone-100 border-b border-[#D8D2C8] text-[#1C1917]">
-                      <th className="py-2.5 px-3 font-bold">อาการที่พบ</th>
-                      <th className="py-2.5 px-3 font-bold">สาเหตุที่เป็นไปได้</th>
-                      <th className="py-2.5 px-3 font-bold">แนวทางแก้ไข</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-stone-200 text-stone-700">
-                    {guide.diagnosticTable.map((row, idx) => (
-                      <tr key={idx} className="align-top">
-                        <td className="py-2.5 px-3 font-medium text-[#1C1917]">{row.symptom}</td>
-                        <td className="py-2.5 px-3">{row.likelyCause}</td>
-                        <td className="py-2.5 px-3">{row.recommendedAction}</td>
+            {diagnosticRows.length > 0 && (
+              <section className="bg-[#FAF9F7] border border-[#D8D2C8] rounded-md p-5 sm:p-6 space-y-3 shadow-2xs">
+                <h2 className="font-heading text-base sm:text-lg font-bold text-[#1C1917]">
+                  ตารางเทียบอาการเบื้องต้น
+                </h2>
+                <div className="overflow-x-auto border border-[#D8D2C8] rounded-md bg-white">
+                  <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                    <thead>
+                      <tr className="bg-stone-100 border-b border-[#D8D2C8] text-[#1C1917]">
+                        <th className="py-2.5 px-3 font-bold">อาการที่พบ</th>
+                        <th className="py-2.5 px-3 font-bold">สาเหตุที่เป็นไปได้</th>
+                        <th className="py-2.5 px-3 font-bold">แนวทางแก้ไข</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+                    </thead>
+                    <tbody className="divide-y divide-stone-200 text-stone-700">
+                      {diagnosticRows.map((row, idx) => (
+                        <tr key={idx} className="align-top">
+                          <td className="py-2.5 px-3 font-medium text-[#1C1917]">{row.symptom}</td>
+                          <td className="py-2.5 px-3">{row.likelyCause}</td>
+                          <td className="py-2.5 px-3">{row.recommendedAction}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
 
             {/* Step-by-step HowTo */}
-            <section className="bg-[#FAF9F7] border border-[#D8D2C8] rounded-md p-5 sm:p-6 space-y-4 shadow-2xs">
-              <h2 className="font-heading text-base sm:text-lg font-bold text-[#1C1917]">
-                ขั้นตอนตรวจสอบและเทียบอะไหล่
-              </h2>
-              <ol className="space-y-3">
-                {guide.steps.map((step, idx) => (
-                  <li
-                    key={idx}
-                    className="flex items-start gap-3 bg-white border border-[#D8D2C8] rounded-md p-3.5"
-                  >
-                    <span className="w-6 h-6 rounded-md bg-[#1C1917] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
-                      {idx + 1}
-                    </span>
-                    <div className="space-y-1">
-                      <h3 className="font-heading text-sm font-bold text-[#1C1917]">
-                        {step.title}
-                      </h3>
-                      <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                        {step.detail}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </section>
+            {stepsList.length > 0 && (
+              <section className="bg-[#FAF9F7] border border-[#D8D2C8] rounded-md p-5 sm:p-6 space-y-4 shadow-2xs">
+                <h2 className="font-heading text-base sm:text-lg font-bold text-[#1C1917]">
+                  ขั้นตอนตรวจสอบและเทียบอะไหล่
+                </h2>
+                <ol className="space-y-3">
+                  {stepsList.map((step, idx) => (
+                    <li
+                      key={idx}
+                      className="flex items-start gap-3 bg-white border border-[#D8D2C8] rounded-md p-3.5"
+                    >
+                      <span className="w-6 h-6 rounded-md bg-[#1C1917] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                        {idx + 1}
+                      </span>
+                      <div className="space-y-1">
+                        <h3 className="font-heading text-sm font-bold text-[#1C1917]">
+                          {step.title}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                          {step.detail}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
 
             {/* FAQ Accordion */}
-            <section className="bg-[#FAF9F7] border border-[#D8D2C8] rounded-md p-5 sm:p-6 space-y-3 shadow-2xs">
-              <h2 className="font-heading text-base sm:text-lg font-bold text-[#1C1917]">
-                คำถามที่พบบ่อย
-              </h2>
-              <div className="divide-y divide-[#D8D2C8] bg-white border border-[#D8D2C8] rounded-md px-4">
-                {guide.faqs.map((faq, idx) => (
-                  <details key={idx} className="group py-3">
-                    <summary className="flex items-center justify-between gap-2 cursor-pointer list-none text-xs sm:text-sm font-bold text-[#1C1917] hover:text-[#C2410C]">
-                      <span>{faq.question}</span>
-                      <ChevronDown
-                        size={16}
-                        className="text-stone-400 shrink-0 transition-transform group-open:rotate-180"
-                      />
-                    </summary>
-                    <p className="mt-2 text-xs sm:text-sm text-stone-600 leading-relaxed">
-                      {faq.answer}
-                    </p>
-                  </details>
-                ))}
-              </div>
-            </section>
+            {faqsList.length > 0 && (
+              <section className="bg-[#FAF9F7] border border-[#D8D2C8] rounded-md p-5 sm:p-6 space-y-3 shadow-2xs">
+                <h2 className="font-heading text-base sm:text-lg font-bold text-[#1C1917]">
+                  คำถามที่พบบ่อย
+                </h2>
+                <div className="divide-y divide-[#D8D2C8] bg-white border border-[#D8D2C8] rounded-md px-4">
+                  {faqsList.map((faq, idx) => (
+                    <details key={idx} className="group py-3">
+                      <summary className="flex items-center justify-between gap-2 cursor-pointer list-none text-xs sm:text-sm font-bold text-[#1C1917] hover:text-[#C2410C]">
+                        <span>{faq.question}</span>
+                        <ChevronDown
+                          size={16}
+                          className="text-stone-400 shrink-0 transition-transform group-open:rotate-180"
+                        />
+                      </summary>
+                      <p className="mt-2 text-xs sm:text-sm text-stone-600 leading-relaxed">
+                        {faq.answer}
+                      </p>
+                    </details>
+                  ))}
+                </div>
+              </section>
+            )}
           </article>
 
           {/* Right Action Sidebar */}
@@ -281,6 +328,23 @@ const GuideDetailPage = ({ isPreview = false }) => {
                       {b.label}
                     </Link>
                   ))}
+                </div>
+              )}
+
+              {relatedProductIds.length > 0 && (
+                <div className="pt-2 border-t border-[#E6E1D8] space-y-1.5">
+                  <div className="text-[11px] font-bold text-stone-500">อะไหล่แนะนำที่เกี่ยวข้อง</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {relatedProductIds.map((sku) => (
+                      <Link
+                        key={sku}
+                        to={`/product/${encodeURIComponent(sku)}`}
+                        className="px-2.5 py-1 rounded-md text-xs font-mono font-semibold bg-white text-[#9A3412] border border-[#D8D2C8] hover:border-[#C2410C] transition-colors"
+                      >
+                        {sku}
+                      </Link>
+                    ))}
+                  </div>
                 </div>
               )}
 

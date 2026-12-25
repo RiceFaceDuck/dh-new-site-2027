@@ -209,6 +209,30 @@ export const SEO_GUIDES = [
   }
 ];
 
+export const extractYouTubeVideoId = (rawUrl = '') => {
+  const input = String(rawUrl || '').trim();
+  if (!input) return null;
+  try {
+    const parsed = new URL(input);
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+    let candidate = '';
+    if (host === 'youtu.be') {
+      candidate = parsed.pathname.split('/').filter(Boolean)[0] || '';
+    } else if (host === 'youtube.com' || host === 'youtube-nocookie.com' || host === 'm.youtube.com') {
+      if (parsed.pathname === '/watch') {
+        candidate = parsed.searchParams.get('v') || '';
+      } else if (parsed.pathname.startsWith('/embed/')) {
+        candidate = parsed.pathname.slice('/embed/'.length).split('/')[0] || '';
+      } else if (parsed.pathname.startsWith('/shorts/')) {
+        candidate = parsed.pathname.slice('/shorts/'.length).split('/')[0] || '';
+      }
+    }
+    return /^[A-Za-z0-9_-]{11}$/.test(candidate) ? candidate : null;
+  } catch {
+    return null;
+  }
+};
+
 export const getGuideBySlug = (slug = '') => {
   const normalized = String(slug || '').trim().toLowerCase();
   if (!normalized) return null;

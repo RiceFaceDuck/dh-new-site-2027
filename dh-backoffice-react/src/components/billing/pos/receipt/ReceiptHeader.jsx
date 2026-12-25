@@ -68,6 +68,16 @@ export default function ReceiptHeader({
     const customerTaxId = resolveSafeText(customer?.taxId || customer?.taxInvoice?.taxId || data?.taxId || data?.taxInvoice?.taxId || orderData?.customer?.taxId || orderData?.taxInvoice?.taxId || orderData?.taxId);
     const customerBranch = resolveSafeText(customer?.branch || customer?.taxInvoice?.branch || data?.branch || data?.taxInvoice?.branch || orderData?.customer?.branch || orderData?.taxInvoice?.branch);
     const contactPerson = customer?.contactName || customer?.firstName || orderData?.customer?.contactName || orderData?.contactName || data?.contactName || '';
+    const customerCode = resolveSafeText(
+        customer?.accountId ||
+        customer?.customerCode ||
+        data?.customerCode ||
+        data?.accountId ||
+        orderData?.customer?.accountId ||
+        orderData?.customer?.customerCode ||
+        orderData?.customerCode ||
+        orderData?.accountId
+    );
     const receiptDateDisplay = (() => {
         const rawIso = data?.receiptDate || data?.date || orderData?.receiptDate || orderData?.date;
         if (typeof rawIso === 'string') {
@@ -131,7 +141,12 @@ export default function ReceiptHeader({
             <div className="grid grid-cols-[1fr_auto] gap-2.5 mb-3 bg-slate-50 px-3 py-2 rounded-[4px] border border-slate-200">
                 <div className="min-w-0">
                     <div className="flex items-center gap-2.5 mb-0.5">
-                        <p className="text-[9.5px] font-medium text-slate-700 uppercase shrink-0">ผู้รับสินค้า (Customer)</p>
+                        <p className="text-[9.5px] font-medium text-slate-700 uppercase shrink-0">
+                            ผู้รับสินค้า
+                            {customerCode && (
+                                <span className="ml-1 font-mono tracking-widest text-slate-800">({customerCode})</span>
+                            )}
+                        </p>
                         {displayPhone && (
                             <p className="font-medium text-[10.5px] text-blue-700 flex items-center gap-1 truncate">
                                 <Phone size={10} className="shrink-0"/> {displayPhone}

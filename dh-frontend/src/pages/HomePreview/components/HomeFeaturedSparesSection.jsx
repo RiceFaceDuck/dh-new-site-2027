@@ -181,7 +181,7 @@ const HomeFeaturedSparesSection = ({ products, loading, error, isSlowConnection 
     [addToCart, showToast]
   );
 
-  const skeletonCount = isSlowConnection ? 4 : 8;
+  const skeletonCount = isSlowConnection ? 5 : 10;
 
   return (
     <section aria-label="สินค้าวางจำหน่าย" className="w-full">
@@ -212,7 +212,7 @@ const HomeFeaturedSparesSection = ({ products, loading, error, isSlowConnection 
       </div>
 
       {isLoading ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 items-stretch">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 xl:gap-3.5 items-stretch">
           {[...Array(skeletonCount)].map((_, i) => (
             <div
               key={i}
@@ -241,7 +241,7 @@ const HomeFeaturedSparesSection = ({ products, loading, error, isSlowConnection 
           <p className="text-sm mt-1 font-light">แวะมาดูใหม่ในภายหลังนะคะ</p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 items-stretch">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 xl:gap-3.5 items-stretch">
           {mappedDisplayProducts.map((item, index) => {
             if (item.isSponsoredAd) {
               return (
@@ -258,7 +258,7 @@ const HomeFeaturedSparesSection = ({ products, loading, error, isSlowConnection 
                 hasStock={hasStock}
                 addingState={addingState[item.id]}
                 onAddToCart={handleAddToCart}
-                eagerImage={index < 4}
+                eagerImage={index < 5}
               />
             );
           })}

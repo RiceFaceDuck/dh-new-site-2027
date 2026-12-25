@@ -27,6 +27,7 @@ assert.ok(llmsTxt.includes('/providers/province/'), 'llms.txt must include /prov
 assert.ok(llmsTxt.includes('https://dh-servicehub.com/category/panel'), 'llms.txt must link /category/panel');
 assert.ok(llmsTxt.includes('https://dh-servicehub.com/category/panel/asus'), 'llms.txt must link /category/panel/asus');
 assert.ok(llmsTxt.includes('https://dh-servicehub.com/guides'), 'llms.txt must link /guides');
+assert.ok(llmsTxt.includes('https://dh-servicehub.com/rss.xml'), 'llms.txt must link /rss.xml');
 assert.ok(llmsTxt.includes('https://dh-servicehub.com/info/help-center'), 'llms.txt must link /info/help-center');
 assert.ok(!llmsTxt.includes('แท้') && !llmsTxt.includes('100%') && !llmsTxt.includes('ใช้ได้แน่นอน'), 'llms.txt must not contain forbidden copy terms');
 assert.ok(!/(battery|แบตเตอรี่)/i.test(llmsTxt), 'llms.txt must not contain battery terms');
@@ -39,6 +40,7 @@ assert.ok(indexHtml.includes('"@type": "FAQPage"'), 'dist/index.html must includ
 assert.ok(!indexHtml.includes('/search?q='), 'dist/index.html must not contain disallowed /search?q= SearchAction');
 assert.ok(indexHtml.includes('https://www.googletagmanager.com/gtag/js?id=G-F48YMT88SY'), 'dist/index.html must include gtag.js G-F48YMT88SY');
 assert.ok(indexHtml.includes('send_page_view: false'), 'dist/index.html gtag config must set send_page_view: false');
+assert.ok(indexHtml.includes('type="application/rss+xml"') && indexHtml.includes('https://dh-servicehub.com/rss.xml'), 'dist/index.html must declare RSS autodiscovery link');
 
 // 2. Check firebase.json rewrites order
 const firebaseJson = JSON.parse(fs.readFileSync(path.join(rootDir, 'firebase.json'), 'utf8'));
@@ -48,6 +50,7 @@ assert.ok(frontendSite, 'dh-notebook-frontend site config must exist');
 const rewrites = frontendSite.rewrites;
 const sitemapIdx = rewrites.findIndex((r) => r.source === '/sitemap.xml' && r.function?.functionId === 'serveSitemap');
 const merchantFeedIdx = rewrites.findIndex((r) => r.source === '/merchant-feed.xml' && r.function?.functionId === 'serveMerchantFeed');
+const rssFeedIdx = rewrites.findIndex((r) => r.source === '/rss.xml' && r.function?.functionId === 'serveRssFeed');
 const homeIdx = rewrites.findIndex((r) => r.source === '/' && r.function?.functionId === 'seoRender');
 const providersIdx = rewrites.findIndex((r) => r.source === '/providers' && r.function?.functionId === 'seoRender');
 const providersProvIdx = rewrites.findIndex((r) => r.source === '/providers/province/**' && r.function?.functionId === 'seoRender');
@@ -58,12 +61,12 @@ const guidesIdx = rewrites.findIndex((r) => r.source === '/guides' && r.function
 const guidesSlugIdx = rewrites.findIndex((r) => r.source === '/guides/**' && r.function?.functionId === 'seoRender');
 const catchAllIdx = rewrites.findIndex((r) => r.source === '**' && r.destination === '/index.html');
 
-assert.ok(sitemapIdx >= 0 && merchantFeedIdx >= 0 && homeIdx >= 0 && providersIdx >= 0 && providersProvIdx >= 0 && storeIdx >= 0 && productIdx >= 0 && infoIdx >= 0 && guidesIdx >= 0 && guidesSlugIdx >= 0 && catchAllIdx >= 0, 'All required rewrites must exist');
-assert.ok(sitemapIdx < catchAllIdx && merchantFeedIdx < catchAllIdx && homeIdx < catchAllIdx && providersIdx < catchAllIdx && providersProvIdx < catchAllIdx && storeIdx < catchAllIdx && productIdx < catchAllIdx && infoIdx < catchAllIdx && guidesIdx < catchAllIdx && guidesSlugIdx < catchAllIdx, 'SEO rewrites must precede ** catch-all');
+assert.ok(sitemapIdx >= 0 && merchantFeedIdx >= 0 && rssFeedIdx >= 0 && homeIdx >= 0 && providersIdx >= 0 && providersProvIdx >= 0 && storeIdx >= 0 && productIdx >= 0 && infoIdx >= 0 && guidesIdx >= 0 && guidesSlugIdx >= 0 && catchAllIdx >= 0, 'All required rewrites must exist');
+assert.ok(sitemapIdx < catchAllIdx && merchantFeedIdx < catchAllIdx && rssFeedIdx < catchAllIdx && homeIdx < catchAllIdx && providersIdx < catchAllIdx && providersProvIdx < catchAllIdx && storeIdx < catchAllIdx && productIdx < catchAllIdx && infoIdx < catchAllIdx && guidesIdx < catchAllIdx && guidesSlugIdx < catchAllIdx, 'SEO rewrites must precede ** catch-all');
 
 // 3. Check seoHandlers pure builders
 const seoHandlers = require(path.join(rootDir, 'functions', 'seo', 'seoHandlers.js'));
-const { buildSitemapXml, buildMerchantFeedXml, buildPageSeoPayload, injectSeoIntoShell, extractProvinceFromPartner, extractDistrictFromPartner, formatLastModDate } = seoHandlers._internal;
+const { buildSitemapXml, buildMerchantFeedXml, buildRssFeedXml, normalizePublishedGuides, extractYouTubeVideoId, buildPageSeoPayload, injectSeoIntoShell, extractProvinceFromPartner, extractDistrictFromPartner, formatLastModDate } = seoHandlers._internal;
 
 const xml = buildSitemapXml({
   partners: [
@@ -117,8 +120,11 @@ assert.ok(!renderedStoreHtml.includes('data-seo-static="true"'), 'Static JSON-LD
 const missingStorePayload = buildPageSeoPayload('/store/not-found', { partner: null });
 assert.equal(missingStorePayload.status, 404);
 assert.equal(missingStorePayload.noindex, true);
+assert.equal(missingStorePayload.canonical, null);
 const rendered404 = injectSeoIntoShell(indexHtml, missingStorePayload);
-assert.ok(rendered404.includes('<meta name="robots" content="noindex" />'), 'Missing store must include noindex');
+assert.ok(rendered404.includes('<meta name="robots" content="noindex, nofollow" />'), 'Missing store must include noindex, nofollow');
+assert.ok(!rendered404.includes('rel="canonical"'), '404 HTML must not emit canonical tag');
+assert.ok(!rendered404.includes('property="og:url"'), '404 HTML must not emit og:url tag');
 
 // 5. Phase 1 checks: category alias + Thai label, full product semantic HTML, >50 providers, /info/:slug
 const catScreenPayload = buildPageSeoPayload('/category/screen', { items: [{ sku: 'PN1', name: 'จอ 15.6' }] });
@@ -444,5 +450,116 @@ assert.ok(!districtPayload.semanticHtml.includes('/store/bk-single'), 'District 
 const missingDistrictPayload = buildPageSeoPayload('/providers/province/กรุงเทพฯ/เขตไม่มีร้าน', { partners: districtPartners });
 assert.equal(missingDistrictPayload.status, 404);
 assert.equal(missingDistrictPayload.noindex, true);
+
+// 13. Phase 1 (SEO Foundation Hardening): True 404s, No Soft-404 Canonical, NotFound.jsx, 301 Redirects
+const assertHard404 = (payload, label) => {
+  assert.equal(payload.status, 404, `${label}: status must be 404`);
+  assert.equal(payload.noindex, true, `${label}: noindex must be true`);
+  assert.equal(payload.canonical, null, `${label}: canonical must be null`);
+  const html = injectSeoIntoShell(indexHtml, payload);
+  assert.ok(html.includes('<meta name="robots" content="noindex, nofollow" />'), `${label}: rendered HTML must include noindex, nofollow`);
+  assert.ok(!html.includes('rel="canonical"'), `${label}: rendered HTML must NOT include rel="canonical"`);
+  assert.ok(!html.includes('property="og:url"'), `${label}: rendered HTML must NOT include og:url`);
+};
+
+assertHard404(missingStorePayload, 'missing store');
+assertHard404(infoInvalid, 'invalid /info slug');
+assertHard404(provInvalid, 'invalid province');
+assertHard404(unknownBrandPayload, 'invalid brand');
+assertHard404(batteryBrandPayload, 'battery brand');
+assertHard404(missingGuidePayload, 'missing guide');
+assertHard404(missingDistrictPayload, 'missing district');
+assertHard404(buildPageSeoPayload('/product/NOT-EXISTS', { product: null }), 'missing product');
+assertHard404(buildPageSeoPayload('/category/not-a-real-cat', { items: [] }), 'invalid category');
+assertHard404(buildPageSeoPayload('/category/battery', { items: [{ sku: 'B1' }] }), 'battery category');
+assertHard404(buildPageSeoPayload('/unknown-nonexistent-page', {}), 'unknown path');
+
+const scannerTrailingPayload = buildPageSeoPayload('/hardware-scanner/', {});
+assert.equal(scannerTrailingPayload.status, 200, 'Trailing slash /hardware-scanner/ must normalize and return 200');
+assert.equal(scannerTrailingPayload.canonical, 'https://dh-servicehub.com/hardware-scanner');
+
+const notFoundSource = fs.readFileSync(path.join(rootDir, 'dh-frontend', 'src', 'pages', 'NotFound.jsx'), 'utf8');
+assert.ok(notFoundSource.includes('noindex, nofollow'), 'NotFound.jsx must set noindex, nofollow');
+assert.ok(notFoundSource.includes('link[rel="canonical"]'), 'NotFound.jsx must strip inherited canonical tag');
+
+const redirects = frontendSite.redirects;
+assert.ok(Array.isArray(redirects) && redirects.length >= 9, 'dh-notebook-frontend must define 301 redirects');
+assert.ok(redirects.every((r) => r.type === 301 && r.source && r.destination), 'All redirects must be type 301');
+const redirectSources = new Set(redirects.map((r) => r.source));
+assert.ok(!redirectSources.has('/index.html'), 'Redirects must NEVER include /index.html (prevents seoRender loop)');
+assert.ok(redirects.every((r) => !redirectSources.has(r.destination)), 'Redirects must not chain or loop');
+
+const expectedRedirects = [
+  ['/home', '/'],
+  ['/products', '/categories'],
+  ['/shop', '/categories'],
+  ['/category', '/categories'],
+  ['/category/all', '/categories'],
+  ['/article', '/guides'],
+  ['/articles', '/guides'],
+  ['/blog', '/guides'],
+  ['/info', '/info/help-center']
+];
+for (const [src, dest] of expectedRedirects) {
+  assert.ok(
+    redirects.some((r) => r.source === src && r.destination === dest && r.type === 301),
+    `Missing 301 redirect ${src} -> ${dest}`
+  );
+}
+
+// 14. Phase 3: Official Guides CMS & /rss.xml Feed
+const rssDefaultXml = buildRssFeedXml({});
+assert.ok(rssDefaultXml.startsWith('<?xml version="1.0" encoding="UTF-8"?>'), 'RSS feed must start with UTF-8 XML header');
+assert.ok(rssDefaultXml.includes('<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">'), 'RSS feed must declare RSS 2.0 + atom namespace');
+assert.ok(rssDefaultXml.includes('href="https://dh-servicehub.com/rss.xml" rel="self"'), 'RSS feed must include atom:link self');
+assert.ok(rssDefaultXml.includes('<guid isPermaLink="true">https://dh-servicehub.com/guides/how-to-check-laptop-screen-model</guid>'), 'RSS feed must include guide guid');
+assert.ok(rssDefaultXml.includes('<pubDate>'), 'RSS feed must include RFC-2822 pubDate');
+
+const cmsGuidesSample = [
+  {
+    slug: 'published-cms-guide',
+    status: 'published',
+    categoryId: 'panel',
+    categoryLabel: 'หน้าจอ & สายแพร',
+    title: 'บทความทดสอบ CMS\x00\x07',
+    shortTitle: 'บทความทดสอบ',
+    description: 'คำอธิบายทดสอบ',
+    directAnswer: 'คำตอบสรุป 30 วินาที',
+    youtubeUrl: 'https://youtu.be/dQw4w9WgXcQ',
+    updatedAt: '2026-12-25'
+  },
+  {
+    slug: 'draft-cms-guide',
+    status: 'draft',
+    categoryId: 'panel',
+    categoryLabel: 'หน้าจอ & สายแพร',
+    title: 'บทความร่าง ห้ามแสดง',
+    directAnswer: 'draft only',
+    updatedAt: '2026-12-25'
+  }
+];
+
+const rssCmsXml = buildRssFeedXml({ guides: cmsGuidesSample });
+assert.ok(rssCmsXml.includes('/guides/published-cms-guide'), 'RSS must include published CMS guide');
+assert.ok(!rssCmsXml.includes('draft-cms-guide'), 'RSS must exclude draft CMS guide');
+assert.ok(!/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(rssCmsXml), 'RSS must strip XML control characters');
+
+const cmsSitemapXml = buildSitemapXml({ guides: cmsGuidesSample });
+assert.ok(cmsSitemapXml.includes('/guides/published-cms-guide'), 'Sitemap must include published CMS guide');
+assert.ok(!cmsSitemapXml.includes('draft-cms-guide'), 'Sitemap must exclude draft CMS guide');
+
+const cmsPublishedPayload = buildPageSeoPayload('/guides/published-cms-guide', { guides: cmsGuidesSample });
+assert.equal(cmsPublishedPayload.status, 200);
+assert.ok(cmsPublishedPayload.semanticHtml.includes('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'Guide SSR must include YouTube watch link when youtubeUrl is set');
+
+const cmsDraftPayload = buildPageSeoPayload('/guides/draft-cms-guide', { guides: cmsGuidesSample });
+assertHard404(cmsDraftPayload, 'draft CMS guide');
+
+assert.equal(extractYouTubeVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+assert.equal(extractYouTubeVideoId('https://youtu.be/dQw4w9WgXcQ?t=10'), 'dQw4w9WgXcQ');
+assert.equal(extractYouTubeVideoId('https://www.youtube.com/shorts/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+assert.equal(extractYouTubeVideoId('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+assert.equal(extractYouTubeVideoId('https://evil.example.com/watch?v=dQw4w9WgXcQ'), null);
+assert.equal(normalizePublishedGuides([]).length, 6, 'Empty bundle must fallback to 6 static guides');
 
 console.log('✅ verify_seo_geo.mjs: ALL CHECKS PASSED');

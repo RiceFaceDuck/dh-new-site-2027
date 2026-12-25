@@ -21,6 +21,7 @@ const DEFAULT_OG_IMAGE = `${SITE_URL}/logo.png`;
 const MAX_SITEMAP_URLS = 45000;
 const SITEMAP_TTL_MS = 30 * 60 * 1000;
 const MERCHANT_FEED_TTL_MS = 30 * 60 * 1000;
+const RSS_FEED_TTL_MS = 30 * 60 * 1000;
 const MERCHANT_TITLE_MAX_LEN = 150;
 const MERCHANT_DESC_MAX_LEN = 4500;
 const MERCHANT_BRAND_MAX_LEN = 70;
@@ -273,8 +274,50 @@ const buildPostalAddress = (partner) => {
 
 let sitemapCache = { xml: null, expiresAt: 0 };
 let merchantFeedCache = { xml: null, expiresAt: 0 };
+let rssFeedCache = { xml: null, expiresAt: 0 };
 let shellCache = { html: null, expiresAt: 0 };
 const routeDataCache = new Map();
+
+const extractYouTubeVideoId = (rawUrl = "") => {
+  const input = String(rawUrl || "").trim();
+  if (!input) return null;
+  try {
+    const parsed = new URL(input);
+    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+    let candidate = "";
+    if (host === "youtu.be") {
+      candidate = parsed.pathname.split("/").filter(Boolean)[0] || "";
+    } else if (host === "youtube.com" || host === "youtube-nocookie.com" || host === "m.youtube.com") {
+      if (parsed.pathname === "/watch") {
+        candidate = parsed.searchParams.get("v") || "";
+      } else if (parsed.pathname.startsWith("/embed/")) {
+        candidate = parsed.pathname.slice("/embed/".length).split("/")[0] || "";
+      } else if (parsed.pathname.startsWith("/shorts/")) {
+        candidate = parsed.pathname.slice("/shorts/".length).split("/")[0] || "";
+      }
+    }
+    return /^[A-Za-z0-9_-]{11}$/.test(candidate) ? candidate : null;
+  } catch {
+    return null;
+  }
+};
+
+const normalizePublishedGuides = (items) => {
+  if (!Array.isArray(items) || items.length === 0) return SEO_GUIDES;
+  const published = items
+    .filter((g) => g && g.slug && g.title && g.status !== "draft")
+    .map((g) => ({
+      ...g,
+      slug: String(g.slug).trim().toLowerCase(),
+      shortTitle: g.shortTitle || g.title,
+      diagnosticTable: Array.isArray(g.diagnosticTable) ? g.diagnosticTable : [],
+      steps: Array.isArray(g.steps) ? g.steps : [],
+      faqs: Array.isArray(g.faqs) ? g.faqs : [],
+      relatedCategoryPath: g.relatedCategoryPath || "/categories",
+      relatedCategoryLabel: g.relatedCategoryLabel || "เลือกดูอะไหล่ทั้งหมด"
+    }));
+  return published.length > 0 ? published : SEO_GUIDES;
+};
 
 const escapeHtml = (value = "") =>
   String(value)
@@ -337,14 +380,15 @@ const pickLatestDate = (...dates) => {
 /**
  * Pure builder for sitemap.xml from pre-aggregated bundle arrays.
  */
-const buildSitemapXml = ({ partners = [], categories = [], products = [], siteUrl = SITE_URL, lastmods = {} } = {}) => {
+const buildSitemapXml = ({ partners = [], categories = [], products = [], guides = SEO_GUIDES, siteUrl = SITE_URL, lastmods = {} } = {}) => {
   const seen = new Set();
   const entries = [];
 
   const partnersLastMod = formatLastModDate(lastmods.partners);
   const categoriesLastMod = formatLastModDate(lastmods.categories);
   const productsLastMod = formatLastModDate(lastmods.products);
-  const siteLastMod = formatLastModDate(lastmods.site) || pickLatestDate(partnersLastMod, categoriesLastMod, productsLastMod);
+  const guidesLastMod = formatLastModDate(lastmods.guides);
+  const siteLastMod = formatLastModDate(lastmods.site) || pickLatestDate(partnersLastMod, categoriesLastMod, productsLastMod, guidesLastMod);
 
   const addUrl = (path, priority = "0.7", changefreq = "weekly", lastmod = null) => {
     if (entries.length >= MAX_SITEMAP_URLS) return;
@@ -360,11 +404,12 @@ const buildSitemapXml = ({ partners = [], categories = [], products = [], siteUr
   addUrl("/", "1.0", "daily", siteLastMod);
   addUrl("/providers", "0.9", "daily", partnersLastMod || siteLastMod);
   addUrl("/categories", "0.9", "weekly", categoriesLastMod || siteLastMod);
-  addUrl("/guides", "0.85", "weekly", siteLastMod);
+  addUrl("/guides", "0.85", "weekly", guidesLastMod || siteLastMod);
   addUrl("/hardware-scanner", "0.8", "monthly", siteLastMod);
 
-  SEO_GUIDES.forEach((g) => {
-    addUrl(`/guides/${encodeURIComponent(g.slug)}`, "0.8", "monthly", g.updatedAt || siteLastMod);
+  const activeGuides = normalizePublishedGuides(guides);
+  activeGuides.forEach((g) => {
+    addUrl(`/guides/${encodeURIComponent(g.slug)}`, "0.8", "monthly", g.updatedAt || guidesLastMod || siteLastMod);
   });
 
   const activeProvinces = new Set();
@@ -570,11 +615,67 @@ const buildMerchantFeedXml = ({ products = [], siteUrl = SITE_URL } = {}) => {
   ].join("\n");
 };
 
+const toRfc2822Date = (rawDate) => {
+  const d = rawDate ? new Date(rawDate) : new Date();
+  if (Number.isNaN(d.getTime())) return new Date().toUTCString();
+  return d.toUTCString();
+};
+
+/**
+ * Pure builder for Official Guides RSS 2.0 feed (/rss.xml).
+ */
+const buildRssFeedXml = ({ guides = SEO_GUIDES, siteUrl = SITE_URL } = {}) => {
+  const activeGuides = [...normalizePublishedGuides(guides)].sort((a, b) =>
+    String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))
+  );
+  const guidesUrl = buildCanonical("/guides", siteUrl);
+  const rssSelfUrl = buildCanonical("/rss.xml", siteUrl);
+  const latestDate = activeGuides[0]?.updatedAt || new Date().toISOString().slice(0, 10);
+
+  const itemsXml = activeGuides.map((g) => {
+    const link = buildCanonical(`/guides/${encodeURIComponent(g.slug)}`, siteUrl);
+    const title = stripXmlControlChars(g.title || "");
+    const desc = stripXmlControlChars(
+      [g.description, g.directAnswer].filter(Boolean).join(" — ")
+    ).trim();
+    const category = stripXmlControlChars(g.categoryLabel || "คู่มือโน๊ตบุ๊ค");
+    const pubDate = toRfc2822Date(g.updatedAt);
+
+    return [
+      "    <item>",
+      `      <title>${escapeXml(title)}</title>`,
+      `      <link>${escapeXml(link)}</link>`,
+      `      <guid isPermaLink="true">${escapeXml(link)}</guid>`,
+      `      <pubDate>${escapeXml(pubDate)}</pubDate>`,
+      `      <category>${escapeXml(category)}</category>`,
+      `      <description>${escapeXml(desc)}</description>`,
+      "    </item>"
+    ].join("\n");
+  });
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
+    "  <channel>",
+    "    <title>DH-Servicehub Official Guides | คู่มือเช็กอาการเสียและอะไหล่โน๊ตบุ๊ค</title>",
+    `    <link>${escapeXml(guidesUrl)}</link>`,
+    `    <atom:link href="${escapeXml(rssSelfUrl)}" rel="self" type="application/rss+xml" />`,
+    "    <description>รวมคู่มือเช็กอาการเสียโน๊ตบุ๊ค วิธีดูรหัสหน้าจอ สายชาร์จ คีย์บอร์ด พัดลม และบานพับ โดยทีมงาน DH Notebook</description>",
+    "    <language>th</language>",
+    `    <lastBuildDate>${escapeXml(toRfc2822Date(latestDate))}</lastBuildDate>`,
+    itemsXml.join("\n"),
+    "  </channel>",
+    "</rss>",
+    ""
+  ].join("\n");
+};
+
 /**
  * Pure builder producing head metadata, JSON-LD, and semantic #root HTML for a given pathname.
  */
 const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
-  const cleanPath = String(pathname || "/").split("?")[0].split("#")[0];
+  const rawClean = String(pathname || "/").split("?")[0].split("#")[0];
+  const cleanPath = rawClean.length > 1 ? rawClean.replace(/\/+$/, "") : (rawClean || "/");
 
   if (cleanPath === "/" || cleanPath === "") {
     const title = "DH-Servicehub (DH Notebook) | รวมร้านซ่อมคอม โน๊ตบุ๊คใกล้ฉัน และอะไหล่โน๊ตบุ๊คครบวงจร";
@@ -789,7 +890,7 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
           noindex: true,
           title: "ไม่พบร้านซ่อมคอมในเขต/อำเภอนี้ | DH-Servicehub",
           description: "ไม่พบข้อมูลร้านซ่อมคอมพิวเตอร์ในเขต/อำเภอที่ระบุ ลองดูร้านซ่อมคอมทั้งหมดในจังหวัด",
-          canonical: buildCanonical(cleanPath, siteUrl),
+          canonical: null,
           ogType: "website",
           ogImage: DEFAULT_OG_IMAGE,
           jsonLdList: [],
@@ -868,7 +969,7 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
         noindex: true,
         title: "ไม่พบร้านซ่อมคอมในจังหวัดนี้ | DH-Servicehub",
         description: "ไม่พบข้อมูลร้านซ่อมคอมพิวเตอร์ในจังหวัดที่ระบุ ลองดูร้านซ่อมคอมทั้งหมดทั่วไทย",
-        canonical: buildCanonical(cleanPath, siteUrl),
+        canonical: null,
         ogType: "website",
         ogImage: DEFAULT_OG_IMAGE,
         jsonLdList: [],
@@ -960,7 +1061,7 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
         noindex: true,
         title: "ไม่พบข้อมูลร้านซ่อมคอม | DH-Servicehub",
         description: "ไม่พบข้อมูลร้านค้าหรือร้านอาจปิดให้บริการชั่วคราว",
-        canonical: buildCanonical(cleanPath, siteUrl),
+        canonical: null,
         ogType: "website",
         ogImage: DEFAULT_OG_IMAGE,
         jsonLdList: [],
@@ -1032,7 +1133,7 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
         noindex: true,
         title: "ไม่พบสินค้า | DH-Servicehub",
         description: "ไม่พบสินค้าที่คุณต้องการ",
-        canonical: buildCanonical(cleanPath, siteUrl),
+        canonical: null,
         ogType: "website",
         ogImage: DEFAULT_OG_IMAGE,
         jsonLdList: [],
@@ -1212,7 +1313,7 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
           noindex: true,
           title: "ไม่พบหมวดหมู่อะไหล่ที่ระบุ | DH-Servicehub",
           description: "ไม่พบอะไหล่โน๊ตบุ๊คตามหมวดหมู่และยี่ห้อที่ระบุ",
-          canonical: buildCanonical(cleanPath, siteUrl),
+          canonical: null,
           ogType: "website",
           ogImage: DEFAULT_OG_IMAGE,
           jsonLdList: [],
@@ -1295,6 +1396,23 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
     }
 
     const items = Array.isArray(data.items) ? data.items : [];
+    if (
+      !canonicalType ||
+      BATTERY_EXCLUSION_RE.test(canonicalType) ||
+      (!Object.prototype.hasOwnProperty.call(CATEGORY_THAI_LABELS, canonicalType) && items.length === 0)
+    ) {
+      return {
+        status: 404,
+        noindex: true,
+        title: "ไม่พบหมวดหมู่อะไหล่ที่ระบุ | DH-Servicehub",
+        description: "ไม่พบหมวดหมู่อะไหล่โน๊ตบุ๊คที่คุณต้องการ",
+        canonical: null,
+        ogType: "website",
+        ogImage: DEFAULT_OG_IMAGE,
+        jsonLdList: [],
+        semanticHtml: `<main style="max-width:720px;margin:24px auto;padding:16px;font-family:sans-serif"><h1>ไม่พบหมวดหมู่อะไหล่ที่ระบุ</h1><p><a href="/categories">ดูหมวดหมู่อะไหล่ทั้งหมด</a> · <a href="/providers">ค้นหาร้านซ่อมคอมใกล้ฉัน</a></p></main>`
+      };
+    }
     const title = `${thaiLabel} | อะไหล่โน๊ตบุ๊ค DH-Servicehub`;
     const description = `เลือกซื้อ ${thaiLabel} คุณภาพสูงจาก DH Notebook (DH-Servicehub) จัดส่งรวดเร็วทั่วประเทศ`;
     const canonical = buildCanonical(`/category/${encodeURIComponent(canonicalType)}`, siteUrl);
@@ -1386,7 +1504,7 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
         noindex: true,
         title: "ไม่พบหน้าข้อมูล | DH-Servicehub",
         description: "ไม่พบหน้าข้อมูลหรือศูนย์ช่วยเหลือที่คุณต้องการ",
-        canonical: buildCanonical(cleanPath, siteUrl),
+        canonical: null,
         ogType: "website",
         ogImage: DEFAULT_OG_IMAGE,
         jsonLdList: [],
@@ -1450,20 +1568,21 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
   }
 
   if (cleanPath === "/guides") {
+    const activeGuides = normalizePublishedGuides(data.guides);
     const title = "คู่มือเช็กอาการเสีย & วิธีเทียบอะไหล่โน๊ตบุ๊ค | DH-Servicehub";
     const description =
       "รวมคู่มือเช็กอาการเสียโน๊ตบุ๊ค วิธีดูรหัสหน้าจอ 30/40 Pin สายชาร์จ คีย์บอร์ด พัดลม และบานพับ เพื่อเทียบอะไหล่ที่ตรงสเปกหรือใกล้เคียงที่ใช้แทนกันได้";
     const canonical = buildCanonical("/guides", siteUrl);
-    const listHtml = SEO_GUIDES.map(
+    const listHtml = activeGuides.map(
       (g) =>
-        `<li><article><h2><a href="/guides/${encodeURIComponent(g.slug)}">${escapeHtml(g.title)}</a></h2><p>${escapeHtml(g.directAnswer)}</p></article></li>`
+        `<li><article><h2><a href="/guides/${encodeURIComponent(g.slug)}">${escapeHtml(g.title)}</a></h2><p>${escapeHtml(g.directAnswer || g.description || "")}</p></article></li>`
     ).join("");
     const itemListJsonLd = {
       "@context": "https://schema.org",
       "@type": "ItemList",
       name: title,
-      numberOfItems: SEO_GUIDES.length,
-      itemListElement: SEO_GUIDES.map((g, idx) => ({
+      numberOfItems: activeGuides.length,
+      itemListElement: activeGuides.map((g, idx) => ({
         "@type": "ListItem",
         position: idx + 1,
         url: buildCanonical(`/guides/${encodeURIComponent(g.slug)}`, siteUrl),
@@ -1493,14 +1612,15 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
 
   if (cleanPath.startsWith("/guides/")) {
     const slug = decodeURIComponent(cleanPath.slice("/guides/".length)).trim().toLowerCase();
-    const guide = getGuideBySlug(slug);
+    const activeGuides = normalizePublishedGuides(data.guides);
+    const guide = activeGuides.find((g) => String(g.slug || "").toLowerCase() === slug) || null;
     if (!guide) {
       return {
         status: 404,
         noindex: true,
         title: "ไม่พบคู่มือที่ระบุ | DH-Servicehub",
         description: "ไม่พบคู่มือเช็กอาการเสียหรือวิธีเทียบอะไหล่ที่คุณต้องการ",
-        canonical: buildCanonical(cleanPath, siteUrl),
+        canonical: null,
         ogType: "website",
         ogImage: DEFAULT_OG_IMAGE,
         jsonLdList: [],
@@ -1510,17 +1630,23 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
 
     const title = `${guide.title} | DH-Servicehub`;
     const canonical = buildCanonical(`/guides/${encodeURIComponent(guide.slug)}`, siteUrl);
-    const tableRowsHtml = guide.diagnosticTable
+    const ogImage = guide.coverImage || DEFAULT_OG_IMAGE;
+    const youtubeId = extractYouTubeVideoId(guide.youtubeUrl);
+    const diagnosticTable = Array.isArray(guide.diagnosticTable) ? guide.diagnosticTable : [];
+    const steps = Array.isArray(guide.steps) ? guide.steps : [];
+    const faqs = Array.isArray(guide.faqs) ? guide.faqs : [];
+
+    const tableRowsHtml = diagnosticTable
       .map(
         (r) =>
-          `<tr><td>${escapeHtml(r.symptom)}</td><td>${escapeHtml(r.likelyCause)}</td><td>${escapeHtml(r.recommendedAction)}</td></tr>`
+          `<tr><td>${escapeHtml(r.symptom || "")}</td><td>${escapeHtml(r.likelyCause || "")}</td><td>${escapeHtml(r.recommendedAction || "")}</td></tr>`
       )
       .join("");
-    const stepsHtml = guide.steps
-      .map((s) => `<li><h3>${escapeHtml(s.title)}</h3><p>${escapeHtml(s.detail)}</p></li>`)
+    const stepsHtml = steps
+      .map((s) => `<li><h3>${escapeHtml(s.title || "")}</h3><p>${escapeHtml(s.detail || "")}</p></li>`)
       .join("");
-    const faqsHtml = guide.faqs
-      .map((f) => `<article><h3>${escapeHtml(f.question)}</h3><p>${escapeHtml(f.answer)}</p></article>`)
+    const faqsHtml = faqs
+      .map((f) => `<article><h3>${escapeHtml(f.question || "")}</h3><p>${escapeHtml(f.answer || "")}</p></article>`)
       .join("");
 
     const jsonLdList = [
@@ -1529,49 +1655,61 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
         "@type": "Article",
         headline: guide.title,
         description: guide.description,
+        image: ogImage,
         dateModified: guide.updatedAt,
         author: { "@type": "Organization", name: "DH Notebook (DH-Servicehub)" },
         publisher: { "@type": "Organization", name: "DH Notebook (DH-Servicehub)", logo: DEFAULT_OG_IMAGE },
         mainEntityOfPage: canonical
       },
-      {
-        "@context": "https://schema.org",
-        "@type": "HowTo",
-        name: guide.title,
-        description: guide.description,
-        step: guide.steps.map((s, idx) => ({
-          "@type": "HowToStep",
-          position: idx + 1,
-          name: s.title,
-          text: s.detail
-        }))
-      },
-      {
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        mainEntity: guide.faqs.map((f) => ({
-          "@type": "Question",
-          name: f.question,
-          acceptedAnswer: { "@type": "Answer", text: f.answer }
-        }))
-      },
+      ...(steps.length > 0
+        ? [{
+            "@context": "https://schema.org",
+            "@type": "HowTo",
+            name: guide.title,
+            description: guide.description,
+            step: steps.map((s, idx) => ({
+              "@type": "HowToStep",
+              position: idx + 1,
+              name: s.title,
+              text: s.detail
+            }))
+          }]
+        : []),
+      ...(faqs.length > 0
+        ? [{
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: faqs.map((f) => ({
+              "@type": "Question",
+              name: f.question,
+              acceptedAnswer: { "@type": "Answer", text: f.answer }
+            }))
+          }]
+        : []),
       getBreadcrumbJsonLd([
         { name: "หน้าหลัก", path: "/" },
         { name: "คู่มือเช็กอาการ & อะไหล่", path: "/guides" },
-        { name: guide.shortTitle, path: `/guides/${encodeURIComponent(guide.slug)}` }
+        { name: guide.shortTitle || guide.title, path: `/guides/${encodeURIComponent(guide.slug)}` }
       ], siteUrl)
     ];
 
     const semanticHtml = [
       `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif">`,
       `<h1>${escapeHtml(guide.title)}</h1>`,
-      `<section><h2>คำตอบสรุปใน 30 วินาที</h2><p>${escapeHtml(guide.directAnswer)}</p></section>`,
-      `<section><h2>ตารางเทียบอาการเบื้องต้น</h2><table><thead><tr><th>อาการที่พบ</th><th>สาเหตุที่เป็นไปได้</th><th>แนวทางแก้ไข</th></tr></thead><tbody>${tableRowsHtml}</tbody></table></section>`,
-      `<section><h2>ขั้นตอนตรวจสอบและเทียบอะไหล่</h2><ol>${stepsHtml}</ol></section>`,
-      `<section><h2>คำถามที่พบบ่อย</h2>${faqsHtml}</section>`,
-      `<p><a href="${escapeHtml(guide.relatedCategoryPath)}">${escapeHtml(guide.relatedCategoryLabel)}</a> · <a href="/hardware-scanner">สแกนเช็กรุ่นฟรี</a> · <a href="/providers">ค้นหาร้านซ่อมคอมใกล้ฉัน</a> · <a href="/guides">กลับหน้ารวมคู่มือ</a></p>`,
+      `<section><h2>คำตอบสรุปใน 30 วินาที</h2><p>${escapeHtml(guide.directAnswer || "")}</p></section>`,
+      youtubeId ? `<p><a href="https://www.youtube.com/watch?v=${escapeHtml(youtubeId)}">ดูวิดีโอสาธิตบน YouTube</a></p>` : "",
+      diagnosticTable.length > 0
+        ? `<section><h2>ตารางเทียบอาการเบื้องต้น</h2><table><thead><tr><th>อาการที่พบ</th><th>สาเหตุที่เป็นไปได้</th><th>แนวทางแก้ไข</th></tr></thead><tbody>${tableRowsHtml}</tbody></table></section>`
+        : "",
+      steps.length > 0
+        ? `<section><h2>ขั้นตอนตรวจสอบและเทียบอะไหล่</h2><ol>${stepsHtml}</ol></section>`
+        : "",
+      faqs.length > 0
+        ? `<section><h2>คำถามที่พบบ่อย</h2>${faqsHtml}</section>`
+        : "",
+      `<p><a href="${escapeHtml(guide.relatedCategoryPath || "/categories")}">${escapeHtml(guide.relatedCategoryLabel || "ดูหมวดหมู่อะไหล่ทั้งหมด")}</a> · <a href="/hardware-scanner">สแกนเช็กรุ่นฟรี</a> · <a href="/providers">ค้นหาร้านซ่อมคอมใกล้ฉัน</a> · <a href="/guides">กลับหน้ารวมคู่มือ</a></p>`,
       `</main>`
-    ].join("");
+    ].filter(Boolean).join("");
 
     return {
       status: 200,
@@ -1580,69 +1718,82 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
       description: guide.description,
       canonical,
       ogType: "article",
-      ogImage: DEFAULT_OG_IMAGE,
+      ogImage,
       jsonLdList,
       semanticHtml
     };
   }
 
-  // /hardware-scanner or fallback
-  const canonical = buildCanonical("/hardware-scanner", siteUrl);
-  const title = "โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊ค ช่วยเทียบอะไหล่ฟรี | DH-Servicehub";
-  const description = "ดาวน์โหลด DH Hardware Scanner ฟรี เพื่อตรวจสอบรุ่นหน้าจอ เมนบอร์ด แรม และฮาร์ดดิสก์ สำหรับเทียบหาอะไหล่โน๊ตบุ๊คที่ตรงสเปกหรือใกล้เคียงที่ใช้แทนกันได้";
+  if (cleanPath === "/hardware-scanner") {
+    const canonical = buildCanonical("/hardware-scanner", siteUrl);
+    const title = "โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊ค ช่วยเทียบอะไหล่ฟรี | DH-Servicehub";
+    const description = "ดาวน์โหลด DH Hardware Scanner ฟรี เพื่อตรวจสอบรุ่นหน้าจอ เมนบอร์ด แรม และฮาร์ดดิสก์ สำหรับเทียบหาอะไหล่โน๊ตบุ๊คที่ตรงสเปกหรือใกล้เคียงที่ใช้แทนกันได้";
 
-  const scannerFaqs = [
-    {
-      question: "วิธีเช็กรุ่นหน้าจอโน๊ตบุ๊ค (Part Number / Pin / Hz) ก่อนสั่งซื้อทำอย่างไร?",
-      answer: "ใช้โปรแกรม DH Hardware Scanner บนหน้า /hardware-scanner เพื่ออ่านรหัส Panel หน้าจอได้โดยไม่ต้องแกะเครื่อง แล้วนำรหัสไปค้นหาหรือทัก LINE @dhnotebook ให้ทีมช่างเทียบสเปก 30 Pin / 40 Pin และความถี่ Hz ที่ใช้แทนกันได้"
-    },
-    {
-      question: "วิธีดูสเปกสายชาร์จโน๊ตบุ๊ค (โวลต์ V / แอมป์ A / ขนาดหัวแจ็ค) ให้เหมาะกับเครื่อง?",
-      answer: "ดูค่า Output (เช่น 19V 3.42A) บนฉลากอะแดปเตอร์ตัวเดิมหรือใต้เครื่องโน๊ตบุ๊ค พร้อมเทียบขนาดหัวแจ็ค แล้วเลือกดูในหมวดสายชาร์จ (/category/adapter) หรือส่งรูปให้แอดมินช่วยเช็กให้ได้"
-    },
-    {
-      question: "ไม่ทราบรหัสคีย์บอร์ดหรือพัดลมระบายความร้อนโน๊ตบุ๊ค ต้องเช็กอย่างไร?",
-      answer: "สามารถใช้ชื่อรุ่นโน๊ตบุ๊คที่สติกเกอร์ใต้เครื่องค้นหาในหมวดคีย์บอร์ด (/category/keyboard) หรือพัดลม (/category/cooling) หรือถ่ายรูปแป้นพิมพ์และใต้เครื่องส่งให้ทีมงานช่วยเทียบ"
-    },
-    {
-      question: "ซื้ออะไหล่แล้วต้องการให้ช่างช่วยเปลี่ยน หาร้านซ่อมโน๊ตบุ๊คใกล้บ้านได้อย่างไร?",
-      answer: "เข้าไปที่หน้าค้นหาร้านซ่อมคอมใกล้ฉัน (/providers) แล้วกดเรียงตามร้านใกล้ฉันด้วย GPS หรือเลือกตามจังหวัดเพื่อติดต่อร้านซ่อมพาร์ทเนอร์ใกล้บ้านได้โดยตรง"
-    }
-  ];
+    const scannerFaqs = [
+      {
+        question: "วิธีเช็กรุ่นหน้าจอโน๊ตบุ๊ค (Part Number / Pin / Hz) ก่อนสั่งซื้อทำอย่างไร?",
+        answer: "ใช้โปรแกรม DH Hardware Scanner บนหน้า /hardware-scanner เพื่ออ่านรหัส Panel หน้าจอได้โดยไม่ต้องแกะเครื่อง แล้วนำรหัสไปค้นหาหรือทัก LINE @dhnotebook ให้ทีมช่างเทียบสเปก 30 Pin / 40 Pin และความถี่ Hz ที่ใช้แทนกันได้"
+      },
+      {
+        question: "วิธีดูสเปกสายชาร์จโน๊ตบุ๊ค (โวลต์ V / แอมป์ A / ขนาดหัวแจ็ค) ให้เหมาะกับเครื่อง?",
+        answer: "ดูค่า Output (เช่น 19V 3.42A) บนฉลากอะแดปเตอร์ตัวเดิมหรือใต้เครื่องโน๊ตบุ๊ค พร้อมเทียบขนาดหัวแจ็ค แล้วเลือกดูในหมวดสายชาร์จ (/category/adapter) หรือส่งรูปให้แอดมินช่วยเช็กให้ได้"
+      },
+      {
+        question: "ไม่ทราบรหัสคีย์บอร์ดหรือพัดลมระบายความร้อนโน๊ตบุ๊ค ต้องเช็กอย่างไร?",
+        answer: "สามารถใช้ชื่อรุ่นโน๊ตบุ๊คที่สติกเกอร์ใต้เครื่องค้นหาในหมวดคีย์บอร์ด (/category/keyboard) หรือพัดลม (/category/cooling) หรือถ่ายรูปแป้นพิมพ์และใต้เครื่องส่งให้ทีมงานช่วยเทียบ"
+      },
+      {
+        question: "ซื้ออะไหล่แล้วต้องการให้ช่างช่วยเปลี่ยน หาร้านซ่อมโน๊ตบุ๊คใกล้บ้านได้อย่างไร?",
+        answer: "เข้าไปที่หน้าค้นหาร้านซ่อมคอมใกล้ฉัน (/providers) แล้วกดเรียงตามร้านใกล้ฉันด้วย GPS หรือเลือกตามจังหวัดเพื่อติดต่อร้านซ่อมพาร์ทเนอร์ใกล้บ้านได้โดยตรง"
+      }
+    ];
 
-  const faqHtml = `<section><h2>คำถามที่พบบ่อยเกี่ยวกับการเช็กรุ่นอะไหล่โน๊ตบุ๊ค</h2>${scannerFaqs.map((f) => `<article><h3>${escapeHtml(f.question)}</h3><p>${escapeHtml(f.answer)}</p></article>`).join("")}</section>`;
+    const faqHtml = `<section><h2>คำถามที่พบบ่อยเกี่ยวกับการเช็กรุ่นอะไหล่โน๊ตบุ๊ค</h2>${scannerFaqs.map((f) => `<article><h3>${escapeHtml(f.question)}</h3><p>${escapeHtml(f.answer)}</p></article>`).join("")}</section>`;
+
+    return {
+      status: 200,
+      noindex: false,
+      title,
+      description,
+      canonical,
+      ogType: "website",
+      ogImage: DEFAULT_OG_IMAGE,
+      jsonLdList: [
+        {
+          "@context": "https://schema.org",
+          "@type": "SoftwareApplication",
+          name: "DH Hardware Scanner",
+          operatingSystem: "Windows",
+          applicationCategory: "UtilitiesApplication",
+          url: canonical,
+          description,
+          offers: { "@type": "Offer", price: "0", priceCurrency: "THB" }
+        },
+        {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: scannerFaqs.map((f) => ({
+            "@type": "Question",
+            name: f.question,
+            acceptedAnswer: { "@type": "Answer", text: f.answer }
+          }))
+        },
+        getBreadcrumbJsonLd([{ name: "หน้าหลัก", path: "/" }, { name: "โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊ค", path: "/hardware-scanner" }], siteUrl)
+      ],
+      semanticHtml: `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif"><h1>โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊คฟรี (DH Hardware Scanner)</h1><p>${escapeHtml(description)}</p><section><h2>วิธีใช้งาน 3 ขั้นตอน</h2><ol><li>ดาวน์โหลดโปรแกรม DH Hardware Scanner สำหรับ Windows</li><li>เปิดโปรแกรมเพื่ออ่านรหัสหน้าจอ เมนบอร์ด แรม และฮาร์ดดิสก์</li><li>นำรหัสที่ได้ไปค้นหาอะไหล่หรือส่งให้ทีมงานช่วยเทียบผ่าน LINE @dhnotebook</li></ol></section>${faqHtml}<p><a href="/category/panel">หน้าจอโน๊ตบุ๊ค</a> · <a href="/category/keyboard">คีย์บอร์ดโน๊ตบุ๊ค</a> · <a href="/category/adapter">สายชาร์จโน๊ตบุ๊ค</a> · <a href="/category/cooling">พัดลมโน๊ตบุ๊ค</a> · <a href="/providers">ค้นหาร้านซ่อมคอมใกล้ฉัน</a> · <a href="/info/help-center">ศูนย์ช่วยเหลือ</a></p></main>`
+    };
+  }
 
   return {
-    status: 200,
-    noindex: false,
-    title,
-    description,
-    canonical,
+    status: 404,
+    noindex: true,
+    title: "ไม่พบหน้าที่ต้องการ (404) | DH-Servicehub",
+    description: "ไม่พบหน้าที่คุณกำลังค้นหา ลิงก์อาจถูกย้ายหรือไม่มีอยู่ในระบบ",
+    canonical: null,
     ogType: "website",
     ogImage: DEFAULT_OG_IMAGE,
-    jsonLdList: [
-      {
-        "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        name: "DH Hardware Scanner",
-        operatingSystem: "Windows",
-        applicationCategory: "UtilitiesApplication",
-        url: canonical,
-        description,
-        offers: { "@type": "Offer", price: "0", priceCurrency: "THB" }
-      },
-      {
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        mainEntity: scannerFaqs.map((f) => ({
-          "@type": "Question",
-          name: f.question,
-          acceptedAnswer: { "@type": "Answer", text: f.answer }
-        }))
-      },
-      getBreadcrumbJsonLd([{ name: "หน้าหลัก", path: "/" }, { name: "โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊ค", path: "/hardware-scanner" }], siteUrl)
-    ],
-    semanticHtml: `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif"><h1>โปรแกรมสแกนเช็คสเปคโน๊ตบุ๊คฟรี (DH Hardware Scanner)</h1><p>${escapeHtml(description)}</p><section><h2>วิธีใช้งาน 3 ขั้นตอน</h2><ol><li>ดาวน์โหลดโปรแกรม DH Hardware Scanner สำหรับ Windows</li><li>เปิดโปรแกรมเพื่ออ่านรหัสหน้าจอ เมนบอร์ด แรม และฮาร์ดดิสก์</li><li>นำรหัสที่ได้ไปค้นหาอะไหล่หรือส่งให้ทีมงานช่วยเทียบผ่าน LINE @dhnotebook</li></ol></section>${faqHtml}<p><a href="/category/panel">หน้าจอโน๊ตบุ๊ค</a> · <a href="/category/keyboard">คีย์บอร์ดโน๊ตบุ๊ค</a> · <a href="/category/adapter">สายชาร์จโน๊ตบุ๊ค</a> · <a href="/category/cooling">พัดลมโน๊ตบุ๊ค</a> · <a href="/providers">ค้นหาร้านซ่อมคอมใกล้ฉัน</a> · <a href="/info/help-center">ศูนย์ช่วยเหลือ</a></p></main>`
+    jsonLdList: [],
+    semanticHtml: `<main style="max-width:720px;margin:24px auto;padding:16px;font-family:sans-serif"><h1>ไม่พบหน้าที่คุณกำลังค้นหา</h1><p><a href="/">กลับหน้าแรก</a> · <a href="/categories">ดูหมวดหมู่อะไหล่</a> · <a href="/providers">ค้นหาร้านซ่อมคอมใกล้ฉัน</a></p></main>`
   };
 };
 
@@ -1650,15 +1801,19 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
  * Inject dynamic SEO tags, JSON-LD, and semantic #root content into the SPA index.html shell.
  */
 const injectSeoIntoShell = (shellHtml, payload) => {
+  const is404 = payload.status === 404;
+  const isNoindex = Boolean(payload.noindex || is404);
+  const hasCanonical = !is404 && Boolean(payload.canonical);
+
   const headTags = [
     `<title>${escapeHtml(payload.title)}</title>`,
     `<meta name="description" content="${escapeHtml(payload.description)}" />`,
-    payload.noindex ? `<meta name="robots" content="noindex" />` : "",
-    `<link rel="canonical" href="${escapeHtml(payload.canonical)}" />`,
+    isNoindex ? `<meta name="robots" content="noindex, nofollow" />` : "",
+    hasCanonical ? `<link rel="canonical" href="${escapeHtml(payload.canonical)}" />` : "",
     `<meta property="og:site_name" content="DH-Servicehub (DH Notebook)" />`,
     `<meta property="og:locale" content="th_TH" />`,
     `<meta property="og:type" content="${escapeHtml(payload.ogType || "website")}" />`,
-    `<meta property="og:url" content="${escapeHtml(payload.canonical)}" />`,
+    hasCanonical ? `<meta property="og:url" content="${escapeHtml(payload.canonical)}" />` : "",
     `<meta property="og:title" content="${escapeHtml(payload.title)}" />`,
     `<meta property="og:description" content="${escapeHtml(payload.description)}" />`,
     `<meta property="og:image" content="${escapeHtml(payload.ogImage || DEFAULT_OG_IMAGE)}" />`,
@@ -1680,6 +1835,7 @@ const injectSeoIntoShell = (shellHtml, payload) => {
   let out = shellHtml
     .replace(/<title>[\s\S]*?<\/title>/i, "")
     .replace(/<meta[^>]+name=["']description["'][^>]*>/gi, "")
+    .replace(/<meta[^>]+name=["']robots["'][^>]*>/gi, "")
     .replace(/<link[^>]+rel=["']canonical["'][^>]*>/gi, "")
     .replace(/<meta[^>]+property=["']og:[^"']*["'][^>]*>/gi, "")
     .replace(/<meta[^>]+name=["']twitter:[^"']*["'][^>]*>/gi, "")
@@ -1740,9 +1896,27 @@ const setCachedRouteData = (key, data) => {
   routeDataCache.set(key, { data, expiresAt: Date.now() + ROUTE_CACHE_TTL_MS });
 };
 
+const loadPublishedGuides = async (db) => {
+  const cached = getCachedRouteData("__catalog_official_guides__");
+  if (cached) return cached;
+  try {
+    const snap = await db.collection("catalogs").doc("official_guides_bundle").get();
+    const rawItems = snap.exists && Array.isArray(snap.data()?.items) ? snap.data().items : [];
+    const result = {
+      guides: normalizePublishedGuides(rawItems),
+      generatedAt: snap.exists ? snap.data()?.generatedAt || null : null
+    };
+    setCachedRouteData("__catalog_official_guides__", result);
+    return result;
+  } catch (err) {
+    console.warn("⚠️ [loadPublishedGuides] Fallback to static SEO_GUIDES:", err?.message);
+    return { guides: SEO_GUIDES, generatedAt: null };
+  }
+};
+
 /**
  * 1. Dynamic Sitemap Endpoint (/sitemap.xml)
- * Reads ONLY 3 pre-built bundle documents on cache miss.
+ * Reads ONLY 4 pre-built bundle documents on cache miss.
  */
 exports.serveSitemap = onRequest(
   { region: "asia-southeast1", memory: "256MiB", timeoutSeconds: 30 },
@@ -1756,21 +1930,24 @@ exports.serveSitemap = onRequest(
       }
 
       const db = getFirestore();
-      const [partnersSnap, categoriesSnap, productsSnap] = await Promise.all([
+      const [partnersSnap, categoriesSnap, productsSnap, guidesSnap] = await Promise.all([
         db.collection("catalogs").doc("active_partners_bundle").get(),
         db.collection("catalogs").doc("categories_index").get(),
-        db.collection("catalogs").doc("storefront_search_catalog").get()
+        db.collection("catalogs").doc("storefront_search_catalog").get(),
+        db.collection("catalogs").doc("official_guides_bundle").get()
       ]);
 
       const xml = buildSitemapXml({
         partners: partnersSnap.exists ? partnersSnap.data()?.items : [],
         categories: categoriesSnap.exists ? categoriesSnap.data()?.items : [],
         products: productsSnap.exists ? productsSnap.data()?.items : [],
+        guides: guidesSnap.exists ? guidesSnap.data()?.items : SEO_GUIDES,
         siteUrl: SITE_URL,
         lastmods: {
           partners: partnersSnap.exists ? partnersSnap.data()?.generatedAt : null,
           categories: categoriesSnap.exists ? categoriesSnap.data()?.generatedAt : null,
-          products: productsSnap.exists ? productsSnap.data()?.generatedAt : null
+          products: productsSnap.exists ? productsSnap.data()?.generatedAt : null,
+          guides: guidesSnap.exists ? guidesSnap.data()?.generatedAt : null
         }
       });
 
@@ -1819,6 +1996,39 @@ exports.serveMerchantFeed = onRequest(
 );
 
 /**
+ * 1.7. Official Guides RSS 2.0 Feed Endpoint (/rss.xml)
+ * Reads ONLY 1 pre-built bundle document (catalogs/official_guides_bundle) on cache miss.
+ */
+exports.serveRssFeed = onRequest(
+  { region: "asia-southeast1", memory: "256MiB", timeoutSeconds: 30 },
+  async (req, res) => {
+    try {
+      const now = Date.now();
+      if (rssFeedCache.xml && now < rssFeedCache.expiresAt) {
+        res.set("Content-Type", "application/rss+xml; charset=utf-8");
+        res.set("Cache-Control", "public, max-age=3600, s-maxage=21600");
+        return res.status(200).send(rssFeedCache.xml);
+      }
+
+      const db = getFirestore();
+      const guidesSnap = await db.collection("catalogs").doc("official_guides_bundle").get();
+      const xml = buildRssFeedXml({
+        guides: guidesSnap.exists ? guidesSnap.data()?.items : SEO_GUIDES,
+        siteUrl: SITE_URL
+      });
+
+      rssFeedCache = { xml, expiresAt: now + RSS_FEED_TTL_MS };
+      res.set("Content-Type", "application/rss+xml; charset=utf-8");
+      res.set("Cache-Control", "public, max-age=3600, s-maxage=21600");
+      return res.status(200).send(xml);
+    } catch (err) {
+      console.error("🔥 [serveRssFeed] Error:", err);
+      return res.status(500).send("RSS feed generation error");
+    }
+  }
+);
+
+/**
  * 2. Unified SEO/AI HTML Renderer for Public Routes
  * Reads at most 1 Firestore doc on cache miss; CDN caches response for 1 hour.
  */
@@ -1827,13 +2037,16 @@ exports.seoRender = onRequest(
   async (req, res) => {
     try {
       const rawPath = req.path || "/";
-      const cleanPath = String(rawPath).split("?")[0].split("#")[0];
+      const rawClean = String(rawPath).split("?")[0].split("#")[0];
+      const cleanPath = rawClean.length > 1 ? rawClean.replace(/\/+$/, "") : (rawClean || "/");
       const db = getFirestore();
 
       let data = getCachedRouteData(cleanPath);
       if (!data) {
         data = {};
+        let matchedKnownRoute = false;
         if (cleanPath === "/" || cleanPath === "") {
+          matchedKnownRoute = true;
           const [catSnap, partnersSnap] = await Promise.all([
             db.collection("catalogs").doc("categories_index").get(),
             db.collection("catalogs").doc("active_partners_bundle").get()
@@ -1841,15 +2054,18 @@ exports.seoRender = onRequest(
           data.categories = catSnap.exists && Array.isArray(catSnap.data()?.items) ? catSnap.data().items : [];
           data.partners = partnersSnap.exists && Array.isArray(partnersSnap.data()?.items) ? partnersSnap.data().items : [];
         } else if (cleanPath === "/providers" || cleanPath.startsWith("/providers/province/")) {
+          matchedKnownRoute = true;
           const snap = await db.collection("catalogs").doc("active_partners_bundle").get();
           data.partners = snap.exists && Array.isArray(snap.data()?.items) ? snap.data().items : [];
         } else if (cleanPath.startsWith("/store/")) {
+          matchedKnownRoute = true;
           const storeId = decodeURIComponent(cleanPath.slice("/store/".length)).trim();
           if (storeId) {
             const snap = await db.collection("ActivePartners").doc(storeId).get();
             data.partner = snap.exists ? { id: snap.id, ...snap.data() } : null;
           }
         } else if (cleanPath.startsWith("/product/")) {
+          matchedKnownRoute = true;
           const productId = decodeURIComponent(cleanPath.slice("/product/".length)).trim();
           if (productId) {
             let snap = await db.collection("products").doc(productId).get();
@@ -1859,9 +2075,11 @@ exports.seoRender = onRequest(
             data.product = snap.exists ? { id: snap.id, ...snap.data() } : null;
           }
         } else if (cleanPath === "/categories") {
+          matchedKnownRoute = true;
           const snap = await db.collection("catalogs").doc("categories_index").get();
           data.categories = snap.exists && Array.isArray(snap.data()?.items) ? snap.data().items : [];
         } else if (cleanPath.startsWith("/category/")) {
+          matchedKnownRoute = true;
           const segments = cleanPath
             .slice("/category/".length)
             .split("/")
@@ -1887,14 +2105,21 @@ exports.seoRender = onRequest(
               data.items = snap.exists && Array.isArray(snap.data()?.items) ? snap.data().items : [];
             }
           }
+        } else if (cleanPath === "/guides" || cleanPath.startsWith("/guides/")) {
+          matchedKnownRoute = true;
+          const { guides } = await loadPublishedGuides(db);
+          data.guides = guides;
         } else if (cleanPath.startsWith("/info/")) {
+          matchedKnownRoute = true;
           const slug = decodeURIComponent(cleanPath.slice("/info/".length)).trim().toLowerCase();
           if (INFO_HELP_SLUGS.includes(slug)) {
             const snap = await db.collection("settings").doc("info_help_pages").get();
             data.infoPage = snap.exists ? (snap.data()?.pages?.[slug] || null) : null;
           }
         }
-        setCachedRouteData(cleanPath, data);
+        if (matchedKnownRoute) {
+          setCachedRouteData(cleanPath, data);
+        }
       }
 
       const payload = buildPageSeoPayload(cleanPath, data, SITE_URL);
@@ -1930,6 +2155,9 @@ exports._internal = {
   extractDistrictFromPartner,
   buildSitemapXml,
   buildMerchantFeedXml,
+  buildRssFeedXml,
+  normalizePublishedGuides,
+  extractYouTubeVideoId,
   sanitizeMerchantText,
   isBatteryProduct,
   buildPageSeoPayload,

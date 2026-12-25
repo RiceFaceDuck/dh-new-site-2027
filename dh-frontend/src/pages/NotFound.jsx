@@ -1,12 +1,56 @@
+import { useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link, useNavigate } from 'react-router-dom';
 import { FileQuestion, Home, Search, Wrench, ArrowLeft } from 'lucide-react';
+
+const NOT_FOUND_TITLE = 'ไม่พบหน้าที่ต้องการ (404) | DH-Servicehub';
 
 const PORCELAIN_CARD_CLASS =
   'bg-white border border-[#D8D2C8] border-b-[4px] border-b-[#C6BEB2] rounded-[10px] overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,1),0_10px_22px_-12px_rgba(28,25,23,0.16),0_2px_6px_-1px_rgba(28,25,23,0.06)]';
 
 const NotFound = () => {
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.head) return undefined;
+
+    const prevTitle = document.title;
+    document.title = NOT_FOUND_TITLE;
+
+    // Strip any inherited static homepage <link rel="canonical"> so 404 routes never act as Soft 404s.
+    document.head.querySelectorAll('link[rel="canonical"]').forEach((el) => el.remove());
+
+    let robotsMeta = document.head.querySelector('meta[name="robots"]');
+    let prevRobotsContent = null;
+    let createdRobots = false;
+
+    if (robotsMeta) {
+      prevRobotsContent = robotsMeta.getAttribute('content');
+      robotsMeta.setAttribute('content', 'noindex, nofollow');
+    } else {
+      robotsMeta = document.createElement('meta');
+      robotsMeta.setAttribute('name', 'robots');
+      robotsMeta.setAttribute('content', 'noindex, nofollow');
+      robotsMeta.setAttribute('data-notfound-robots', 'true');
+      document.head.appendChild(robotsMeta);
+      createdRobots = true;
+    }
+
+    return () => {
+      if (createdRobots && robotsMeta?.isConnected) {
+        robotsMeta.remove();
+      } else if (robotsMeta?.isConnected) {
+        if (prevRobotsContent !== null) {
+          robotsMeta.setAttribute('content', prevRobotsContent);
+        } else {
+          robotsMeta.remove();
+        }
+      }
+      if (document.title === NOT_FOUND_TITLE && prevTitle && prevTitle !== NOT_FOUND_TITLE) {
+        document.title = prevTitle;
+      }
+    };
+  }, []);
 
   return (
     <>
@@ -24,7 +68,7 @@ const NotFound = () => {
 
       <div className="relative z-10 w-full py-6">
         <Helmet>
-          <title>ไม่พบหน้าที่ต้องการ (404) | DH-Servicehub</title>
+          <title>{NOT_FOUND_TITLE}</title>
           <meta name="robots" content="noindex, nofollow" />
         </Helmet>
 

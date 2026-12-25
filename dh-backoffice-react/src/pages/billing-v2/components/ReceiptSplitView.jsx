@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
@@ -29,6 +29,7 @@ const getDefaultA5Format = (order) => {
 };
 import { useReceiptSplitActions } from '../hooks/useReceiptSplitActions';
 import { useReceiptOverlayNotes } from '../hooks/useReceiptOverlayNotes';
+import { useCustomerData } from '../../Customers/hooks/useCustomerData';
 import ReceiptOverlayLeftRail from './overlay-notes/ReceiptOverlayLeftRail';
 import ReceiptItemsOverlayLayer from './overlay-notes/ReceiptItemsOverlayLayer';
 import CompactChatReceipt from './CompactChatReceipt';
@@ -76,6 +77,35 @@ export default function ReceiptSplitView({
   const moreMenuRef = useRef(null);
   const itemPopoverRef = useRef(null);
   const copyTimerRef = useRef(null);
+
+  const { customers: cachedCustomers } = useCustomerData({
+    enableActiveStats: false,
+    enableFocusRefresh: false,
+    enableOrderReconcileOnRefresh: false,
+    deltaThrottleMs: 5 * 60 * 1000
+  });
+
+  const enrichedSelectedOrder = useMemo(() => {
+    if (!selectedOrder) return selectedOrder;
+    if (selectedOrder.customer?.accountId || selectedOrder.customer?.customerCode) {
+      return selectedOrder;
+    }
+    const targetUid = selectedOrder.customer?.uid || selectedOrder.customerId || '';
+    if (!targetUid || targetUid === 'WALK-IN' || !Array.isArray(cachedCustomers) || cachedCustomers.length === 0) {
+      return selectedOrder;
+    }
+    const matched = cachedCustomers.find((c) => c.uid === targetUid || c.id === targetUid);
+    const code = matched?.accountId || matched?.customerCode || '';
+    if (!code) return selectedOrder;
+    return {
+      ...selectedOrder,
+      customer: {
+        ...(selectedOrder.customer || {}),
+        accountId: matched.accountId || code,
+        customerCode: matched.customerCode || code
+      }
+    };
+  }, [selectedOrder, cachedCustomers]);
 
   const orderId = selectedOrder?.orderId || selectedOrder?.id || '';
   const docId = selectedOrder?.id || selectedOrder?.orderId || '';
@@ -546,7 +576,7 @@ export default function ReceiptSplitView({
                 }}
               >
                 <ReceiptA5Sheets
-                  orderData={selectedOrder}
+                  orderData={enrichedSelectedOrder}
                   format={a5Format}
                   convertToThaiBahtText={convertToThaiBahtText}
                   containerId="bv2-split-printable-receipt"
@@ -730,7 +760,7 @@ export default function ReceiptSplitView({
       <FullscreenA5Modal
         isOpen={isFullscreen}
         orderId={orderId}
-        selectedOrder={selectedOrder}
+        selectedOrder={enrichedSelectedOrder}
         a5Format={a5Format}
         slips={orderSlips}
         activeSlipIndex={safeSlipIndex}

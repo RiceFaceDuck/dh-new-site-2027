@@ -260,7 +260,8 @@ service cloud.firestore {
         docId == 'ad_cards_bundle' ||
         docId == 'storefront_search_catalog' ||
         docId.matches('^storefront_search_catalog.*') ||
-        docId == 'active_partners_bundle'
+        docId == 'active_partners_bundle' ||
+        docId == 'official_guides_bundle'
       ) || isStaff();
       allow write: if isStaff();
     }
@@ -844,6 +845,13 @@ service cloud.firestore {
     // 🚀 THE FIX: อนุญาตให้ดึงข้อมูลประวัติกระเป๋าเงินผ่าน collectionGroup ได้ สำหรับ Manager/Staff (Audit Ledger)
     match /{path=**}/wallet_transactions/{txId} {
       allow read: if isStaff();
+    }
+
+    // 8. คู่มือทางการ (Official Guides)
+    match /official_guides/{slug} {
+      allow read: if isStaff() || (resource != null && resource.data.get('status', '') == 'published');
+      allow create, update: if isStaff() && request.resource.data.slug is string && request.resource.data.title is string && request.resource.data.status in ['draft', 'published'];
+      allow delete: if isStaff();
     }
   }
 }
