@@ -206,7 +206,7 @@ export const submitOrder = async (user, cartItems, checkoutState, totals, slipUr
             const vStock = v.stockQuantity || 0;
             const vBuffer = resolveEffectiveBuffer(v.bufferStock, resolveEffectiveBuffer(pData.bufferStock, globalBuffer));
             if (!isStockAvailableForSale(vStock, vBuffer, requiredQty)) {
-              throw new Error(`ตัวเลือกสินค้า ${v.sku || item.name} สต็อกคงเหลือไม่เพียงพอ (ติด Buffer ${vBuffer} ชิ้น)`);
+              throw new Error(`ตัวเลือกสินค้า ${v.sku || item.name} สินค้าไม่เพียงพอ`);
             }
             updatedVariants[vIdx].stockQuantity = vStock - requiredQty;
             hasVariantStockDeduction = true;
@@ -216,7 +216,7 @@ export const submitOrder = async (user, cartItems, checkoutState, totals, slipUr
         // Also check parent stock
         const itemBuffer = resolveEffectiveBuffer(pData.bufferStock, globalBuffer);
         if (!isStockAvailableForSale(currentParentStock, itemBuffer, requiredQty)) {
-          throw new Error(`สินค้า ${pData.sku || pData.name} สต็อกคงเหลือไม่เพียงพอ (ติด Buffer ${itemBuffer} ชิ้น)`);
+          throw new Error(`สินค้า ${pData.sku || pData.name} สินค้าไม่เพียงพอ`);
         }
         currentParentStock -= requiredQty;
       }

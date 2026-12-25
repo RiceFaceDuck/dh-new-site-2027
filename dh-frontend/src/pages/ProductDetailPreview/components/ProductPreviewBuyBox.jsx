@@ -236,7 +236,7 @@ export default function ProductPreviewBuyBox({
           </span>
         ) : isLowStock && availableStock > 0 ? (
           <span className="inline-flex items-center gap-1.5 bg-[#FFF7ED] text-[#9A3412] border border-[#FED7AA] px-2.5 py-1 rounded-sm font-heading text-xs font-medium">
-            <span>คงเหลือ {availableStock} ชิ้น</span>
+            <span>ใกล้หมด</span>
           </span>
         ) : null}
       </div>

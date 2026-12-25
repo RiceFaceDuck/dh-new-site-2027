@@ -60,7 +60,7 @@ export const useCartLogic = () => {
       
       const buffer = resolveEffectiveBuffer(fresh.bufferStock, 2);
       if (!isStockAvailableForSale(fresh.stockQuantity, buffer, currentQty)) {
-        errors[id] = buffer > 0 ? `สินค้าหมดชั่วคราว (ติด Buffer)` : `สินค้าไม่เพียงพอ`;
+        errors[id] = `สินค้าไม่เพียงพอ`;
         return;
       }
 
@@ -244,7 +244,7 @@ export const useCartLogic = () => {
         
         const buffer = resolveEffectiveBuffer(fresh.bufferStock, 2);
         if (!isStockAvailableForSale(fresh.stockQuantity, buffer, currentQty)) {
-          errors[id] = buffer > 0 ? `สินค้าหมดชั่วคราว (ติด Buffer)` : `สินค้าไม่เพียงพอ`;
+          errors[id] = `สินค้าไม่เพียงพอ`;
           hasError = true;
           return;
         }
