@@ -5,7 +5,7 @@ import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { findBestCustomerMatches, normalizePhone } from '../../Customers/services/customerMatchingService';
 import { quickCustomerService } from '../../../components/billing/pos/settings/customer/services/quickCustomerService';
 
-export function useQuickAddCustomer({ isOpen, initialQuery = '', existingCustomers = [], onCustomerSelected }) {
+export function useQuickAddCustomer({ isOpen, initialQuery = '', existingCustomers = [], onSyncCustomersDelta, onCustomerSelected }) {
   const [rawText, setRawText] = useState('');
   const [formExpanded, setFormExpanded] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -45,6 +45,7 @@ export function useQuickAddCustomer({ isOpen, initialQuery = '', existingCustome
 
   useEffect(() => {
     if (!isOpen) return;
+    onSyncCustomersDelta?.(15000);
     setFormExpanded(false);
     setRole('ร้านช่าง');
     const seed = String(initialQuery || '').trim();

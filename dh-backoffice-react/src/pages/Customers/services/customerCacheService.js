@@ -231,18 +231,29 @@ export const clearCachedCustomers = () => {
 
 /**
  * 💾 Write customer directory to SessionStorage & LocalStorage
+ * Use `advanceSyncTime: false` for local-only patches (e.g. post-billing lastOrderDate/stats)
+ * so `CUSTOMER_LAST_SYNC_KEY` never leaps ahead of other terminals' un-synced creations.
  */
-export const writeCachedCustomers = (customersList, serverVersion = null) => {
+export const writeCachedCustomers = (customersList, serverVersion = null, options = {}) => {
   if (typeof window === 'undefined' || !Array.isArray(customersList)) return;
+
+  const { advanceSyncTime = true, syncTimeMs = null } = options || {};
 
   try {
     const serialized = JSON.stringify(customersList);
-    const syncTime = Date.now().toString();
-
     window.sessionStorage.setItem(CUSTOMER_CACHE_KEY, serialized);
-    window.sessionStorage.setItem(CUSTOMER_LAST_SYNC_KEY, syncTime);
     localStorage.setItem(CUSTOMER_CACHE_KEY, serialized);
-    localStorage.setItem(CUSTOMER_LAST_SYNC_KEY, syncTime);
+
+    if (advanceSyncTime !== false) {
+      const resolvedSyncMs =
+        typeof syncTimeMs === 'number' && Number.isFinite(syncTimeMs) && syncTimeMs > 0
+          ? Math.floor(syncTimeMs)
+          : Date.now();
+      const syncTime = resolvedSyncMs.toString();
+      window.sessionStorage.setItem(CUSTOMER_LAST_SYNC_KEY, syncTime);
+      localStorage.setItem(CUSTOMER_LAST_SYNC_KEY, syncTime);
+    }
+
     if (serverVersion !== null && serverVersion !== undefined) {
       window.sessionStorage.setItem(CUSTOMER_CATALOG_VERSION_KEY, String(serverVersion));
       localStorage.setItem(CUSTOMER_CATALOG_VERSION_KEY, String(serverVersion));
@@ -253,10 +264,118 @@ export const writeCachedCustomers = (customersList, serverVersion = null) => {
 };
 
 /**
- * ⚡ Fetch pre-bundled customer directory chunk from Firestore catalogs
- * Preserves 100% of fields (accountId, storeName, phone, address, etc.)
+ * 🧹 Recursively strip `undefined` values from plain objects/arrays before Firestore writes.
  */
-export const fetchCustomerDirectoryChunk = async () => {
+export const stripUndefinedDeep = (val) => {
+  if (Array.isArray(val)) {
+    return val.map(stripUndefinedDeep).filter((v) => v !== undefined);
+  }
+  if (val && Object.prototype.toString.call(val) === '[object Object]') {
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (v === undefined) continue;
+      const cleaned = stripUndefinedDeep(v);
+      if (cleaned !== undefined) {
+        out[k] = cleaned;
+      }
+    }
+    return out;
+  }
+  return val;
+};
+
+/**
+ * 📦 Build a compact, undefined-free directory entry for `catalogs/customers_directory`.
+ * Omits redundant duplicate keys (`shippingAddress`, `legacyAddress`, identical display/account names)
+ * to keep document size well below Firestore's 1 MiB limit.
+ */
+export const buildCompactDirectoryEntry = (customer = {}, explicitId = null) => {
+  const targetId = explicitId || customer.uid || customer.id || '';
+  const resolvedName =
+    customer.storeName ||
+    customer.accountName ||
+    customer.displayName ||
+    customer.name ||
+    (customer.firstName ? `${customer.firstName} ${customer.lastName || ''}`.trim() : '') ||
+    'ลูกค้าทั่วไป';
+  const resolvedPhone =
+    customer.phone && customer.phone !== '-'
+      ? customer.phone
+      : (customer.phoneNumber && customer.phoneNumber !== '-' ? customer.phoneNumber : '-');
+  const resolvedAccountId =
+    customer.accountId ||
+    customer.customerCode ||
+    (targetId ? String(targetId).substring(0, 8).toUpperCase() : '');
+  const resolvedRole = customer.role || customer.rank || 'Customer';
+
+  const entry = {
+    uid: targetId,
+    id: targetId,
+    storeName: resolvedName,
+    phone: resolvedPhone,
+    role: resolvedRole,
+    accountId: resolvedAccountId,
+    walletBalance: Number(customer.walletBalance || 0),
+    creditPoints: Number(customer.creditPoints || 0),
+    totalAccumulatedPoints: Number(customer.totalAccumulatedPoints ?? customer.points ?? customer.creditPoints ?? 0),
+    isActive: customer.isActive !== false,
+    status: customer.status || 'active',
+    isManualCustomer: Boolean(customer.isManualCustomer)
+  };
+
+  if (customer.accountName && customer.accountName !== resolvedName) entry.accountName = customer.accountName;
+  if (customer.displayName && customer.displayName !== resolvedName) entry.displayName = customer.displayName;
+  if (customer.name && customer.name !== resolvedName) entry.name = customer.name;
+  const contact = customer.contactName || customer.firstName || '';
+  if (contact && contact !== resolvedName) entry.contactName = contact;
+  if (customer.customerCode && customer.customerCode !== resolvedAccountId) entry.customerCode = customer.customerCode;
+  if (customer.rank && customer.rank !== resolvedRole) entry.rank = customer.rank;
+
+  const courier = customer.logisticProvider || customer.preferredCourier || '';
+  if (courier) entry.logisticProvider = courier;
+  const logNote = customer.logisticNote || customer.shippingNotes || '';
+  if (logNote) entry.logisticNote = logNote;
+  if (customer.taxId) entry.taxId = customer.taxId;
+  if (customer.hasTaxInfo || customer.taxId) entry.hasTaxInfo = true;
+  const branch = customer.branch || customer.taxInvoice?.branch || '';
+  if (branch) entry.branch = branch;
+  if (customer.email) entry.email = customer.email;
+  if (customer.lineId) entry.lineId = customer.lineId;
+  const fb = customer.facebook || customer.facebookUrl || '';
+  if (fb) entry.facebook = fb;
+  if (customer.source) entry.source = customer.source;
+
+  const lastOrder = parseTimestampNumber(customer.lastOrderDate || customer.stats?.lastOrderDate || 0);
+  if (lastOrder > 0) entry.lastOrderDate = lastOrder;
+  const sales30 = Number(customer.sales30Days || 0);
+  if (sales30 > 0) entry.sales30Days = sales30;
+  const count30 = Number(customer.orderCount30Days || 0);
+  if (count30 > 0) entry.orderCount30Days = count30;
+
+  if (customer.address && typeof customer.address === 'object') {
+    const addrLine = String(customer.address.addressLine || customer.address.fullAddress || '').trim();
+    const subDistrict = String(customer.address.subDistrict || '').trim();
+    const district = String(customer.address.district || '').trim();
+    const province = String(customer.address.province || '').trim();
+    const zipCode = String(customer.address.zipCode || customer.address.postalCode || '').trim();
+    const compactAddr = {};
+    if (addrLine) compactAddr.addressLine = addrLine;
+    if (subDistrict) compactAddr.subDistrict = subDistrict;
+    if (district) compactAddr.district = district;
+    if (province) compactAddr.province = province;
+    if (zipCode) compactAddr.zipCode = zipCode;
+    if (Object.keys(compactAddr).length > 0) entry.address = compactAddr;
+  } else if (typeof customer.address === 'string' && customer.address.trim()) {
+    entry.address = customer.address.trim();
+  }
+
+  return stripUndefinedDeep(entry);
+};
+
+/**
+ * ⚡ Fetch pre-bundled customer directory chunk + metadata (`generatedAtMs`) from Firestore catalogs.
+ */
+export const fetchCustomerDirectoryChunkWithMeta = async () => {
   try {
     const dirRef = doc(db, getCollectionPath('catalogs'), 'customers_directory');
     const dirSnap = await getDoc(dirRef);
@@ -264,6 +383,7 @@ export const fetchCustomerDirectoryChunk = async () => {
     if (!dirSnap.exists()) return null;
 
     const dirData = dirSnap.data();
+    const generatedAtMs = parseTimestampNumber(dirData.generatedAt || dirData.updatedAt) || 0;
     let rawCustomers = Array.isArray(dirData.customers) ? dirData.customers : (Array.isArray(dirData.items) ? dirData.items : []);
     const chunkCount = Number(dirData.chunkCount || 0);
 
@@ -285,10 +405,21 @@ export const fetchCustomerDirectoryChunk = async () => {
 
     if (rawCustomers.length === 0) return null;
 
-    return rawCustomers.map(item => {
+    const customers = rawCustomers.map(item => {
       const resolvedName = item.storeName || item.accountName || item.displayName || item.name || (item.firstName ? `${item.firstName} ${item.lastName || ''}`.trim() : '') || 'ลูกค้าทั่วไป';
       const resolvedPhone = item.phone && item.phone !== '-' ? item.phone : (item.phoneNumber && item.phoneNumber !== '-' ? item.phoneNumber : '-');
       const resolvedAccountId = item.accountId || item.customerCode || (item.id || item.uid)?.substring(0, 8)?.toUpperCase() || '';
+      const totalAccPts = Number(item.totalAccumulatedPoints ?? item.points ?? item.creditPoints ?? 0);
+
+      let restoredAddress = item.address || null;
+      if (restoredAddress && typeof restoredAddress === 'object') {
+        const zip = restoredAddress.zipCode || restoredAddress.postalCode || '';
+        restoredAddress = {
+          ...restoredAddress,
+          zipCode: zip,
+          postalCode: zip
+        };
+      }
 
       return {
         id: item.uid || item.id,
@@ -309,8 +440,10 @@ export const fetchCustomerDirectoryChunk = async () => {
         customerCode: item.customerCode || resolvedAccountId,
         walletBalance: Number(item.walletBalance || 0),
         creditPoints: Number(item.creditPoints || item.points || 0),
+        totalAccumulatedPoints: totalAccPts,
+        points: totalAccPts,
         hasTaxInfo: Boolean(item.hasTaxInfo || item.taxId),
-        address: item.address || null,
+        address: restoredAddress,
         legacyAddress: item.legacyAddress || null,
         shippingAddress: item.shippingAddress || null,
         taxId: item.taxId || null,
@@ -323,7 +456,7 @@ export const fetchCustomerDirectoryChunk = async () => {
         email: item.email || '',
         lastLogin: item.lastLogin || null,
         photoURL: item.photoURL || '',
-        isManualCustomer: item.isManualCustomer,
+        isManualCustomer: Boolean(item.isManualCustomer),
         source: item.source || '',
         status: item.status || 'active',
         isActive: item.isActive !== false,
@@ -331,10 +464,26 @@ export const fetchCustomerDirectoryChunk = async () => {
         updatedAt: item.updatedAt?.toMillis ? item.updatedAt.toMillis() : (typeof item.updatedAt === 'number' ? item.updatedAt : Date.now())
       };
     });
+
+    return {
+      customers,
+      generatedAtMs,
+      totalCustomers: Number(dirData.totalCustomers || customers.length),
+      chunkCount
+    };
   } catch (err) {
     console.warn("⚠️ Customers directory chunk fallback error:", err.message);
     return null;
   }
+};
+
+/**
+ * ⚡ Fetch pre-bundled customer directory chunk from Firestore catalogs
+ * Preserves 100% of fields (accountId, storeName, phone, address, etc.)
+ */
+export const fetchCustomerDirectoryChunk = async () => {
+  const res = await fetchCustomerDirectoryChunkWithMeta();
+  return res?.customers || null;
 };
 
 /**
@@ -578,7 +727,7 @@ export const patchCachedCustomerLocally = async (customerPatch) => {
     });
 
     if (changed) {
-      writeCachedCustomers(updated);
+      writeCachedCustomers(updated, null, { advanceSyncTime: false });
     }
     return changed;
   } catch (err) {
@@ -602,50 +751,7 @@ export const syncCustomerToDirectoryChunk = async (customer, action = 'upsert') 
     const chunkCount = Number(dirMetaData.chunkCount || 0);
     const hasRootCustomers = Array.isArray(dirMetaData.customers) && dirMetaData.customers.length > 0;
 
-    const buildEntry = () => {
-      const resolvedName = customer.storeName || customer.accountName || customer.displayName || customer.name || 'ลูกค้าทั่วไป';
-      const resolvedPhone = customer.phone && customer.phone !== '-' ? customer.phone : (customer.phoneNumber && customer.phoneNumber !== '-' ? customer.phoneNumber : '-');
-      const resolvedAccountId = customer.accountId || customer.customerCode || (targetId ? targetId.substring(0, 8).toUpperCase() : '');
-
-      return {
-        uid: targetId,
-        id: targetId,
-        name: resolvedName,
-        storeName: customer.storeName || resolvedName,
-        displayName: customer.displayName || resolvedName,
-        accountName: customer.accountName || resolvedName,
-        phone: resolvedPhone,
-        phoneNumber: resolvedPhone,
-        logisticProvider: customer.logisticProvider || customer.preferredCourier || '',
-        preferredCourier: customer.preferredCourier || customer.logisticProvider || '',
-        logisticNote: customer.logisticNote || customer.shippingNotes || '',
-        role: customer.role || customer.rank || 'Customer',
-        rank: customer.rank || customer.role || 'Customer',
-        accountId: resolvedAccountId,
-        customerCode: customer.customerCode || resolvedAccountId,
-        walletBalance: Number(customer.walletBalance || 0),
-        creditPoints: Number(customer.creditPoints || 0),
-        hasTaxInfo: Boolean(customer.hasTaxInfo || customer.taxId),
-        address: customer.address || null,
-        legacyAddress: customer.legacyAddress || null,
-        shippingAddress: customer.shippingAddress || null,
-        taxId: customer.taxId || null,
-        branch: customer.branch || customer.taxInvoice?.branch || '',
-        shippingNotes: customer.shippingNotes || customer.logisticNote || '',
-        contactName: customer.contactName || customer.firstName || '',
-        firstName: customer.firstName || customer.contactName || '',
-        lastOrderDate: Number(customer.lastOrderDate || 0),
-        sales30Days: Number(customer.sales30Days || 0),
-        orderCount30Days: Number(customer.orderCount30Days || 0),
-        email: customer.email || '',
-        lastLogin: customer.lastLogin || null,
-        photoURL: customer.photoURL || '',
-        isManualCustomer: customer.isManualCustomer,
-        source: customer.source || '',
-        isActive: customer.isActive !== false,
-        status: customer.status || 'active'
-      };
-    };
+    const buildEntry = (sourceObj = customer) => buildCompactDirectoryEntry(sourceObj, targetId);
 
     const applyToItemsList = (rawItems, allowInsertIfMissing = true) => {
       let items = Array.isArray(rawItems) ? [...rawItems] : [];
@@ -655,8 +761,11 @@ export const syncCustomerToDirectoryChunk = async (customer, action = 'upsert') 
         return { items, mutated: items.length !== beforeLen };
       }
 
-      const newEntry = buildEntry();
-      const newPhoneDigits = normalizePhone(newEntry.phone);
+      const incomingPhone =
+        customer.phone && customer.phone !== '-'
+          ? customer.phone
+          : (customer.phoneNumber && customer.phoneNumber !== '-' ? customer.phoneNumber : '');
+      const newPhoneDigits = normalizePhone(incomingPhone);
       let existingIndex = targetId
         ? items.findIndex(c => c.id === targetId || c.uid === targetId)
         : -1;
@@ -670,23 +779,36 @@ export const syncCustomerToDirectoryChunk = async (customer, action = 'upsert') 
 
       if (existingIndex >= 0) {
         const old = items[existingIndex] || {};
+        // Merge safely so partial updates (e.g. creditPoints-only from returnActionService) never wipe existing profile fields
+        const safeIncoming = { ...customer };
+        if (!safeIncoming.phone || safeIncoming.phone === '-') delete safeIncoming.phone;
+        if (!safeIncoming.phoneNumber || safeIncoming.phoneNumber === '-') delete safeIncoming.phoneNumber;
+        if (!safeIncoming.role) delete safeIncoming.role;
+        if (!safeIncoming.rank) delete safeIncoming.rank;
+        if (safeIncoming.walletBalance === undefined) delete safeIncoming.walletBalance;
+        if (safeIncoming.address === undefined) delete safeIncoming.address;
+        if (!safeIncoming.storeName) delete safeIncoming.storeName;
+        if (!safeIncoming.accountName) delete safeIncoming.accountName;
+        if (!safeIncoming.displayName) delete safeIncoming.displayName;
+        if (!safeIncoming.name || safeIncoming.name === 'ลูกค้าทั่วไป') delete safeIncoming.name;
+        if (safeIncoming.isManualCustomer === undefined) delete safeIncoming.isManualCustomer;
+
+        const merged = { ...old, ...safeIncoming };
         const mergedLastOrder = Math.max(
           Number(customer.lastOrderDate || 0),
           Number(old.lastOrderDate || 0)
         );
-        items[existingIndex] = {
-          ...old,
-          ...newEntry,
-          lastOrderDate: mergedLastOrder > 0 ? mergedLastOrder : (old.lastOrderDate || null),
-          sales30Days: newEntry.sales30Days > 0 ? newEntry.sales30Days : (old.sales30Days || 0),
-          orderCount30Days: newEntry.orderCount30Days > 0 ? newEntry.orderCount30Days : (old.orderCount30Days || 0)
-        };
+        merged.lastOrderDate = mergedLastOrder > 0 ? mergedLastOrder : (old.lastOrderDate || null);
+        merged.sales30Days = Number(customer.sales30Days || 0) > 0 ? Number(customer.sales30Days) : Number(old.sales30Days || 0);
+        merged.orderCount30Days = Number(customer.orderCount30Days || 0) > 0 ? Number(customer.orderCount30Days) : Number(old.orderCount30Days || 0);
+
+        items[existingIndex] = buildEntry(merged);
         items = dedupeCustomersByUid(items);
         return { items, mutated: true };
       }
 
       if (allowInsertIfMissing) {
-        items.unshift(newEntry);
+        items.unshift(buildEntry(customer));
         items = dedupeCustomersByUid(items);
         return { items, mutated: true };
       }
@@ -732,7 +854,7 @@ export const syncCustomerToDirectoryChunk = async (customer, action = 'upsert') 
         generatedAt: Timestamp.now()
       }, { merge: true });
 
-      writeCachedCustomers(allPartitionItems);
+      writeCachedCustomers(allPartitionItems, null, { advanceSyncTime: false });
       console.log(`✅ [Auto-Sync] Synchronized customer (${action}) across ${chunkCount} directory chunks. Total: ${allPartitionItems.length}`);
       return;
     }
@@ -759,10 +881,10 @@ export const syncCustomerToDirectoryChunk = async (customer, action = 'upsert') 
       return items;
     });
 
-    writeCachedCustomers(updatedItems);
+    writeCachedCustomers(updatedItems, null, { advanceSyncTime: false });
     console.log(`✅ [Auto-Sync] Synchronized customer (${action}) to directory chunk with transaction. Total: ${updatedItems.length}`);
   } catch (err) {
-    console.warn(`⚠️ [Auto-Sync] Failed to sync customer to directory chunk:`, err.message);
+    console.error('❌ [Auto-Sync] Failed to sync customer to directory chunk:', err);
   }
 };
 

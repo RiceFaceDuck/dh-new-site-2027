@@ -8,6 +8,7 @@ export default function QuickAddCustomerV2Modal({
   isOpen,
   initialQuery = '',
   existingCustomers = [],
+  onSyncCustomersDelta,
   onClose,
   onCustomerSelected
 }) {
@@ -32,6 +33,7 @@ export default function QuickAddCustomerV2Modal({
     isOpen,
     initialQuery,
     existingCustomers,
+    onSyncCustomersDelta,
     onCustomerSelected
   });
 

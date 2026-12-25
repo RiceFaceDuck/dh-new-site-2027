@@ -1,10 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, Lock, RefreshCw, RotateCcw, Search, Settings, UserPlus } from 'lucide-react';
+import { ArrowLeftRight, Check, Lock, RefreshCw, RotateCcw, Search, Settings, UserPlus, X } from 'lucide-react';
 import { getCustomerDisplayName } from 'dh-shared/src/utils/customerUtils';
 import { formatMoney, SHIPPING_METHOD_OPTIONS } from '../../utils/billingV2Formatters';
 import { buildCustomerSearchIndex, filterCustomersSmart, getCustomerHighlightTerms } from '../../utils/customerSearchMatcher';
 import { HighlightText, HighlightPhone } from './HighlightMatch';
 import CustomerBadgeCard from './CustomerBadgeCard';
+
+const MAX_VALID_FUTURE_MS = 86_400_000;
+
+function formatShortLastOrder(rawDate) {
+  if (!rawDate) return '';
+  let ms = 0;
+  if (typeof rawDate === 'number') ms = rawDate;
+  else if (typeof rawDate?.toMillis === 'function') ms = rawDate.toMillis();
+  else if (typeof rawDate?.seconds === 'number') ms = rawDate.seconds * 1000;
+  else {
+    const parsed = Date.parse(String(rawDate));
+    if (!Number.isNaN(parsed)) ms = parsed;
+  }
+  if (!ms || ms <= 0 || ms > Date.now() + MAX_VALID_FUTURE_MS) return '';
+  try {
+    return new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }).format(new Date(ms));
+  } catch {
+    return '';
+  }
+}
 
 const formatRoleOptionLabel = (name) => {
   const clean = String(name || '').trim();
@@ -48,6 +68,8 @@ export default function FormHeaderSection({
   onOpenQuickAddCustomer,
   onRefreshCustomers,
   isRefreshingCustomers = false,
+  onSyncCustomersDelta,
+  isSyncingCustomersDelta = false,
   roleOptions = [],
   isUpdatingCustomerRole = false,
   onChangeCustomerRole,
@@ -63,10 +85,12 @@ export default function FormHeaderSection({
 }) {
   const [custQuery, setCustQuery] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [activeOptionIdx, setActiveOptionIdx] = useState(0);
   const [staffPickerOpen, setStaffPickerOpen] = useState(false);
   const [staffQuery, setStaffQuery] = useState('');
   const blurTimerRef = useRef(null);
   const staffPickerRef = useRef(null);
+  const optionRefs = useRef([]);
 
   useEffect(() => {
     return () => {
@@ -131,6 +155,21 @@ export default function FormHeaderSection({
     [indexedCustomers, custQuery]
   );
 
+  // Reset active keyboard index when query or filtered results change
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    if (custQuery.trim() && filteredCustomers.length > 0) {
+      setActiveOptionIdx(1);
+    } else {
+      setActiveOptionIdx(0);
+    }
+  }, [custQuery, dropdownOpen, filteredCustomers.length]);
+
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    optionRefs.current[activeOptionIdx]?.scrollIntoView({ block: 'nearest' });
+  }, [activeOptionIdx, dropdownOpen]);
+
   const currentCustomerRole = draft.customer?.role || draft.customer?.rank || '';
   const resolvedCustomerRole = useMemo(
     () => resolveCanonicalRoleValue(currentCustomerRole, roleOptions),
@@ -154,7 +193,7 @@ export default function FormHeaderSection({
           <input
             ref={customerInputRef}
             type="text"
-            className="bv2-input"
+            className="bv2-input pr-8"
             placeholder="พิมพ์ชื่อร้าน / เบอร์โทร / รหัสลูกค้า (F2)..."
             value={dropdownOpen ? custQuery : selectedCustomerName}
             onFocus={() => {
@@ -170,6 +209,39 @@ export default function FormHeaderSection({
               setDropdownOpen(true);
               if (!e.target.value.trim()) onSelectCustomer(null);
             }}
+            onKeyDown={(e) => {
+              const totalOptions = 1 + filteredCustomers.length;
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (!dropdownOpen) {
+                  setDropdownOpen(true);
+                  return;
+                }
+                setActiveOptionIdx((prev) => (prev + 1) % totalOptions);
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!dropdownOpen) {
+                  setDropdownOpen(true);
+                  return;
+                }
+                setActiveOptionIdx((prev) => (prev - 1 + totalOptions) % totalOptions);
+              } else if (e.key === 'Enter' && dropdownOpen) {
+                e.preventDefault();
+                if (activeOptionIdx === 0) {
+                  onSelectCustomer(null, { walkInName: 'ลูกค้าทั่วไป' });
+                  setDropdownOpen(false);
+                } else {
+                  const chosen = filteredCustomers[activeOptionIdx - 1];
+                  if (chosen) {
+                    onSelectCustomer(chosen);
+                    setDropdownOpen(false);
+                  }
+                }
+              } else if (e.key === 'Escape' && dropdownOpen) {
+                e.preventDefault();
+                setDropdownOpen(false);
+              }
+            }}
             onBlur={() => {
               if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
               blurTimerRef.current = setTimeout(() => {
@@ -180,10 +252,35 @@ export default function FormHeaderSection({
             autoComplete="off"
           />
 
+          {(dropdownOpen ? custQuery : selectedCustomerName) && (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="ล้างชื่อลูกค้า"
+              title="ล้างช่องค้นหาลูกค้า"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setCustQuery('');
+                onSelectCustomer(null);
+                setDropdownOpen(true);
+                customerInputRef?.current?.focus();
+              }}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+            >
+              <X size={13} />
+            </button>
+          )}
+
           {dropdownOpen && (
             <div className="bv2-combo-dropdown">
               <div
-                className="bv2-combo-option border-b border-slate-100 bg-slate-50/70"
+                ref={(el) => {
+                  optionRefs.current[0] = el;
+                }}
+                onMouseEnter={() => setActiveOptionIdx(0)}
+                className={`bv2-combo-option border-b border-slate-100 bg-slate-50/70 ${
+                  activeOptionIdx === 0 ? 'is-active' : ''
+                }`}
                 onMouseDown={(e) => {
                   e.preventDefault();
                   onSelectCustomer(null, { walkInName: 'ลูกค้าทั่วไป' });
@@ -202,29 +299,52 @@ export default function FormHeaderSection({
               {filteredCustomers.length === 0 ? (
                 <div className="px-3 py-2.5 text-[12.5px] text-slate-500 flex items-center justify-between gap-2 flex-wrap">
                   <span>ไม่พบลูกค้าในแคช — กด &quot;+ เพิ่มลูกค้าใหม่&quot; ด้านขวา</span>
-                  {onRefreshCustomers && (
-                    <button
-                      type="button"
-                      disabled={isRefreshingCustomers}
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        onRefreshCustomers();
-                      }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11.5px] font-medium bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 disabled:opacity-50 cursor-pointer"
-                    >
-                      <RefreshCw size={11} className={isRefreshingCustomers ? 'animate-spin' : ''} />
-                      {isRefreshingCustomers ? 'กำลังดึง...' : 'รีเฟรชจากเซิร์ฟเวอร์'}
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {onSyncCustomersDelta && (
+                      <button
+                        type="button"
+                        disabled={isSyncingCustomersDelta || isRefreshingCustomers}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          onSyncCustomersDelta(0);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11.5px] font-medium bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 disabled:opacity-50 cursor-pointer"
+                      >
+                        <RefreshCw size={11} className={isSyncingCustomersDelta ? 'animate-spin' : ''} />
+                        {isSyncingCustomersDelta ? 'กำลังซิงก์...' : 'ซิงก์ข้อมูลล่าสุด'}
+                      </button>
+                    )}
+                    {onRefreshCustomers && (
+                      <button
+                        type="button"
+                        disabled={isRefreshingCustomers || isSyncingCustomersDelta}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          onRefreshCustomers();
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11.5px] font-medium bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+                      >
+                        {isRefreshingCustomers ? 'กำลังโหลด...' : 'รีโหลดทั้งหมด'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
-                (() => { const hl = highlightTerms; return filteredCustomers.map((c) => {
+                (() => { const hl = highlightTerms; return filteredCustomers.map((c, idx) => {
+                  const optionIndex = idx + 1;
                   const display = getCustomerDisplayName(c, 'ไม่ระบุชื่อ');
                   const cWallet = Number(c.walletBalance ?? c.dhWallet ?? 0);
+                  const cPoints = Number(c.creditPoints ?? c.totalAccumulatedPoints ?? 0);
+                  const cCode = c.accountId || c.customerCode || '';
+                  const lastOrderText = formatShortLastOrder(c.lastOrderDate);
                   return (
                     <div
                       key={c.uid || c.id}
-                      className="bv2-combo-option"
+                      ref={(el) => {
+                        optionRefs.current[optionIndex] = el;
+                      }}
+                      onMouseEnter={() => setActiveOptionIdx(optionIndex)}
+                      className={`bv2-combo-option ${activeOptionIdx === optionIndex ? 'is-active' : ''}`}
                       onMouseDown={(e) => {
                         e.preventDefault();
                         onSelectCustomer(c);
@@ -232,16 +352,28 @@ export default function FormHeaderSection({
                       }}
                     >
                       <div className="min-w-0">
-                        <div className="text-[13px] font-medium text-slate-900 line-clamp-2 break-words"><HighlightText text={display} strongTerms={hl.strongTerms} weakTerms={hl.weakTerms} legacyId={hl.legacyId} /></div>
+                        <div className="text-[13px] font-medium text-slate-900 line-clamp-2 break-words flex items-center gap-1.5 flex-wrap">
+                          <span><HighlightText text={display} strongTerms={hl.strongTerms} weakTerms={hl.weakTerms} legacyId={hl.legacyId} /></span>
+                          {cCode && (
+                            <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                              {cCode}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[11.5px] text-slate-500 bv2-num">
                           <HighlightPhone phone={c.phone || c.phoneNumber || '-'} digitTerms={hl.digitTerms} /> · {c.role || 'ทั่วไป'}
+                          {lastOrderText ? ` · ล่าสุด ${lastOrderText}` : ''}
                         </div>
                       </div>
-                      {cWallet > 0 && (
+                      {cWallet > 0 ? (
                         <span className="text-[11.5px] font-semibold text-emerald-600 bv2-num shrink-0">
                           Wallet ฿{formatMoney(cWallet)}
                         </span>
-                      )}
+                      ) : cPoints > 0 ? (
+                        <span className="text-[11.5px] font-medium text-slate-500 bv2-num shrink-0">
+                          {cPoints.toLocaleString('en-US')} pts
+                        </span>
+                      ) : null}
                     </div>
                   );
                 }); })()

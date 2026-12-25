@@ -21,7 +21,9 @@ export default function ReceiptFormView({
   form,
   customers,
   onRefreshCustomers,
-  isRefreshingCustomers = false
+  isRefreshingCustomers = false,
+  onSyncCustomersDelta,
+  isSyncingCustomersDelta = false
 }) {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [quickAddInitialQuery, setQuickAddInitialQuery] = useState('');
@@ -129,6 +131,8 @@ export default function ReceiptFormView({
               }}
               onRefreshCustomers={onRefreshCustomers}
               isRefreshingCustomers={isRefreshingCustomers}
+              onSyncCustomersDelta={onSyncCustomersDelta}
+              isSyncingCustomersDelta={isSyncingCustomersDelta}
               roleOptions={form.roleOptions}
               isUpdatingCustomerRole={form.isUpdatingCustomerRole}
               onChangeCustomerRole={form.handleCustomerRoleChange}
@@ -244,6 +248,7 @@ export default function ReceiptFormView({
             isOpen={showQuickAdd}
             initialQuery={quickAddInitialQuery}
             existingCustomers={customers}
+            onSyncCustomersDelta={onSyncCustomersDelta}
             onClose={() => setShowQuickAdd(false)}
             onCustomerSelected={(cust, isNew) => {
               form.handleQuickCustomerSelected(cust, isNew);

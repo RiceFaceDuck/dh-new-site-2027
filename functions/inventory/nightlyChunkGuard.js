@@ -305,11 +305,12 @@ const rebuildAllChunksLogic = async (db) => {
       const staffRoles = ['admin', 'manager', 'owner', 'staff', 'packer', 'ผู้จัดการ', 'เจ้าของ', 'แอดมิน', 'พนักงานทั่วไป', 'พนักงานแพ็ค', 'บัญชี'];
       const isStaffUser = staffRoles.includes(roleLower) || staffRoles.includes(data.role);
 
-      if (!isStaffUser && data.status !== 'deleted' && data.isActive !== false) {
+      if (!isStaffUser && data.status !== 'deleted' && data.status !== 'merged' && data.isActive !== false) {
         const resolvedName = data.displayName || data.storeName || data.name || data.accountName || 'ลูกค้าทั่วไป';
         const resolvedPhone = data.phone || data.phoneNumber || '-';
         const resolvedAccountId = data.accountId || data.customerCode || docSnap.id.substring(0, 8).toUpperCase();
-        
+        const resolvedRole = data.role || data.rank || 'Customer';
+
         const cleanP = String(resolvedPhone).replace(/\D/g, '');
         const normP = cleanP.startsWith('66') && cleanP.length === 11 ? ('0' + cleanP.substring(2)) : cleanP;
         const aggregatedLastOrder = customerLastOrderMap.get(docSnap.id) || (normP.length >= 9 ? customerLastOrderMap.get(normP) : 0) || 0;
@@ -322,40 +323,64 @@ const rebuildAllChunksLogic = async (db) => {
           : (active30dAccountMap[resolvedAccountId] || (normP.length >= 9 ? active30dPhoneMap[normP] : null));
         const active30Stats = active30Key ? active30dCustomers[active30Key] : null;
 
-        customerList.push({
+        const entry = {
           uid: docSnap.id,
           id: docSnap.id,
-          name: resolvedName,
           storeName: data.storeName || resolvedName,
-          displayName: data.displayName || resolvedName,
-          accountName: data.accountName || resolvedName,
           phone: resolvedPhone,
-          phoneNumber: resolvedPhone,
-          role: data.role || 'Customer',
-          rank: data.rank || data.role || 'Customer',
+          role: resolvedRole,
           accountId: resolvedAccountId,
-          customerCode: data.customerCode || resolvedAccountId,
           walletBalance: Number(data.walletBalance || data.creditBalance || 0),
-          points: Number(data.totalAccumulatedPoints || data.points || data.rewardPoints || 0),
-          totalAccumulatedPoints: Number(data.totalAccumulatedPoints || data.points || 0),
           creditPoints: Number(data.creditPoints || 0),
-          lastOrderDate: resolvedLastOrderDate > 0 ? resolvedLastOrderDate : null,
-          sales30Days: Number(active30Stats?.sales30Days || 0),
-          orderCount30Days: Number(active30Stats?.orderCount30Days || 0),
-          address: data.address || null,
-          taxId: data.taxId || null,
-          contactName: data.contactName || data.firstName || '',
-          firstName: data.firstName || data.contactName || '',
-          preferredCourier: data.preferredCourier || data.logisticProvider || '',
-          logisticProvider: data.logisticProvider || data.preferredCourier || '',
-          shippingNotes: data.shippingNotes || data.logisticNote || '',
-          logisticNote: data.logisticNote || data.shippingNotes || '',
-          email: data.email || '',
-          lineId: data.lineId || '',
-          facebook: data.facebook || '',
+          totalAccumulatedPoints: Number(data.totalAccumulatedPoints || data.points || data.creditPoints || 0),
           isActive: data.isActive !== false,
-          status: data.status || 'active'
-        });
+          status: data.status || 'active',
+          isManualCustomer: Boolean(data.isManualCustomer)
+        };
+
+        if (data.accountName && data.accountName !== entry.storeName) entry.accountName = data.accountName;
+        if (data.displayName && data.displayName !== entry.storeName) entry.displayName = data.displayName;
+        if (data.name && data.name !== entry.storeName) entry.name = data.name;
+        const contact = data.contactName || data.firstName || '';
+        if (contact && contact !== entry.storeName) entry.contactName = contact;
+        if (data.customerCode && data.customerCode !== resolvedAccountId) entry.customerCode = data.customerCode;
+        if (data.rank && data.rank !== resolvedRole) entry.rank = data.rank;
+        const courier = data.logisticProvider || data.preferredCourier || '';
+        if (courier) entry.logisticProvider = courier;
+        const logNote = data.logisticNote || data.shippingNotes || '';
+        if (logNote) entry.logisticNote = logNote;
+        if (data.taxId) {
+          entry.taxId = data.taxId;
+          entry.hasTaxInfo = true;
+        }
+        if (data.email) entry.email = data.email;
+        if (data.lineId) entry.lineId = data.lineId;
+        if (data.facebook) entry.facebook = data.facebook;
+        if (data.source) entry.source = data.source;
+        if (resolvedLastOrderDate > 0) entry.lastOrderDate = resolvedLastOrderDate;
+        const sales30 = Number(active30Stats?.sales30Days || 0);
+        if (sales30 > 0) entry.sales30Days = sales30;
+        const count30 = Number(active30Stats?.orderCount30Days || 0);
+        if (count30 > 0) entry.orderCount30Days = count30;
+
+        if (data.address && typeof data.address === 'object') {
+          const addrLine = String(data.address.addressLine || data.address.fullAddress || '').trim();
+          const subDistrict = String(data.address.subDistrict || '').trim();
+          const district = String(data.address.district || '').trim();
+          const province = String(data.address.province || '').trim();
+          const zipCode = String(data.address.zipCode || data.address.postalCode || '').trim();
+          const compactAddr = {};
+          if (addrLine) compactAddr.addressLine = addrLine;
+          if (subDistrict) compactAddr.subDistrict = subDistrict;
+          if (district) compactAddr.district = district;
+          if (province) compactAddr.province = province;
+          if (zipCode) compactAddr.zipCode = zipCode;
+          if (Object.keys(compactAddr).length > 0) entry.address = compactAddr;
+        } else if (typeof data.address === 'string' && data.address.trim()) {
+          entry.address = data.address.trim();
+        }
+
+        customerList.push(entry);
       }
     });
 

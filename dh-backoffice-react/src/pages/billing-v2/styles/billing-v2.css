@@ -452,7 +452,8 @@
 .billing-v2-root .bv2-combo-option:last-child {
   border-bottom: none;
 }
-.billing-v2-root .bv2-combo-option:hover {
+.billing-v2-root .bv2-combo-option:hover,
+.billing-v2-root .bv2-combo-option.is-active {
   background: var(--bv2-blue-soft);
 }
 

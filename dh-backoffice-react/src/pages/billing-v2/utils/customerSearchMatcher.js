@@ -60,6 +60,7 @@ const ADDRESS_TOKEN_RE = /^(?:ต\.|อ\.|จ\.|ถ\.|ซ\.|ม\.|แขวง|�
 // Form labels / document words (เลขผู้เสียภาษี, เลขประจำตัว, กรุงเทพมหานคร...) describe paperwork, not a shop
 const LABEL_WORD_RE = /^(?:เลข|ผู้เสียภาษี|ภาษี|ประจำตัว|ไปรษณีย์|รหัส|กรุงเทพ|กทม|โทรศัพท์|มือถือ|อีเมล|email|e-mail|line|ไลน์|แฟกซ์|fax|tax)|ภาษี|ไปรษณีย์/;
 const PREFIX_STRIP_RE = /^(?:คุณ|นาย|นางสาว|นาง|ร้าน|บริษัท|บจก\.?|หจก\.?|แขวง|เขต|ต\.|อ\.|จ\.|ถ\.|ซ\.|ม\.)/;
+const SHORT_QUERY_PREFIX_TOKENS = new Set(['ร้าน', 'คุณ', 'บจก', 'บจก.', 'หจก', 'หจก.', 'บริษัท']);
 const PUNCT_EDGE_RE = /^[,.;:()[\]"'/-]+|[,.;:()[\]"'/-]+$/g;
 
 /**
@@ -168,11 +169,28 @@ export function buildCustomerSearchIndex(customers) {
     return {
       customer: c,
       searchBlob,
+      storeNameLower: displayName.trim().toLowerCase(),
       nameKey: toNameKey(displayName),
       legacyIds: [...legacyIds],
-      phoneDigitsList
+      phoneDigitsList,
+      lastOrderDate: Number(c.lastOrderDate || c.stats?.lastOrderDate || 0),
+      creditPoints: Number(c.creditPoints || c.totalAccumulatedPoints || 0),
+      walletBalance: Number(c.walletBalance ?? c.dhWallet ?? 0)
     };
   });
+}
+
+/**
+ * Strip generic honorific/business prefix tokens for short typed queries ONLY when non-prefix tokens remain.
+ * @param {string[]} tokens
+ * @returns {string[]}
+ */
+function resolveShortQueryTokens(tokens) {
+  const cleaned = (tokens || [])
+    .filter((tok) => !SHORT_QUERY_PREFIX_TOKENS.has(tok))
+    .map((tok) => tok.replace(PREFIX_STRIP_RE, ''))
+    .filter(Boolean);
+  return cleaned.length > 0 ? cleaned : (tokens || []);
 }
 
 /**
@@ -255,6 +273,8 @@ export function filterCustomersSmart(indexedCustomers, rawQuery, limit = 15) {
 
   const a = analyseQuery(list, rawQuery);
   const qDigits = a.q.replace(/\D/g, '');
+  const shortTokens = !a.isPasted ? resolveShortQueryTokens(a.tokens) : a.tokens;
+  const shortNameKey = !a.isPasted ? toNameKey(a.q) : '';
 
   const scored = [];
   for (let i = 0; i < list.length; i += 1) {
@@ -271,27 +291,62 @@ export function filterCustomersSmart(indexedCustomers, rawQuery, limit = 15) {
     if (nameHit) score += 800;
     if (keyHits > 0) score += 300 + keyHits * 50;
 
-    // Short typed query (1-2 words): classic contains-all match
-    if (score === 0 && !a.isPasted) {
-      const matchesAllTokens = a.tokens.every((tok) => {
-        if (item.searchBlob.includes(tok)) return true;
-        const tokDigits = tok.replace(/\D/g, '');
-        return tokDigits.length >= 3 && item.phoneDigitsList.some((cp) => cp.includes(tokDigits));
-      });
-      const matchesShortPhone =
-        qDigits.length >= 3 && qDigits.length <= 10 && item.phoneDigitsList.some((cp) => cp.includes(qDigits));
-      if (matchesAllTokens || matchesShortPhone) score = 500;
+    let shortIdHit = false;
+    // Short typed query (1-2 words): ranked exact > prefix > token-all > short-phone > compact nameKey
+    if (!a.isPasted) {
+      if (item.legacyIds.includes(a.q)) {
+        score = Math.max(score, 950);
+        shortIdHit = true;
+      }
+      if (item.storeNameLower === a.q || (shortNameKey.length >= 3 && item.nameKey === shortNameKey)) {
+        score = Math.max(score, 850);
+      } else if (
+        item.storeNameLower.startsWith(a.q) ||
+        (shortNameKey.length >= 3 && item.nameKey.startsWith(shortNameKey))
+      ) {
+        score = Math.max(score, 700);
+      } else {
+        const matchesAllTokens = shortTokens.every((tok) => {
+          if (item.searchBlob.includes(tok)) return true;
+          const tokDigits = tok.replace(/\D/g, '');
+          return tokDigits.length >= 3 && item.phoneDigitsList.some((cp) => cp.includes(tokDigits));
+        });
+        if (matchesAllTokens) {
+          score = Math.max(score, 550);
+        } else if (
+          qDigits.length >= 3 &&
+          qDigits.length <= 10 &&
+          item.phoneDigitsList.some((cp) => cp.includes(qDigits))
+        ) {
+          score = Math.max(score, 520);
+        } else if (shortNameKey.length >= 3 && item.nameKey.includes(shortNameKey)) {
+          score = Math.max(score, 450);
+        }
+      }
     }
 
     if (score > 0) {
-      scored.push({ customer: item.customer, score: score + weakHits * 5, phoneHit, idHit });
+      scored.push({
+        customer: item.customer,
+        score: score + weakHits * 5,
+        phoneHit,
+        idHit: idHit || shortIdHit,
+        lastOrderDate: item.lastOrderDate || 0,
+        creditPoints: item.creditPoints || 0,
+        walletBalance: item.walletBalance || 0
+      });
     }
   }
 
   // Exact phone / legacy ID is decisive — hide weaker guesses
   const decisive = scored.filter((x) => x.phoneHit || x.idHit);
   const result = decisive.length > 0 ? decisive : scored;
-  result.sort((x, y) => y.score - x.score);
+  result.sort((x, y) => {
+    if (y.score !== x.score) return y.score - x.score;
+    if (y.lastOrderDate !== x.lastOrderDate) return y.lastOrderDate - x.lastOrderDate;
+    if (y.creditPoints !== x.creditPoints) return y.creditPoints - x.creditPoints;
+    return y.walletBalance - x.walletBalance;
+  });
   return result.slice(0, limit).map((x) => x.customer);
 }
 
@@ -308,9 +363,10 @@ export function getCustomerHighlightTerms(rawQuery, indexedCustomers = []) {
   const a = analyseQuery(indexedCustomers || [], trimmed);
   const byLen = (x, y) => y.length - x.length;
   if (!a.isPasted) {
+    const effective = resolveShortQueryTokens(a.tokens);
     const digitTerms = a.tokens.map((t) => t.replace(/\D/g, '')).filter((d) => d.length >= 3);
     return {
-      strongTerms: a.tokens.filter((t) => !/^\d+$/.test(t)).sort(byLen),
+      strongTerms: effective.filter((t) => !/^\d+$/.test(t)).sort(byLen),
       weakTerms: [],
       digitTerms,
       legacyId: ''

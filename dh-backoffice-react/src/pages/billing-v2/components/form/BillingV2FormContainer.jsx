@@ -18,10 +18,13 @@ export default function BillingV2FormContainer({
     customers: cachedCustomers,
     setCustomers: setCachedCustomers,
     fetchCustomers,
-    isRefreshing: isRefreshingCustomers
+    syncCustomersDelta,
+    isRefreshing: isRefreshingCustomers,
+    isSyncingDelta: isSyncingCustomersDelta
   } = useCustomerData({
     enableActiveStats: false,
     enableFocusRefresh: false,
+    enableOrderReconcileOnRefresh: false,
     deltaThrottleMs: 5 * 60 * 1000
   });
   const [localAddedCustomers, setLocalAddedCustomers] = useState([]);
@@ -71,6 +74,8 @@ export default function BillingV2FormContainer({
       customers={mergedCustomers}
       onRefreshCustomers={handleRefreshCustomers}
       isRefreshingCustomers={isRefreshingCustomers}
+      onSyncCustomersDelta={syncCustomersDelta}
+      isSyncingCustomersDelta={isSyncingCustomersDelta}
     />
   );
 }

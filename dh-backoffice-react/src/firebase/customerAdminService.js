@@ -97,6 +97,8 @@ export const createManualCustomer = async (data) => {
                 facebookUrl: data.facebookUrl || data.facebook || '',
                 role: data.rank || data.role || 'Customer',
                 rank: data.rank || data.role || 'Customer',
+                isManualCustomer: true,
+                source: 'manual_entry',
                 status: 'active',
                 isActive: true
             }, 'upsert');
