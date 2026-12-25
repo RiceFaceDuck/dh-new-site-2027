@@ -284,6 +284,103 @@ export function useShippingManagement() {
     }
   };
 
+  const [isSeedingBaseline, setIsSeedingBaseline] = useState(false);
+
+  const handleSeedBaselineRules = async () => {
+    if (!window.confirm('ยืนยันเพิ่มเรทค่าจัดส่งพื้นฐาน KEX (Kerry Express) จำนวน 24 เงื่อนไข + ตั้งค่า Default 60 บาท?')) {
+      return;
+    }
+    setIsSeedingBaseline(true);
+    const uid = auth.currentUser?.uid;
+
+    // Resolve exact category name casing from live Firestore categories list
+    const resolveLiveCategory = (fallbackKey, aliases = []) => {
+      const candidates = [fallbackKey, ...aliases].map((s) => s.toLowerCase());
+      const matched = (categories || []).find((c) => {
+        const val = String(typeof c === 'object' ? (c.type || c.name || '') : c).trim().toLowerCase();
+        return candidates.includes(val);
+      });
+      if (!matched) return fallbackKey;
+      return typeof matched === 'object' ? (matched.type || matched.name || fallbackKey) : String(matched);
+    };
+
+    const panelCat = resolveLiveCategory('panel', ['screen', 'หน้าจอ']);
+    const adapterCat = resolveLiveCategory('adapter', ['สายชาร์จ']);
+    const keyboardCat = resolveLiveCategory('keyboard', ['คีย์บอร์ด']);
+    const coolingCat = resolveLiveCategory('cooling', ['fan', 'cooling fan', 'พัดลม']);
+    const speakerCat = resolveLiveCategory('built in audio', ['speaker', 'audio', 'ลำโพง']);
+    const cableCat = resolveLiveCategory('cable', ['สายแพร']);
+    const hingeCat = resolveLiveCategory('hinge', ['ขาจอ', 'บานพับ']);
+
+    const baselineSpecs = [
+      // หน้าจอ: กล่องละไม่เกิน 4 ตัว
+      { productType: panelCat, minQty: 1, maxQty: 4, shippingFee: 60 },
+      { productType: panelCat, minQty: 5, maxQty: 8, shippingFee: 120 },
+      { productType: panelCat, minQty: 9, maxQty: 12, shippingFee: 180 },
+      { productType: panelCat, minQty: 13, maxQty: 16, shippingFee: 240 },
+      { productType: panelCat, minQty: 17, maxQty: 20, shippingFee: 300 },
+      // สายชาร์จ (Adapter)
+      { productType: adapterCat, minQty: 1, maxQty: 2, shippingFee: 60 },
+      { productType: adapterCat, minQty: 3, maxQty: 5, shippingFee: 90 },
+      { productType: adapterCat, minQty: 6, maxQty: 10, shippingFee: 140 },
+      { productType: adapterCat, minQty: 11, maxQty: 20, shippingFee: 220 },
+      // คีย์บอร์ด
+      { productType: keyboardCat, minQty: 1, maxQty: 4, shippingFee: 60 },
+      { productType: keyboardCat, minQty: 5, maxQty: 10, shippingFee: 90 },
+      { productType: keyboardCat, minQty: 11, maxQty: 20, shippingFee: 140 },
+      // อะไหล่ชิ้นเล็ก: พัดลม, ลำโพง, สายแพร, ขาจอ
+      ...[coolingCat, speakerCat, cableCat, hingeCat].flatMap((cat) => [
+        { productType: cat, minQty: 1, maxQty: 3, shippingFee: 40 },
+        { productType: cat, minQty: 4, maxQty: 8, shippingFee: 60 },
+        { productType: cat, minQty: 9, maxQty: 20, shippingFee: 90 }
+      ])
+    ];
+
+    try {
+      await shippingService.updateShippingConfig({ defaultShippingFee: 60 }, uid);
+      setDefaultShippingFee(60);
+
+      let addedCount = 0;
+      for (const spec of baselineSpecs) {
+        const exists = rules.some(
+          (r) =>
+            r.ruleType === 'shipping' &&
+            r.matchType === 'category' &&
+            r.company === 'KEX (Kerry Express)' &&
+            String(r.productType || '').toLowerCase() === String(spec.productType).toLowerCase() &&
+            Number(r.minQty) === spec.minQty &&
+            Number(r.maxQty) === spec.maxQty
+        );
+        if (exists) continue;
+
+        const res = await shippingService.addShippingRule(
+          {
+            ruleType: 'shipping',
+            company: 'KEX (Kerry Express)',
+            productType: spec.productType,
+            matchType: 'category',
+            sku: '',
+            minQty: spec.minQty,
+            maxQty: spec.maxQty,
+            shippingFee: spec.shippingFee,
+            isActive: true,
+            conditions: []
+          },
+          uid
+        );
+        if (res.success) addedCount += 1;
+      }
+
+      toast.success(`ติดตั้งเรทพื้นฐานเรียบร้อยแล้ว (${addedCount} เงื่อนไข)`);
+      await fetchRules();
+    } catch (e) {
+      console.error('🔥 Error seeding baseline shipping rules:', e);
+      toast.error('ติดตั้งเรทพื้นฐานไม่สำเร็จ: ' + e.message);
+    } finally {
+      setIsSeedingBaseline(false);
+    }
+  };
+
   return {
     rules,
     categories,
@@ -303,6 +400,8 @@ export function useShippingManagement() {
     defaultShippingFee,
     setDefaultShippingFee,
     isSavingDefaultFee,
-    handleSaveDefaultFee
+    handleSaveDefaultFee,
+    isSeedingBaseline,
+    handleSeedBaselineRules
   };
 }

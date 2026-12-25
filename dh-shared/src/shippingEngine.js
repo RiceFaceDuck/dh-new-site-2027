@@ -148,12 +148,21 @@ export const evaluateShippingRules = (cartItems, rules, defaultShippingFee = 60)
       const companyKey = rule.company || 'จัดส่งทั่วไป';
       const cost = safeNum(rule.shippingFee || 0);
 
-      // Keep the most economical or relevant rule matching the company
-      if (!optionsMap[companyKey] || cost < optionsMap[companyKey].cost) {
+      // Prefer explicit combo rule; otherwise keep the highest applicable shipping cost for the company
+      // so mixed-category carts (e.g., Panel 60 THB + Fan 40 THB) charge the heavier/larger item rate (60 THB).
+      const isComboRule = rule.matchType === 'combo';
+      const existing = optionsMap[companyKey];
+      const shouldReplace =
+        !existing ||
+        (isComboRule && !existing.isCombo) ||
+        (isComboRule === Boolean(existing.isCombo) && cost > existing.cost);
+
+      if (shouldReplace) {
         optionsMap[companyKey] = {
           company: companyKey,
           cost: cost,
-          ruleId: rule.id
+          ruleId: rule.id,
+          isCombo: isComboRule
         };
       }
     }

@@ -26,7 +26,9 @@ export default function ShippingManagement() {
     handleConditionChange,
     defaultShippingFee,
     isSavingDefaultFee,
-    handleSaveDefaultFee
+    handleSaveDefaultFee,
+    isSeedingBaseline,
+    handleSeedBaselineRules
   } = useShippingManagement();
 
   const [isGuideOpen, setIsGuideOpen] = useState(false);
@@ -85,7 +87,17 @@ export default function ShippingManagement() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {rules.length === 0 && !loading && (
+              <button
+                type="button"
+                onClick={handleSeedBaselineRules}
+                disabled={isSeedingBaseline}
+                className="h-[34px] px-3.5 rounded text-[12.5px] font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Truck size={14} /> {isSeedingBaseline ? 'กำลังติดตั้งเรท...' : 'ติดตั้งเรทพื้นฐาน (24 เงื่อนไข)'}
+              </button>
+            )}
             <input
               type="number"
               min="0"

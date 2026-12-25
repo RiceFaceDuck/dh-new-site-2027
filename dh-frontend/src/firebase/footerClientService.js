@@ -6,11 +6,31 @@ import { CANONICAL_DEFAULT_FOOTER_CONFIG, CANONICAL_SUPPORT_LINKS } from 'dh-sha
 
 const FOOTER_DOC = 'footer_config';
 const STOREFRONT_DOC = 'storefront_config';
-const CACHE_KEY = 'dh_footer_config_cache_v3';
+const CACHE_KEY = 'dh_footer_config_cache_v5';
 const CACHE_EXPIRY_MS = 60 * 60 * 1000; // 1 ชั่วโมง
 
+const SUPPORT_KEYWORD_FALLBACKS = [
+  { keywords: ['แสดงบริการ', 'สมัคร'], url: '/info/register-service' },
+  { keywords: ['ป้ายโฆษณา', 'โฆษณา'], url: '/info/advertising' },
+  { keywords: ['หลังการขาย'], url: '/info/after-sales' },
+  { keywords: ['ข้อตกลง', 'เงื่อนไข'], url: '/info/service-terms' },
+  { keywords: ['ศูนย์ช่วยเหลือ'], url: '/info/help-center' },
+  { keywords: ['เกี่ยวกับ'], url: '/info/about-dh' }
+];
+
 const normalizeLabel = (text = '') =>
-  String(text).replace(/[\s()]+/g, ' ').trim().toLowerCase();
+  String(text)
+    .replace(/[\u200B-\u200D\uFEFF\u00A0]/g, ' ')
+    .replace(/[\s()]+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+const isValidSupportUrl = (url) => {
+  if (!url || url === '#') return false;
+  if (url.startsWith('/') && !url.startsWith('//')) return true;
+  if (url.startsWith('http://') || url.startsWith('https://')) return true;
+  return false;
+};
 
 const resolveLegacySupportLinks = (supportLinks) => {
   if (!Array.isArray(supportLinks) || supportLinks.length === 0) {
@@ -19,19 +39,26 @@ const resolveLegacySupportLinks = (supportLinks) => {
 
   return supportLinks.map((item) => {
     const rawUrl = typeof item?.url === 'string' ? item.url.trim() : '';
+    if (isValidSupportUrl(rawUrl)) {
+      return item;
+    }
+
     const labelNorm = normalizeLabel(item?.label);
     const matched = CANONICAL_SUPPORT_LINKS.find(
-      (canonical) => normalizeLabel(canonical.label) === labelNorm
+      (canonical) =>
+        (item?.id && canonical.id === item.id) ||
+        normalizeLabel(canonical.label) === labelNorm
     );
 
     if (matched) {
-      const isValidCanonicalOrExternal =
-        rawUrl.startsWith('/info/') ||
-        rawUrl.startsWith('http://') ||
-        rawUrl.startsWith('https://');
-      if (!rawUrl || rawUrl === '#' || !isValidCanonicalOrExternal) {
-        return { ...item, url: matched.url };
-      }
+      return { ...item, url: matched.url };
+    }
+
+    const keywordMatch = SUPPORT_KEYWORD_FALLBACKS.find((entry) =>
+      entry.keywords.some((kw) => labelNorm.includes(kw))
+    );
+    if (keywordMatch) {
+      return { ...item, url: keywordMatch.url };
     }
 
     return item;
@@ -117,7 +144,9 @@ export const footerClientService = {
               data: freshData,
               timestamp: Date.now()
             }));
-          } catch {}
+          } catch (e) {
+            console.warn("Failed to update footer cache:", e);
+          }
           callback(freshData);
         }
       }, (error) => {

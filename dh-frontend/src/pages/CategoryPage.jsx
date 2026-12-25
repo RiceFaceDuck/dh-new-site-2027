@@ -319,14 +319,44 @@ const CategoryPage = () => {
     url: canonicalUrl
   };
 
-  const faqJsonLd = brandSeoContent
+  const categoryFallbackFaqs = [
+    {
+      question: `เลือกซื้อ${displayCategoryLabel}ให้ตรงรุ่นเครื่องได้อย่างไร?`,
+      answer: `แนะนำตรวจสอบรหัสรุ่นเครื่องหรือรหัสพาร์ตเดิมก่อนสั่งซื้อ สามารถใช้โปรแกรมเช็กสเปกฟรีที่หน้า /hardware-scanner หรือส่งรูปอะไหล่เดิมให้ทีมงานช่วยเทียบผ่าน LINE @dhnotebook เพื่อเลือกชิ้นที่ตรงสเปกหรือใกล้เคียงที่ใช้แทนกันได้`
+    },
+    {
+      question: `จัดส่ง${displayCategoryLabel}ใช้เวลากี่วันและค่าส่งเริ่มต้นเท่าไหร่?`,
+      answer: `จัดส่งทั่วประเทศไทยผ่านขนส่งเอกชน ใช้เวลาประมาณ 1-3 วันทำการ ค่าจัดส่งเริ่มต้น 40-60 บาทตามประเภทและจำนวนชิ้น`
+    },
+    {
+      question: `หากสั่งซื้อ${displayCategoryLabel}แล้วมีปัญหา สามารถเปลี่ยนหรือคืนสินค้าได้ไหม?`,
+      answer: `สามารถติดต่อขอเปลี่ยนหรือคืนสินค้าได้ภายใน 7 วันตามเงื่อนไขการรับประกันและบริการหลังการขายของ DH Notebook`
+    }
+  ];
+
+  const activeFaqs = brandSeoContent?.faqs?.length ? brandSeoContent.faqs : categoryFallbackFaqs;
+
+  const faqJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: activeFaqs.map((f) => ({
+      '@type': 'Question',
+      name: f.question,
+      acceptedAnswer: { '@type': 'Answer', text: f.answer }
+    }))
+  };
+
+  const itemListJsonLd = Array.isArray(products) && products.length > 0
     ? {
         '@context': 'https://schema.org',
-        '@type': 'FAQPage',
-        mainEntity: brandSeoContent.faqs.map((f) => ({
-          '@type': 'Question',
-          name: f.question,
-          acceptedAnswer: { '@type': 'Answer', text: f.answer }
+        '@type': 'ItemList',
+        name: categoryTitle,
+        numberOfItems: Math.min(products.length, 24),
+        itemListElement: products.slice(0, 24).map((p, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          url: buildCanonicalUrl(`/product/${encodeURIComponent(String(p.sku || p.id || ''))}`),
+          name: p.name || p.sku || ''
         }))
       }
     : null;
@@ -344,9 +374,10 @@ const CategoryPage = () => {
         <meta property="og:image" content={DEFAULT_OG_IMAGE} />
         <script type="application/ld+json">{JSON.stringify(collectionPageJsonLd)}</script>
         <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd)}</script>
-        {faqJsonLd && (
-          <script type="application/ld+json">{JSON.stringify(faqJsonLd)}</script>
+        {itemListJsonLd && (
+          <script type="application/ld+json">{JSON.stringify(itemListJsonLd)}</script>
         )}
+        <script type="application/ld+json">{JSON.stringify(faqJsonLd)}</script>
       </Helmet>
       <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-2 md:pt-4 space-y-4 md:space-y-6">
         

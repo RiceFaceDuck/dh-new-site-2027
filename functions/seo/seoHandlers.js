@@ -1060,6 +1060,9 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
     const reviewCount = Number(product.reviewCount || 0);
     const averageRating = Number(product.averageRating || 0);
 
+    const smallPartCategories = new Set(["cooling", "built in audio", "cable", "hinge"]);
+    const baseShippingFee = smallPartCategories.has(canonicalCat) ? 40 : 60;
+
     const productJsonLd = {
       "@context": "https://schema.org/",
       "@type": "Product",
@@ -1080,12 +1083,25 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
         seller: { "@type": "Organization", name: "DH Notebook" },
         shippingDetails: {
           "@type": "OfferShippingDetails",
-          shippingDestination: { "@type": "DefinedRegion", addressCountry: "TH" }
+          shippingRate: {
+            "@type": "MonetaryAmount",
+            value: baseShippingFee,
+            currency: "THB"
+          },
+          shippingDestination: { "@type": "DefinedRegion", addressCountry: "TH" },
+          deliveryTime: {
+            "@type": "ShippingDeliveryTime",
+            handlingTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: 1, unitCode: "DAY" },
+            transitTime: { "@type": "QuantitativeValue", minValue: 1, maxValue: 3, unitCode: "DAY" }
+          }
         },
         hasMerchantReturnPolicy: {
           "@type": "MerchantReturnPolicy",
           applicableCountry: "TH",
-          returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow"
+          returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+          merchantReturnDays: 7,
+          returnMethod: "https://schema.org/ReturnByMail",
+          returnFees: "https://schema.org/ReturnFeesCustomerResponsibility"
         }
       },
       ...(reviewCount > 0 && averageRating > 0
@@ -1296,6 +1312,50 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
       .map((p) => `<li><a href="/product/${encodeURIComponent(String(p.sku || p.id || ""))}">${escapeHtml(p.name || p.sku || "")}</a></li>`)
       .join("");
 
+    const categoryFaqs = [
+      {
+        question: `เลือกซื้อ${thaiLabel}ให้ตรงรุ่นเครื่องได้อย่างไร?`,
+        answer: `แนะนำตรวจสอบรหัสรุ่นเครื่องหรือรหัสพาร์ตเดิมก่อนสั่งซื้อ สามารถใช้โปรแกรมเช็กสเปกฟรีที่หน้า /hardware-scanner หรือส่งรูปอะไหล่เดิมให้ทีมงานช่วยเทียบผ่าน LINE @dhnotebook เพื่อเลือกชิ้นที่ตรงสเปกหรือใกล้เคียงที่ใช้แทนกันได้`
+      },
+      {
+        question: `จัดส่ง${thaiLabel}ใช้เวลากี่วันและค่าส่งเริ่มต้นเท่าไหร่?`,
+        answer: `จัดส่งทั่วประเทศไทยผ่านขนส่งเอกชน ใช้เวลาประมาณ 1-3 วันทำการ ค่าจัดส่งเริ่มต้น 40-60 บาทตามประเภทและจำนวนชิ้น`
+      },
+      {
+        question: `หากสั่งซื้อ${thaiLabel}แล้วมีปัญหา สามารถเปลี่ยนหรือคืนสินค้าได้ไหม?`,
+        answer: `สามารถติดต่อขอเปลี่ยนหรือคืนสินค้าได้ภายใน 7 วันตามเงื่อนไขการรับประกันและบริการหลังการขายของ DH Notebook`
+      }
+    ];
+
+    const categoryItemListJsonLd = items.length > 0
+      ? {
+          "@context": "https://schema.org",
+          "@type": "ItemList",
+          name: title,
+          numberOfItems: Math.min(items.length, 24),
+          itemListElement: items.slice(0, 24).map((p, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            url: buildCanonical(`/product/${encodeURIComponent(String(p.sku || p.id || ""))}`, siteUrl),
+            name: p.name || p.sku || ""
+          }))
+        }
+      : null;
+
+    const categoryFaqJsonLd = {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: categoryFaqs.map((f) => ({
+        "@type": "Question",
+        name: f.question,
+        acceptedAnswer: { "@type": "Answer", text: f.answer }
+      }))
+    };
+
+    const categoryFaqHtml = `<section><h2>คำถามที่พบบ่อยเกี่ยวกับ${escapeHtml(thaiLabel)}</h2>${categoryFaqs
+      .map((f) => `<article><h3>${escapeHtml(f.question)}</h3><p>${escapeHtml(f.answer)}</p></article>`)
+      .join("")}</section>`;
+
     return {
       status: 200,
       noindex: false,
@@ -1306,13 +1366,15 @@ const buildPageSeoPayload = (pathname = "/", data = {}, siteUrl = SITE_URL) => {
       ogImage: DEFAULT_OG_IMAGE,
       jsonLdList: [
         { "@context": "https://schema.org", "@type": "CollectionPage", name: title, description, url: canonical },
+        ...(categoryItemListJsonLd ? [categoryItemListJsonLd] : []),
+        categoryFaqJsonLd,
         getBreadcrumbJsonLd([
           { name: "หน้าหลัก", path: "/" },
           { name: "หมวดหมู่อะไหล่", path: "/categories" },
           { name: thaiLabel, path: `/category/${encodeURIComponent(canonicalType)}` }
         ], siteUrl)
       ],
-      semanticHtml: `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif"><h1>${escapeHtml(thaiLabel)}</h1><p>${escapeHtml(description)}</p>${brandNavHtml}<ul>${listHtml}</ul></main>`
+      semanticHtml: `<main style="max-width:960px;margin:0 auto;padding:16px;font-family:sans-serif"><h1>${escapeHtml(thaiLabel)}</h1><p>${escapeHtml(description)}</p>${brandNavHtml}<ul>${listHtml}</ul>${categoryFaqHtml}</main>`
     };
   }
 

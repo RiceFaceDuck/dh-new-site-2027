@@ -154,6 +154,35 @@ const ProductDetail = () => {
       seller: {
         '@type': 'Organization',
         name: 'DH Notebook'
+      },
+      shippingDetails: {
+        '@type': 'OfferShippingDetails',
+        shippingRate: {
+          '@type': 'MonetaryAmount',
+          value: ['cooling', 'fan', 'built in audio', 'speaker', 'ลำโพง', 'cable', 'hinge'].includes(
+            String(product?.category || '').trim().toLowerCase()
+          )
+            ? 40
+            : 60,
+          currency: 'THB'
+        },
+        shippingDestination: {
+          '@type': 'DefinedRegion',
+          addressCountry: 'TH'
+        },
+        deliveryTime: {
+          '@type': 'ShippingDeliveryTime',
+          handlingTime: { '@type': 'QuantitativeValue', minValue: 0, maxValue: 1, unitCode: 'DAY' },
+          transitTime: { '@type': 'QuantitativeValue', minValue: 1, maxValue: 3, unitCode: 'DAY' }
+        }
+      },
+      hasMerchantReturnPolicy: {
+        '@type': 'MerchantReturnPolicy',
+        applicableCountry: 'TH',
+        returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+        merchantReturnDays: 7,
+        returnMethod: 'https://schema.org/ReturnByMail',
+        returnFees: 'https://schema.org/ReturnFeesCustomerResponsibility'
       }
     },
     ...(product?.reviewCount > 0 && product?.averageRating > 0

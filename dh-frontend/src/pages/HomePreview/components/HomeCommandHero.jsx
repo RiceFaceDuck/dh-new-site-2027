@@ -17,21 +17,11 @@ const HomeCommandHero = ({ banners = [], loading, autoplay, autoplaySpeed = 5000
   const [query, setQuery] = useState('');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const touchStartX = useRef(0);
   const touchEndX = useRef(0);
 
   const totalBanners = banners.length;
   const safeIndex = totalBanners > 0 ? currentIndex % totalBanners : 0;
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setPrefersReducedMotion(mq.matches);
-    const onChange = (e) => setPrefersReducedMotion(e.matches);
-    mq.addEventListener?.('change', onChange);
-    return () => mq.removeEventListener?.('change', onChange);
-  }, []);
 
   const handleNext = useCallback(() => {
     if (totalBanners <= 1) return;
@@ -44,10 +34,10 @@ const HomeCommandHero = ({ banners = [], loading, autoplay, autoplaySpeed = 5000
   }, [totalBanners]);
 
   useEffect(() => {
-    if (!autoplay || isPaused || prefersReducedMotion || totalBanners <= 1) return;
+    if (!autoplay || isPaused || totalBanners <= 1) return;
     const timer = setInterval(handleNext, autoplaySpeed);
     return () => clearInterval(timer);
-  }, [autoplay, isPaused, prefersReducedMotion, totalBanners, autoplaySpeed, handleNext]);
+  }, [autoplay, isPaused, totalBanners, autoplaySpeed, handleNext]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -197,8 +187,6 @@ const HomeCommandHero = ({ banners = [], loading, autoplay, autoplaySpeed = 5000
         className="lg:col-span-5 bg-[#FAF9F7] border border-[#1C1917]/[0.09] rounded-lg overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,1),0_18px_38px_-14px_rgba(28,25,23,0.18),0_4px_10px_-2px_rgba(28,25,23,0.06)] flex flex-col"
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
-        onFocusCapture={() => setIsPaused(true)}
-        onBlurCapture={() => setIsPaused(false)}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
